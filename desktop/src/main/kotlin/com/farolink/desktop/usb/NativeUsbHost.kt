@@ -16,6 +16,8 @@ class NativeUsbHost : UsbAccessoryHost {
         Thread({
             var local: SecureChannel? = null
             var decoder = 0L
+            var videoWidth = 0
+            var videoHeight = 0
             var rotation = 0
             var reason = "Desconectado."
             try {
@@ -53,9 +55,13 @@ class NativeUsbHost : UsbAccessoryHost {
                             val dimensions = SessionMessages.decode(frame.payload) { Triple(readInt(), readInt(), readInt()) }
                             check(dimensions.third in listOf(0, 90, 180, 270)) { "Orientación inválida" }
                             rotation = dimensions.third
-                            assembler = VideoAssembler()
-                            if (decoder != 0L) { NativeVideo.destroy(decoder); decoder = 0L }
-                            decoder = NativeVideo.create(dimensions.first, dimensions.second)
+                            if (decoder == 0L || videoWidth != dimensions.first || videoHeight != dimensions.second) {
+                                assembler = VideoAssembler()
+                                if (decoder != 0L) NativeVideo.destroy(decoder)
+                                decoder = NativeVideo.create(dimensions.first, dimensions.second)
+                                videoWidth = dimensions.first
+                                videoHeight = dimensions.second
+                            }
                         }
                         FrameType.VIDEO_DATA -> {
                             if (stopping) return@run

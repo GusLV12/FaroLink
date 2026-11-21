@@ -8,6 +8,8 @@ import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Bundle
 import android.util.Size
+import android.view.OrientationEventListener
+import android.view.Surface
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
@@ -49,8 +51,10 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
         val capture = H264Capture(model)
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
+        var orientationListener: OrientationEventListener? = null
         val close = {
             if (closed.compareAndSet(false, true)) {
+                orientationListener?.disable()
                 ContextCompat.getMainExecutor(context).execute { provider?.unbindAll() }
                 executor.execute { capture.close() }
                 executor.shutdown()
@@ -65,6 +69,19 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                 val analysis = ImageAnalysis.Builder().setResolutionSelector(androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
                     .setResolutionStrategy(androidx.camera.core.resolutionselector.ResolutionStrategy(Size(1280, 720), androidx.camera.core.resolutionselector.ResolutionStrategy.FALLBACK_RULE_NONE)).build())
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                orientationListener = object : OrientationEventListener(context) {
+                    override fun onOrientationChanged(orientation: Int) {
+                        if (orientation == ORIENTATION_UNKNOWN || closed.get()) return
+                        val rotation = when (orientation) {
+                            in 45 until 135 -> Surface.ROTATION_270
+                            in 135 until 225 -> Surface.ROTATION_180
+                            in 225 until 315 -> Surface.ROTATION_90
+                            else -> Surface.ROTATION_0
+                        }
+                        analysis.targetRotation = rotation
+                        preview.targetRotation = rotation
+                    }
+                }.also { if (it.canDetectOrientation()) it.enable() }
                 analysis.setAnalyzer(executor) { image ->
                     try { model.withCapturePermission(sessionId) { if (!closed.get()) capture.accept(image) } }
                     catch (e: Exception) { close(); model.withCapturePermission(sessionId) { model.captureFailed(e.message ?: "No se pudo codificar la cámara.") } }
@@ -86,6 +103,7 @@ private class H264Capture(private val model: FaroLinkViewModel) : AutoCloseable 
     private var frameId = 0L
     private var needsKeyFrame = false
     private var configuration = byteArrayOf()
+    private var lastRotation = -1
     private fun start(rotation: Int) {
         val info = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull {
             it.isEncoder && it.supportedTypes.any { type -> type.equals("video/avc", true) } &&
@@ -102,10 +120,15 @@ private class H264Capture(private val model: FaroLinkViewModel) : AutoCloseable 
         encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         encoder.start()
         model.beginVideo(rotation)
+        lastRotation = rotation
     }
     fun accept(image: ImageProxy) {
         require(image.width == 1280 && image.height == 720) { "La cámara no ofrece 720p en este modo." }
         if (codec == null) start(image.imageInfo.rotationDegrees)
+        else if (lastRotation != image.imageInfo.rotationDegrees) {
+            model.beginVideo(image.imageInfo.rotationDegrees)
+            lastRotation = image.imageInfo.rotationDegrees
+        }
         val encoder = codec!!
         val index = encoder.dequeueInputBuffer(0)
         if (index >= 0) {
