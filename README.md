@@ -1,6 +1,6 @@
 # FaroLink
 
-FaroLink es un proyecto para mostrar la cámara de un teléfono Android en una aplicación de escritorio mediante USB. Su modo seguro solicita autorización en la PC antes de abrir la cámara de transmisión. No requiere cuentas, nube ni conexión de red para la sesión. La versión actual es un **prototipo de laboratorio**: todavía no se ha validado una transmisión completa con hardware real y no debe considerarse una entrega terminada.
+FaroLink transmite la cámara de un teléfono Android a una PC mediante USB. Su modo seguro solicita autorización en la PC antes de abrir la cámara de transmisión. No requiere cuentas, nube ni conexión de red para la sesión. La versión actual es un **prototipo de laboratorio**: la cámara virtual ya se probó con Cámara de Windows, pero las pruebas completas siguen pendientes.
 
 ## Alcance y funcionamiento previsto
 
@@ -15,12 +15,17 @@ La entrega 0.2.0 se centra en Motorola One Fusion con Android 11 y Windows 11. L
 
 Un dispositivo vinculado vuelve a solicitar autorización en cada sesión salvo que se active expresamente **Recordar este dispositivo**. Se puede revocar el vínculo desde Desktop. El proyecto no pretende guardar imágenes, vídeo, audio, IP ni tokens QR; la inspección final de almacenamiento y la validación de los tiempos de cierre siguen pendientes.
 
-El vídeo solo aparece en FaroLink Desktop: **no es una cámara virtual para Zoom, navegadores o Discord**. Audio, webcam UVC funcional, Debian y cámara virtual quedan fuera de esta entrega. USB-C identifica el conector y no garantiza soporte AOA ni transferencia de datos.
+El prototipo incorpora una cámara virtual para que aplicaciones de Windows puedan seleccionar FaroLink. Se comprobó video en Cámara de Windows y en una página local abierta en Brave; falta probar aplicaciones de videollamadas. En la prueba, Brave solo pudo abrir la cámara después de cerrar Cámara de Windows, por lo que el uso simultáneo sigue pendiente de corrección y validación. Audio, webcam UVC funcional y Debian quedan fuera de esta entrega. USB-C identifica el conector y no garantiza soporte AOA ni transferencia de datos.
+
+Para probar la cámara virtual, abre FaroLink Desktop: la cámara se activa automáticamente. Conecta el teléfono y autoriza la transmisión; después selecciona FaroLink como cámara en la aplicación que quieras usar. Sin una sesión autorizada, la salida debe mostrarse en negro. Windows controla los permisos de acceso de las aplicaciones a la cámara virtual. Al desactivarla o cerrar Desktop deja de estar disponible.
+
+El MSI incluye el registro del componente y su retirada al desinstalar; esta operación requiere validación de instalación y desinstalación en el equipo de laboratorio.
 
 ## Estado de las pruebas
 
 | Comprobación | Resultado observado |
 | --- | --- |
+| Compilación 0.2.2 y verificaciones automáticas | APK y MSI compilados; 27 pruebas JVM y tres pruebas nativas aprobadas. `:app:lintDebug` aprobó; `:app:testDebugUnitTest` no contiene pruebas. Las pruebas instrumentadas disponibles se ejecutaron en 0.2.1, no en 0.2.2. |
 | Compilación de APK y MSI, pruebas unitarias y arranque nativo de Media Foundation | Aprobadas el 17 de noviembre de 2026 para la compilación `92e6f287d9a8`. |
 | Android Keystore y negociación TLS 1.3 de prueba sin red | Aprobadas en Motorola One Fusion, Android 11; no son una prueba USB de extremo a extremo. |
 | Instalación y apertura del APK y Desktop 0.2.0 | Aprobadas en el equipo de laboratorio; la actualización del MSI requirió elevación de administrador. |
@@ -28,7 +33,8 @@ El vídeo solo aparece en FaroLink Desktop: **no es una cámara virtual para Zoo
 | Apertura de la interfaz AOA en Windows | Aprobada en el equipo de laboratorio con WinUSB y su GUID; ADB permaneció conectado. |
 | Vinculación y autorización reales por USB | El usuario confirmó haber recibido el diálogo y pulsado Permitir y, en otro intento, Rechazar; el registro del intento rechazado no mostró inicio del codificador. Faltan más pruebas de privacidad. |
 | Vídeo real por USB | El usuario y la PC observaron vídeo de ambas cámaras. Una sesión posterior se interrumpió con un error TLS; tras corregir la lectura USB, otra sesión se mantuvo activa más de diez minutos. |
-| Duración y rendimiento | La sesión observada superó diez minutos, pero el contador indicó aproximadamente 18 fps, inferior a la meta de 20. No se midieron automáticamente congelamientos breves. |
+| Cámara virtual en Windows | El usuario confirmó video en Cámara de Windows y pantalla negra al detener con 0.2.1; con 0.2.2 confirmó ambas cámaras y orientación horizontal corregida. Brave reprodujo video en una página local después de cerrar Cámara de Windows; la apertura simultánea produjo `NotReadableError`. |
+| Duración y rendimiento | En 0.2.2 el usuario confirmó diez minutos con video estable y sin congelamientos perceptibles; no se midieron fps ni congelamientos automáticamente. Una sesión anterior registró aproximadamente 18 fps, por debajo de la meta de 20. |
 | Parada desde Desktop | El codificador se detuvo después de desconectar. Falta medir el plazo con precisión; una corrección posterior del mensaje de cierre está pendiente de prueba física. |
 | Reconexiones, almacenamiento y reinstalación | Pendientes de las pruebas completas. |
 
@@ -38,9 +44,9 @@ El MSI de prueba incluye el bridge, libusb y bibliotecas de ejecución C++; el i
 
 ### PC con Windows
 
-1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.0.msi`.
+1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.2.msi`.
 2. Ejecútalo y acepta la solicitud de administrador de Windows si aparece. La actualización de una instalación por equipo puede requerir elevación.
-3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.0 y el mismo identificador de compilación que Android.
+3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.2 y el mismo identificador de compilación que Android.
 4. Para el Motorola probado se asoció manualmente WinUSB de Microsoft a la interfaz AOA `USB\VID_18D1&PID_2D01&MI_00`. El MSI no instala esa asociación. La configuración concreta se documenta a continuación y todavía no se ha validado en otro equipo.
 
 ### Asociación USB del equipo de laboratorio
@@ -70,6 +76,8 @@ En Windows se necesitan Android SDK Platform 37, Gradle con JVM 25, un JDK 17 co
 $env:FAROLINK_JDK17 = 'C:\ruta\al\jdk-17'
 .\scripts\verify.ps1 -DeviceTests
 ```
+
+Para la comprobación de Android previa al commit se ejecutó `gradlew.bat :app:lintDebug :app:testDebugUnitTest --no-daemon --console=plain`. Para la compilación 0.2.2 se ejecutó `scripts\verify.ps1` sin `-DeviceTests` para no interrumpir la sesión física.
 
 El teléfono debe estar conectado y autorizado para ejecutar las pruebas instrumentadas. Sin `-DeviceTests`, el comando omite esas pruebas. Los resultados automáticos y artefactos permanecen en directorios `build`; una compilación correcta no sustituye la prueba física. El identificador visible se deriva de las fuentes incluidas en la compilación: recompila e instala ambos artefactos desde el mismo estado antes de comparar resultados.
 
