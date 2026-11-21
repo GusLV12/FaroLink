@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.farolink.desktop.usb.NativeUsbHost
+import com.farolink.desktop.usb.WindowsVirtualCameraOutput
 import java.nio.ByteBuffer
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -55,7 +56,7 @@ import com.farolink.protocol.ConnectionMode
 import com.farolink.protocol.BuildInfo
 
 fun main() = application {
-    val model = remember { DesktopViewModel(NativeUsbHost(), DesktopSecureStores.forCurrentPlatform()).also { it.start() } }
+    val model = remember { DesktopViewModel(NativeUsbHost(), DesktopSecureStores.forCurrentPlatform(), virtualCamera = WindowsVirtualCameraOutput()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
     DisposableEffect(model) {
         val timer = javax.swing.Timer(33) { state = model.state() }.apply { start() }
@@ -68,6 +69,11 @@ fun main() = application {
 private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel) {
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         DesktopHeader(state, model)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (state.virtualCameraEnabled) OutlinedButton(onClick = model::disableVirtualCamera) { Text("Desactivar cámara virtual") }
+            else Button(onClick = model::enableVirtualCamera, enabled = !state.virtualCameraBusy) { Text("Activar cámara virtual") }
+            Text(state.virtualCameraStatus, style = MaterialTheme.typography.bodySmall)
+        }
         when {
             state.session == com.farolink.protocol.SessionState.TRANSMITTING -> MonitorPane(state, model)
             state.selectedMode == ConnectionMode.UVC_WEBCAM -> UvcPane(state, model)
@@ -83,7 +89,7 @@ private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel) {
 private fun DesktopHeader(state: DesktopUiState, model: DesktopViewModel) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column {
-            Text("FaroLink Desktop 0.2.0", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+            Text("FaroLink Desktop ${BuildInfo.VERSION}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
             Text("USB · Compilación ${BuildInfo.ID}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(Modifier.weight(1f))

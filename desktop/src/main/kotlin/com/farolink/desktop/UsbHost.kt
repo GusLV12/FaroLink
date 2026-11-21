@@ -28,6 +28,17 @@ interface DesktopSecureStore {
     fun loadPairedDevices(): List<PairedDevice>
     fun savePairedDevices(devices: List<PairedDevice>)
 }
+interface VirtualCameraOutput : AutoCloseable {
+    fun start()
+    fun publish(rgba: ByteArray, rotation: Int)
+    fun clear()
+}
+object UnavailableVirtualCameraOutput : VirtualCameraOutput {
+    override fun start() = throw UnsupportedOperationException("Cámara virtual no disponible")
+    override fun publish(rgba: ByteArray, rotation: Int) = Unit
+    override fun clear() = Unit
+    override fun close() = Unit
+}
 object UnavailableSecureStore : DesktopSecureStore {
     override fun loadIdentity(): DesktopIdentity = throw SecurityException("Almacenamiento seguro no disponible")
     override fun loadPairedDevices(): List<PairedDevice> = throw SecurityException("Almacenamiento seguro no disponible")

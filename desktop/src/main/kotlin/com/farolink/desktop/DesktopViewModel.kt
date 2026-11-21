@@ -13,12 +13,15 @@ data class DesktopUiState(
     val settingsVisible: Boolean = false, val selectedMode: ConnectionMode = ConnectionMode.SECURE_FAROLINK,
     val uvcCameras: List<UvcCamera> = emptyList(), val uvcStatus: String = "", val rgba: ByteArray? = null,
     val framesReceived: Long = 0, val videoRotation: Int = 0,
+    val virtualCameraEnabled: Boolean = false, val virtualCameraBusy: Boolean = false,
+    val virtualCameraStatus: String = "Cámara virtual desactivada.",
 )
 class DesktopViewModel(
     private val usbHost: UsbAccessoryHost,
     private val secureStore: DesktopSecureStore = UnavailableSecureStore,
     private val uvcProvider: UvcCameraProvider = UnavailableUvcCameraProvider(),
     private val authorizationTimeoutMillis: Long = 60_000,
+    private val virtualCamera: VirtualCameraOutput = UnavailableVirtualCameraOutput,
 ) : UsbHostListener, AutoCloseable {
     private val tickets = PairingTicketRegistry()
     @Volatile private var state = DesktopUiState()
@@ -27,6 +30,8 @@ class DesktopViewModel(
     private var peer: VerifiedUsbPeer? = null
     private var enrolled = false
     private var permitted = false
+    private var virtualGeneration = 0L
+    private var disposed = false
     private val observers = mutableSetOf<(DesktopUiState) -> Unit>()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "farolink-deadlines").apply { isDaemon = true } }
     @Synchronized fun observe(observer: (DesktopUiState) -> Unit): AutoCloseable {
@@ -57,6 +62,7 @@ class DesktopViewModel(
     }
     private fun reset() {
         generation++; usbHost.close(); peer = null; enrolled = false; permitted = false
+        if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0)
     }
     @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { state = state.copy(status = message); publish() } }
@@ -109,16 +115,24 @@ class DesktopViewModel(
     }
     @Synchronized override fun onVideo(id: Long, rgba: ByteArray, rotation: Int) {
         if (id != generation || !permitted) return
+        if (state.virtualCameraEnabled) {
+            runCatching { virtualCamera.publish(rgba, rotation) }.onFailure {
+                runCatching { virtualCamera.clear() }
+                state = state.copy(virtualCameraStatus = "No se pudo enviar video a la cámara virtual.")
+            }
+        }
         state = state.copy(rgba = rgba, videoRotation = rotation, framesReceived = state.framesReceived + 1, session = SessionState.TRANSMITTING, status = "Recibiendo vídeo local cifrado."); publish()
     }
     @Synchronized override fun onClosed(id: Long, reason: String) {
         if (id != generation) return
         permitted = false; peer = null
+        if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
         state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else reason, authorization = null, qrPayload = "", rgba = null); publish()
     }
     private fun fail(reason: String) {
         generation++; permitted = false; peer = null; usbHost.close(); tickets.invalidate()
+        if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         state = state.copy(session = SessionState.FAILED, authorization = null, qrPayload = "", rgba = null, status = reason)
         publish()
     }
@@ -126,6 +140,7 @@ class DesktopViewModel(
         runCatching { usbHost.send(ProtocolFrame(FrameType.STOP)) }
         val current = generation
         permitted = false; usbHost.authorizeVideo(false)
+        if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
         state = state.copy(session = SessionState.DISCONNECTED, authorization = null, qrPayload = "", rgba = null, status = "Desconectado.")
         timer.schedule({ synchronized(this) { if (generation == current) { generation++; usbHost.close() } } }, 150, TimeUnit.MILLISECONDS)
@@ -143,6 +158,25 @@ class DesktopViewModel(
     @Synchronized fun refreshUvc() { state = state.copy(uvcStatus = uvcProvider.availabilityMessage, uvcCameras = emptyList()); publish() }
     @Synchronized fun showSettings(show: Boolean) { state = state.copy(settingsVisible = show); publish() }
     @Synchronized fun setPcName(value: String) { state = state.copy(pcName = value.take(48)); publish() }
+    @Synchronized fun enableVirtualCamera() {
+        if (disposed || state.virtualCameraBusy || state.virtualCameraEnabled) return
+        val id = ++virtualGeneration
+        state = state.copy(virtualCameraBusy = true, virtualCameraStatus = "Activando cámara virtual…"); publish()
+        Thread({
+            val result = runCatching { virtualCamera.start() }
+            synchronized(this) {
+                if (disposed || id != virtualGeneration) { if (result.isSuccess) runCatching { virtualCamera.close() }; return@synchronized }
+                state = state.copy(virtualCameraBusy = false, virtualCameraEnabled = result.isSuccess,
+                    virtualCameraStatus = if (result.isSuccess) "Cámara virtual activa. Selecciona FaroLink en la otra aplicación." else (result.exceptionOrNull()?.message ?: "No se pudo activar la cámara virtual."))
+                publish()
+            }
+        }, "farolink-virtual-camera").apply { isDaemon = true; start() }
+    }
+    @Synchronized fun disableVirtualCamera() {
+        virtualGeneration++
+        if (state.virtualCameraEnabled) { runCatching { virtualCamera.clear() }; runCatching { virtualCamera.close() } }
+        state = state.copy(virtualCameraEnabled = false, virtualCameraBusy = false, virtualCameraStatus = "Cámara virtual desactivada."); publish()
+    }
     private fun publish() { observers.toList().forEach { it(state) } }
-    @Synchronized override fun close() { generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
+    @Synchronized override fun close() { disposed = true; disableVirtualCamera(); generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
 }

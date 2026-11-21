@@ -1,16 +1,22 @@
 package com.farolink.desktop.usb
 
 import com.farolink.protocol.DuplexTransport
+import com.farolink.desktop.VirtualCameraOutput
 import java.nio.file.Path
 import java.nio.file.Files
+import com.sun.jna.platform.win32.Advapi32Util
+import com.sun.jna.platform.win32.WinReg
 
 object NativeLibraries {
-    @Synchronized fun load() {
-        if (loaded) return
+    fun directory(): Path {
         val resources = System.getProperty("compose.application.resources.dir")
-        val directory = System.getProperty("farolink.native.dir")?.let(Path::of)
+        return System.getProperty("farolink.native.dir")?.let(Path::of)
             ?: resources?.let { Path.of(it, "native") }
             ?: Path.of("build", "native", "Release").toAbsolutePath()
+    }
+    @Synchronized fun load() {
+        if (loaded) return
+        val directory = directory()
         for (name in listOf("vcruntime140.dll", "vcruntime140_1.dll", "msvcp140.dll", "libusb-1.0.dll", "farolink_usb_host.dll")) {
             val file = directory.resolve(name).toAbsolutePath()
             check(Files.isRegularFile(file)) { "Falta $name. Reinstala FaroLink o ejecuta la compilación completa." }
@@ -31,6 +37,30 @@ object NativeVideo {
     external fun create(width: Int, height: Int): Long
     external fun decode(handle: Long, bytes: ByteArray, timestampUs: Long): ByteArray?
     external fun destroy(handle: Long)
+}
+object NativeVirtualCamera {
+    external fun start()
+    external fun publish(pixels: ByteArray, rotation: Int)
+    external fun clear()
+    external fun stop()
+}
+class WindowsVirtualCameraOutput : VirtualCameraOutput {
+    private fun registered(dll: Path): Boolean = runCatching {
+        val key = "SOFTWARE\\Classes\\CLSID\\{AD92D0A1-8ED8-4EBA-9D79-442A656843F1}\\InprocServer32"
+        Path.of(Advapi32Util.registryGetStringValue(WinReg.HKEY_LOCAL_MACHINE, key, "")).toAbsolutePath().normalize()
+            .toString().equals(dll.toString(), ignoreCase = true)
+    }.getOrDefault(false)
+    override fun start() {
+        NativeLibraries.load()
+        val directory = NativeLibraries.directory().toAbsolutePath().normalize()
+        val dll = directory.resolve("VirtualCameraMediaSource.dll")
+        check(Files.isRegularFile(dll)) { "Falta el componente de cámara virtual. Reinstala FaroLink." }
+        check(registered(dll)) { "La cámara virtual no está registrada. Instala o repara FaroLink con el MSI." }
+        NativeVirtualCamera.start()
+    }
+    override fun publish(rgba: ByteArray, rotation: Int) = NativeVirtualCamera.publish(rgba, rotation)
+    override fun clear() = NativeVirtualCamera.clear()
+    override fun close() = NativeVirtualCamera.stop()
 }
 class NativeUsbTransport(private val handle: Long) : DuplexTransport {
     override fun read(destination: ByteArray) = NativeUsb.read(handle, destination)

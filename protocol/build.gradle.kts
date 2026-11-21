@@ -19,7 +19,7 @@ val buildSources = rootProject.fileTree(sourceRoot) {
         "app/src/main/res/drawable/*.xml", "app/src/main/res/mipmap-anydpi-v26/*.xml",
         "app/src/main/res/values/*.xml", "app/src/main/res/xml/*.xml",
         "app/src/androidTest/java/com/farolink/app/**",
-        "desktop/src/**", "protocol/src/**", "native/usb-host/**", "scripts/**", "**/*.gradle.kts",
+        "desktop/src/**", "protocol/src/**", "native/usb-host/**", "native/virtual-camera/**", "scripts/**", "**/*.gradle.kts",
         "gradle/libs.versions.toml", "gradle/gradle-daemon-jvm.properties", "gradle/wrapper/gradle-wrapper.properties",
     )
     exclude("**/build/**")
@@ -41,7 +41,7 @@ abstract class GenerateBuildInfo : DefaultTask() {
         val id = digest.digest().joinToString("") { "%02x".format(it) }.take(12)
         val output = outputDirectory.get().file("com/farolink/protocol/BuildInfo.kt").asFile
         output.parentFile.mkdirs()
-        output.writeText("package com.farolink.protocol\nobject BuildInfo { const val VERSION = \"0.2.0\"; const val ID = \"$id\" }\n")
+        output.writeText("package com.farolink.protocol\nobject BuildInfo { const val VERSION = \"0.2.2\"; const val ID = \"$id\" }\n")
     }
 }
 val generateBuildInfo = tasks.register<GenerateBuildInfo>("generateBuildInfo") {

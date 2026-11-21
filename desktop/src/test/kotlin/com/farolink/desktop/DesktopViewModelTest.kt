@@ -23,6 +23,14 @@ class DesktopViewModelTest {
         override fun savePairedDevices(devices: List<PairedDevice>) { this.devices = devices }
     }
     private val phone = IdentityCertificates.create()
+    private class Camera : VirtualCameraOutput {
+        var frames = 0
+        var clears = 0
+        override fun start() = Unit
+        override fun publish(rgba: ByteArray, rotation: Int) { frames++ }
+        override fun clear() { clears++ }
+        override fun close() = Unit
+    }
     private fun request(model: DesktopViewModel, host: Host, ticket: PairingTicket?) {
         host.listener!!.onAuthenticated(host.id, VerifiedUsbPeer.afterTls(phone.tls.certificate))
         host.listener!!.onFrame(host.id, ProtocolFrame(FrameType.HELLO, SessionMessages.hello("Motorola", ticket)))
@@ -44,6 +52,23 @@ class DesktopViewModelTest {
             model.generateQr()
             model.onFrame(stale, ProtocolFrame(FrameType.STREAM_STARTED))
             assertEquals(SessionState.UNPAIRED, model.state().session)
+        }
+    }
+    @Test fun `virtual camera receives frames only after consent and clears on stop`() {
+        val host = Host(); val camera = Camera()
+        DesktopViewModel(host, Store(), virtualCamera = camera).use { model ->
+            val active = java.util.concurrent.CountDownLatch(1)
+            model.observe { if (it.virtualCameraEnabled) active.countDown() }.use {
+                model.enableVirtualCamera()
+                assertTrue(active.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                model.generateQr(); request(model, host, (PairingQr.decode(model.state().qrPayload) as QrValidation.Valid).ticket)
+                model.onVideo(host.id, byteArrayOf(1)); assertEquals(0, camera.frames)
+                model.decideAuthorization(true, false)
+                model.onVideo(host.id, byteArrayOf(1)); assertEquals(1, camera.frames)
+                val clears = camera.clears
+                model.disconnect(); assertTrue(camera.clears > clears)
+                model.onVideo(host.id, byteArrayOf(1)); assertEquals(1, camera.frames)
+            }
         }
     }
     @Test fun `permit is not reported as video until a decoded frame arrives`() {

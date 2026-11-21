@@ -23,12 +23,15 @@ cmake -S (Join-Path $projectRoot 'native\usb-host') -B $nativeBuild -G 'Visual S
 if ($LASTEXITCODE -ne 0) { throw 'Falló CMake' }
 cmake --build $nativeBuild --config Release
 if ($LASTEXITCODE -ne 0) { throw 'Falló la compilación nativa' }
+& (Join-Path $PSScriptRoot 'build-virtual-camera.ps1')
 ctest --test-dir $nativeBuild -C Release --output-on-failure
 if ($LASTEXITCODE -ne 0) { throw 'Falló la prueba nativa de Media Foundation' }
 $resources = Join-Path $projectRoot 'desktop\build\nativeResources\windows\native'
 New-Item -ItemType Directory -Path $resources -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $nativeBuild 'Release\farolink_usb_host.dll'), (Join-Path $nativeBuild 'Release\libusb-1.0.dll') -Destination $resources
 Copy-Item -LiteralPath (Join-Path $libusbRoot 'README.txt') -Destination $resources
+Copy-Item -LiteralPath (Join-Path $projectRoot 'build\virtual-camera-output\VirtualCameraMediaSource.dll') -Destination $resources
+Copy-Item -LiteralPath (Join-Path $projectRoot 'native\virtual-camera\LICENSE-Microsoft.txt') -Destination $resources
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 if (-not (Test-Path $vswhere)) { throw 'No se encontró vswhere para empaquetar el runtime de C++.' }
 $visualStudio = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
