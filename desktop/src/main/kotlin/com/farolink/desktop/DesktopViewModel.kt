@@ -1,0 +1,148 @@
+package com.farolink.desktop
+
+import com.farolink.protocol.*
+import java.util.Base64
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+
+data class AuthorizationRequest(val deviceId: String, val deviceName: String, val fingerprint: String, val sessionId: Long)
+data class DesktopUiState(
+    val pcName: String = "FaroLink PC", val qrPayload: String = "", val qrFingerprint: String = "",
+    val session: SessionState = SessionState.UNPAIRED, val devices: List<PairedDevice> = emptyList(),
+    val authorization: AuthorizationRequest? = null, val status: String = "Genera un QR o reconecta un teléfono vinculado.",
+    val settingsVisible: Boolean = false, val selectedMode: ConnectionMode = ConnectionMode.SECURE_FAROLINK,
+    val uvcCameras: List<UvcCamera> = emptyList(), val uvcStatus: String = "", val rgba: ByteArray? = null,
+    val framesReceived: Long = 0, val videoRotation: Int = 0,
+)
+class DesktopViewModel(
+    private val usbHost: UsbAccessoryHost,
+    private val secureStore: DesktopSecureStore = UnavailableSecureStore,
+    private val uvcProvider: UvcCameraProvider = UnavailableUvcCameraProvider(),
+    private val authorizationTimeoutMillis: Long = 60_000,
+) : UsbHostListener, AutoCloseable {
+    private val tickets = PairingTicketRegistry()
+    @Volatile private var state = DesktopUiState()
+    private var identity: DesktopIdentity? = null
+    private var generation = 0L
+    private var peer: VerifiedUsbPeer? = null
+    private var enrolled = false
+    private var permitted = false
+    private val observers = mutableSetOf<(DesktopUiState) -> Unit>()
+    private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "farolink-deadlines").apply { isDaemon = true } }
+    @Synchronized fun observe(observer: (DesktopUiState) -> Unit): AutoCloseable {
+        observers += observer; observer(state)
+        return AutoCloseable { synchronized(this) { observers -= observer } }
+    }
+    @Synchronized fun start() {
+        try {
+            identity = secureStore.loadIdentity()
+            state = state.copy(devices = secureStore.loadPairedDevices())
+        } catch (_: Exception) { state = state.copy(session = SessionState.FAILED, status = "No se pudo abrir la identidad DPAPI. No borres el almacén; revisa el usuario de Windows.") }
+        publish()
+    }
+    fun state() = state
+    @Synchronized fun generateQr() {
+        if (identity == null) start()
+        val key = identity ?: return
+        reset()
+        val ticket = tickets.issue(key.publicKey)
+        state = state.copy(qrPayload = PairingQr.encode(ticket), qrFingerprint = ticket.desktopFingerprint, status = "QR válido durante cinco minutos. Confirma la huella en Android.")
+        usbHost.connect(generation, key.tls, this); publish()
+    }
+    @Synchronized fun reconnect() {
+        if (identity == null) start()
+        val key = identity ?: return
+        reset(); tickets.invalidate()
+        usbHost.connect(generation, key.tls, this); publish()
+    }
+    private fun reset() {
+        generation++; usbHost.close(); peer = null; enrolled = false; permitted = false
+        state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0)
+    }
+    @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { state = state.copy(status = message); publish() } }
+    @Synchronized override fun onAuthenticated(id: Long, peer: VerifiedUsbPeer) {
+        if (id != generation) return
+        this.peer = peer
+        state = state.copy(session = SessionState.USB_CONNECTED, status = "USB cifrado. Verificando vínculo."); publish()
+        timer.schedule({ synchronized(this) { if (id == generation && !enrolled) fail("El teléfono no completó la vinculación.") } }, 15, TimeUnit.SECONDS)
+    }
+    @Synchronized override fun onFrame(id: Long, frame: ProtocolFrame) {
+        if (id != generation) return
+        try {
+            when (frame.type) {
+                FrameType.HELLO -> {
+                    check(!enrolled)
+                    val verified = peer ?: error("Identidad no autenticada")
+                    val (name, ticket) = SessionMessages.readHello(frame.payload)
+                    val known = state.devices.firstOrNull { it.id == verified.fingerprint && it.publicKeyBase64 == Base64.getEncoder().encodeToString(verified.publicKey) }
+                    check(if (ticket != null) tickets.consume(ticket) else known != null) { "Vínculo desconocido o QR inválido, vencido o reutilizado" }
+                    enrolled = true
+                    state = state.copy(session = SessionState.AWAITING_APPROVAL, qrPayload = "", authorization = AuthorizationRequest(verified.fingerprint, name, verified.fingerprint, id), status = "¿Permitir la cámara de $name?")
+                    if (known?.automaticallyApprove == true) decideAuthorization(true, true)
+                    else timer.schedule({ synchronized(this) { if (id == generation && state.authorization != null) decideAuthorization(false, false, id) } }, authorizationTimeoutMillis, TimeUnit.MILLISECONDS)
+                }
+                FrameType.STREAM_STARTED -> { check(permitted); state = state.copy(status = "Cámara iniciada. Esperando primer fotograma.") }
+                FrameType.STOP -> disconnect()
+                FrameType.ERROR -> fail("El teléfono no pudo iniciar o mantener la cámara.")
+                else -> throw ProtocolViolation("Mensaje inesperado")
+            }
+        } catch (e: Exception) { fail(e.message ?: "Solicitud inválida") }
+        publish()
+    }
+    @Synchronized fun decideAuthorization(permit: Boolean, remember: Boolean, expectedSession: Long = generation) {
+        if (expectedSession != generation) return
+        val request = state.authorization ?: return
+        try {
+            if (permit) {
+                val verified = peer ?: error("Sin identidad")
+                val record = PairedDevice(verified.fingerprint, request.deviceName, verified.fingerprint, remember, Base64.getEncoder().encodeToString(verified.publicKey))
+                val devices = state.devices.filterNot { it.id == record.id } + record
+                secureStore.savePairedDevices(devices)
+                state = state.copy(devices = devices)
+                usbHost.send(ProtocolFrame(FrameType.PAIRED))
+                permitted = true; usbHost.authorizeVideo(true)
+            }
+            usbHost.send(ProtocolFrame(FrameType.AUTHORIZATION_RESULT, byteArrayOf(if (permit) 1 else 0)))
+            state = state.copy(authorization = null, session = if (permit) SessionState.APPROVED else SessionState.REJECTED, status = if (permit) "Permitido. Esperando cámara." else "Solicitud rechazada.")
+        } catch (e: Exception) { fail("No se pudo completar la autorización: ${e.message}") }
+        publish()
+    }
+    @Synchronized override fun onVideo(id: Long, rgba: ByteArray, rotation: Int) {
+        if (id != generation || !permitted) return
+        state = state.copy(rgba = rgba, videoRotation = rotation, framesReceived = state.framesReceived + 1, session = SessionState.TRANSMITTING, status = "Recibiendo vídeo local cifrado."); publish()
+    }
+    @Synchronized override fun onClosed(id: Long, reason: String) {
+        if (id != generation) return
+        permitted = false; peer = null
+        tickets.invalidate()
+        state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else reason, authorization = null, qrPayload = "", rgba = null); publish()
+    }
+    private fun fail(reason: String) {
+        generation++; permitted = false; peer = null; usbHost.close(); tickets.invalidate()
+        state = state.copy(session = SessionState.FAILED, authorization = null, qrPayload = "", rgba = null, status = reason)
+        publish()
+    }
+    @Synchronized fun disconnect() {
+        runCatching { usbHost.send(ProtocolFrame(FrameType.STOP)) }
+        val current = generation
+        permitted = false; usbHost.authorizeVideo(false)
+        tickets.invalidate()
+        state = state.copy(session = SessionState.DISCONNECTED, authorization = null, qrPayload = "", rgba = null, status = "Desconectado.")
+        timer.schedule({ synchronized(this) { if (generation == current) { generation++; usbHost.close() } } }, 150, TimeUnit.MILLISECONDS)
+        publish()
+    }
+    @Synchronized fun forget(id: String) {
+        try {
+            val devices = state.devices.filterNot { it.id == id }; secureStore.savePairedDevices(devices)
+            state = state.copy(devices = devices)
+            if (peer?.fingerprint == id) disconnect()
+        } catch (_: Exception) { state = state.copy(status = "No se pudo guardar la revocación.") }
+        publish()
+    }
+    @Synchronized fun selectMode(mode: ConnectionMode) { disconnect(); state = state.copy(selectedMode = mode); if (mode == ConnectionMode.UVC_WEBCAM) refreshUvc() else publish() }
+    @Synchronized fun refreshUvc() { state = state.copy(uvcStatus = uvcProvider.availabilityMessage, uvcCameras = emptyList()); publish() }
+    @Synchronized fun showSettings(show: Boolean) { state = state.copy(settingsVisible = show); publish() }
+    @Synchronized fun setPcName(value: String) { state = state.copy(pcName = value.take(48)); publish() }
+    private fun publish() { observers.toList().forEach { it(state) } }
+    @Synchronized override fun close() { generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
+}

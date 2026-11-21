@@ -1,0 +1,88 @@
+# FaroLink
+
+FaroLink es un proyecto para mostrar la cámara de un teléfono Android en una aplicación de escritorio mediante USB. Su modo seguro solicita autorización en la PC antes de abrir la cámara de transmisión. No requiere cuentas, nube ni conexión de red para la sesión. La versión actual es un **prototipo de laboratorio**: todavía no se ha validado una transmisión completa con hardware real y no debe considerarse una entrega terminada.
+
+## Alcance y funcionamiento previsto
+
+La entrega 0.2.0 se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
+
+1. Abre FaroLink Desktop y genera un QR de un solo uso, con una vigencia de cinco minutos.
+2. Abre FaroLink en Android, elige el modo seguro y escanea el QR. Compara la huella mostrada en el teléfono con la de la PC y confírmala solo si coincide.
+3. Conecta el teléfono mediante un cable USB-C de datos y acepta el permiso de accesorio USB en Android cuando aparezca.
+4. Desktop muestra «¿Permitir la cámara de [nombre del teléfono]?». Pulsa **Permitir** o **Rechazar**. La falta de respuesta durante 60 segundos equivale a rechazar.
+5. Tras permitir y conceder el permiso de cámara de Android, el teléfono intenta codificar vídeo H.264 y Desktop intenta mostrarlo. El escáner de QR es un uso local de cámara independiente y se cierra al completar el escaneo.
+6. Usa **Detener transmisión** o **Desconectar** para terminar. La aplicación también intenta cerrar la sesión al salir, bloquear el teléfono o perder el cable.
+
+Un dispositivo vinculado vuelve a solicitar autorización en cada sesión salvo que se active expresamente **Recordar este dispositivo**. Se puede revocar el vínculo desde Desktop. El proyecto no pretende guardar imágenes, vídeo, audio, IP ni tokens QR; la inspección final de almacenamiento y la validación de los tiempos de cierre siguen pendientes.
+
+El vídeo solo aparece en FaroLink Desktop: **no es una cámara virtual para Zoom, navegadores o Discord**. Audio, webcam UVC funcional, Debian y cámara virtual quedan fuera de esta entrega. USB-C identifica el conector y no garantiza soporte AOA ni transferencia de datos.
+
+## Estado de las pruebas
+
+| Comprobación | Resultado observado |
+| --- | --- |
+| Compilación de APK y MSI, pruebas unitarias y arranque nativo de Media Foundation | Aprobadas el 17 de noviembre de 2026 para la compilación `92e6f287d9a8`. |
+| Android Keystore y negociación TLS 1.3 de prueba sin red | Aprobadas en Motorola One Fusion, Android 11; no son una prueba USB de extremo a extremo. |
+| Instalación y apertura del APK y Desktop 0.2.0 | Aprobadas en el equipo de laboratorio; la actualización del MSI requirió elevación de administrador. |
+| Consulta y cambio físico a AOA | Aprobados; el teléfono informó AOA versión 2. |
+| Apertura de la interfaz AOA en Windows | Aprobada en el equipo de laboratorio con WinUSB y su GUID; ADB permaneció conectado. |
+| Vinculación y autorización reales por USB | El usuario confirmó haber recibido el diálogo y pulsado Permitir y, en otro intento, Rechazar; el registro del intento rechazado no mostró inicio del codificador. Faltan más pruebas de privacidad. |
+| Vídeo real por USB | El usuario y la PC observaron vídeo de ambas cámaras. Una sesión posterior se interrumpió con un error TLS; tras corregir la lectura USB, otra sesión se mantuvo activa más de diez minutos. |
+| Duración y rendimiento | La sesión observada superó diez minutos, pero el contador indicó aproximadamente 18 fps, inferior a la meta de 20. No se midieron automáticamente congelamientos breves. |
+| Parada desde Desktop | El codificador se detuvo después de desconectar. Falta medir el plazo con precisión; una corrección posterior del mensaje de cierre está pendiente de prueba física. |
+| Reconexiones, almacenamiento y reinstalación | Pendientes de las pruebas completas. |
+
+El MSI de prueba incluye el bridge, libusb y bibliotecas de ejecución C++; el instalador no instala un controlador AOA. El código del host actual reconoce el Motorola de laboratorio. No se ha verificado el funcionamiento con otros modelos ni con equipos Windows limpios.
+
+## Instalación de laboratorio
+
+### PC con Windows
+
+1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.0.msi`.
+2. Ejecútalo y acepta la solicitud de administrador de Windows si aparece. La actualización de una instalación por equipo puede requerir elevación.
+3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.0 y el mismo identificador de compilación que Android.
+4. Para el Motorola probado se asoció manualmente WinUSB de Microsoft a la interfaz AOA `USB\VID_18D1&PID_2D01&MI_00`. El MSI no instala esa asociación. La configuración concreta se documenta a continuación y todavía no se ha validado en otro equipo.
+
+### Asociación USB del equipo de laboratorio
+
+La interfaz `USB\VID_18D1&PID_2D01&MI_00` pasó de no tener controlador (código 28) a usar `winusb.inf` de Microsoft. En su clave `Device Parameters` se agregó el valor `DeviceInterfaceGUIDs` de tipo `REG_MULTI_SZ`, con el único GUID `{79D82357-D1A6-4CC3-9F32-2D8AD15E5007}`. La interfaz `MI_01` de ADB no se modificó. El ajuste está ligado a esta instancia y puede requerirse de nuevo en otro puerto.
+
+Para revertirlo, en Administrador de dispositivos localiza solo la interfaz AOA `MI_00`, selecciona **Desinstalar dispositivo** y no retires paquetes compartidos de Microsoft. Con privilegios de administrador, elimina el valor `DeviceInterfaceGUIDs` únicamente si contiene exclusivamente el GUID indicado; no alteres otros valores ni la interfaz ADB. Revisa la instancia exacta antes de actuar. El registro de esta configuración de laboratorio está en `build/register-farolink-guid.log` mientras exista el directorio de compilación.
+
+### Teléfono Android
+
+1. Obtén el APK de depuración en `app/build/outputs/apk/debug/app-debug.apk`. Es una compilación de laboratorio, no una publicación firmada de producción.
+2. Instálalo desde Android Studio o, con depuración USB autorizada y Android SDK Platform Tools, ejecuta:
+
+   ```powershell
+   adb install -r app\build\outputs\apk\debug\app-debug.apk
+   ```
+
+3. Abre **FaroLink**, comprueba la versión e identificador y sigue el flujo de vinculación. La depuración ADB sirve para instalar y diagnosticar; la sesión FaroLink no se transporta mediante ADB. ADB puede mantener ocupado el dispositivo durante la negociación AOA y debe cerrarse temporalmente para probarla.
+
+Los permisos para instalar APK y para usar la cámara se muestran en Android según la configuración del teléfono. El flujo físico completo aún está pendiente de verificación.
+
+## Compilación y pruebas
+
+En Windows se necesitan Android SDK Platform 37, Gradle con JVM 25, un JDK 17 completo con `jpackage`, Visual Studio 2022 Build Tools con C++, CMake y acceso a las dependencias de desarrollo. `FAROLINK_JDK17` debe apuntar al JDK 17 completo. El script descarga libusb 1.0.29 si hace falta y comprueba su SHA-256.
+
+```powershell
+$env:FAROLINK_JDK17 = 'C:\ruta\al\jdk-17'
+.\scripts\verify.ps1 -DeviceTests
+```
+
+El teléfono debe estar conectado y autorizado para ejecutar las pruebas instrumentadas. Sin `-DeviceTests`, el comando omite esas pruebas. Los resultados automáticos y artefactos permanecen en directorios `build`; una compilación correcta no sustituye la prueba física. El identificador visible se deriva de las fuentes incluidas en la compilación: recompila e instala ambos artefactos desde el mismo estado antes de comparar resultados.
+
+Antes del primer commit se validó una copia sin imágenes con:
+
+```powershell
+.\gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --no-daemon --console=plain
+```
+
+Se compilaron el APK y el MSI; pasaron 26 pruebas JVM y la prueba nativa de inicio de Media Foundation. `lintDebug` terminó con 0 errores y 34 advertencias. La tarea de pruebas unitarias de Android no tenía casos; las pruebas instrumentadas de Keystore se habían ejecutado por separado en el Motorola. El APK limpio conserva los iconos adaptativos XML necesarios para Android 8 o posterior.
+
+## Privacidad y límites
+
+El QR contiene un token temporal y una huella de la PC; el token no se guarda deliberadamente. Los vínculos guardan identidades públicas y preferencias de autorización. La clave de Windows protegida con DPAPI está ligada a la cuenta local. Si no se puede abrir el almacén, Desktop informa el error en lugar de iniciar una sesión sin identidad.
+
+La implementación aún requiere auditoría y pruebas físicas: no se garantiza seguridad ni funcionamiento de producción mientras la entrega figure como incompleta. No se debe habilitar el modo de prueba de Windows ni desactivar la verificación de firmas como paso general de instalación.
