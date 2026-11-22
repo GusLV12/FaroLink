@@ -25,6 +25,7 @@ El MSI incluye el registro del componente y su retirada al desinstalar; esta ope
 
 | Comprobación | Resultado observado |
 | --- | --- |
+| Interfaz adaptable 0.2.3 | En el Motorola se comprobaron el inicio y el selector en horizontal, la vista previa junto a los controles, el cambio de cámara, el giro durante la sesión y la parada. Pasaron cinco pruebas instrumentadas, incluidas dos de interfaz; faltan pruebas con texto ampliado y teclado. |
 | Compilación 0.2.2 y verificaciones automáticas | APK y MSI compilados; 27 pruebas JVM y tres pruebas nativas aprobadas. `:app:lintDebug` aprobó; `:app:testDebugUnitTest` no contiene pruebas. Las pruebas instrumentadas disponibles se ejecutaron en 0.2.1, no en 0.2.2. |
 | Compilación de APK y MSI, pruebas unitarias y arranque nativo de Media Foundation | Aprobadas el 17 de noviembre de 2026 para la compilación `92e6f287d9a8`. |
 | Android Keystore y negociación TLS 1.3 de prueba sin red | Aprobadas en Motorola One Fusion, Android 11; no son una prueba USB de extremo a extremo. |
@@ -38,15 +39,17 @@ El MSI incluye el registro del componente y su retirada al desinstalar; esta ope
 | Parada desde Desktop | El codificador se detuvo después de desconectar. Falta medir el plazo con precisión; una corrección posterior del mensaje de cierre está pendiente de prueba física. |
 | Reconexiones, almacenamiento y reinstalación | Pendientes de las pruebas completas. |
 
+Para la interfaz 0.2.3 se modificaron `FaroLinkAndroidApp.kt`, `StreamingCamera.kt` y `QrScannerScreen.kt`; `ResponsiveScreensTest.kt` comprueba que los botones sigan accesibles en espacios reducidos. Se ejecutó `gradlew.bat :protocol:test :desktop:test :app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :desktop:packageMsi --no-daemon --console=plain`, con resultado satisfactorio. Las cinco pruebas instrumentadas se ejecutaron con `adb shell am instrument -w com.farolink.app.test/androidx.test.runner.AndroidJUnitRunner` y pasaron en el Motorola. Las pruebas físicas de texto ampliado y teclado quedan pendientes.
+
 El MSI de prueba incluye el bridge, libusb y bibliotecas de ejecución C++; el instalador no instala un controlador AOA. El código del host actual reconoce el Motorola de laboratorio. No se ha verificado el funcionamiento con otros modelos ni con equipos Windows limpios.
 
 ## Instalación de laboratorio
 
 ### PC con Windows
 
-1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.2.msi`.
+1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.3.msi`.
 2. Ejecútalo y acepta la solicitud de administrador de Windows si aparece. La actualización de una instalación por equipo puede requerir elevación.
-3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.2 y el mismo identificador de compilación que Android.
+3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.3 y el mismo identificador de compilación que Android.
 4. Para el Motorola probado se asoció manualmente WinUSB de Microsoft a la interfaz AOA `USB\VID_18D1&PID_2D01&MI_00`. El MSI no instala esa asociación. La configuración concreta se documenta a continuación y todavía no se ha validado en otro equipo.
 
 ### Asociación USB del equipo de laboratorio
