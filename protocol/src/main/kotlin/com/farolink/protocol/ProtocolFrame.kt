@@ -4,7 +4,7 @@ import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.EOFException
 
-private const val PROTOCOL_VERSION: Byte = 1
+internal const val PROTOCOL_VERSION: Byte = 3
 private const val MAX_PAYLOAD_BYTES = 64 * 1024
 
 enum class FrameType(val code: Byte) {
@@ -18,7 +18,8 @@ enum class FrameType(val code: Byte) {
     ERROR(8),
     HEARTBEAT(9),
     STREAM_STARTED(10),
-    PAIRED(11);
+    PAIRED(11),
+    VIDEO_CONFIG_RESULT(12), VIDEO_CONFIG_READY(13);
 
     companion object {
         fun from(code: Byte): FrameType? = entries.firstOrNull { it.code == code }
@@ -44,7 +45,7 @@ object ProtocolFrameCodec {
         } catch (_: EOFException) {
             throw ProtocolViolation("Transport closed")
         }
-        if (version != PROTOCOL_VERSION) throw ProtocolViolation("Unsupported protocol version")
+        if (version != PROTOCOL_VERSION) throw ProtocolViolation("Versión incompatible. Actualiza FaroLink en Android y Desktop.")
         val type = FrameType.from(input.readByte()) ?: throw ProtocolViolation("Unknown frame type")
         val size = input.readInt()
         if (size < 0 || size > MAX_PAYLOAD_BYTES) throw ProtocolViolation("Invalid frame length")

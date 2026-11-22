@@ -14,7 +14,7 @@ HRESULT SimpleFrameGenerator::Initialize(_In_ IMFMediaType* pMediaType)
     }
     MFGetAttributeSize(pMediaType, MF_MT_FRAME_SIZE, &m_width, &m_height);
 
-    if (m_width != farolink::virtual_camera::width || m_height != farolink::virtual_camera::height)
+    if (!farolink::virtual_camera::valid_size(m_width, m_height))
         return MF_E_UNSUPPORTED_FORMAT;
     if (!m_consumer) m_consumer = std::make_unique<farolink::virtual_camera::FrameConsumer>();
 
@@ -80,16 +80,24 @@ HRESULT SimpleFrameGenerator::_CreateRGB32Frame(
 
     // The phone's decoded frames are RGBA. Media Foundation RGB32 is BGRA.
     // Missing, stopped or stale sessions produce black instead of old images.
-    std::vector<BYTE> rgba(farolink::virtual_camera::frame_bytes);
-    const bool fresh = m_consumer && m_consumer->copy(rgba.data(), rgba.size());
+    std::vector<BYTE> rgba;
+    uint32_t sourceWidth = 0, sourceHeight = 0;
+    const bool fresh = m_consumer && m_consumer->copy_frame(rgba, sourceWidth, sourceHeight);
     if (pitch < static_cast<LONG>(width * 4)) return MF_E_UNSUPPORTED_FORMAT;
+    const uint32_t drawWidth = fresh ? (static_cast<uint64_t>(width) * sourceHeight <= static_cast<uint64_t>(height) * sourceWidth ? width : static_cast<uint32_t>(static_cast<uint64_t>(height) * sourceWidth / sourceHeight)) : 0;
+    const uint32_t drawHeight = fresh ? (static_cast<uint64_t>(width) * sourceHeight <= static_cast<uint64_t>(height) * sourceWidth ? static_cast<uint32_t>(static_cast<uint64_t>(width) * sourceHeight / sourceWidth) : height) : 0;
+    const uint32_t left = (width - drawWidth) / 2, top = (height - drawHeight) / 2;
+    std::vector<uint32_t> xMap(drawWidth), yMap(drawHeight);
+    for (uint32_t x = 0; x < drawWidth; ++x) xMap[x] = x * sourceWidth / drawWidth;
+    for (uint32_t y = 0; y < drawHeight; ++y) yMap[y] = y * sourceHeight / drawHeight;
     for (UINT32 y = 0; y < height; ++y) {
         BYTE* row = pBuf + y * pitch;
         for (UINT32 x = 0; x < width; ++x) {
-            const size_t i = (static_cast<size_t>(y) * width + x) * 4;
-            row[x * 4] = fresh ? rgba[i + 2] : 0;
-            row[x * 4 + 1] = fresh ? rgba[i + 1] : 0;
-            row[x * 4 + 2] = fresh ? rgba[i] : 0;
+            const bool inside = fresh && x >= left && x < left + drawWidth && y >= top && y < top + drawHeight;
+            const size_t i = inside ? (static_cast<size_t>(yMap[y - top]) * sourceWidth + xMap[x - left]) * 4 : 0;
+            row[x * 4] = inside ? rgba[i + 2] : 0;
+            row[x * 4 + 1] = inside ? rgba[i + 1] : 0;
+            row[x * 4 + 2] = inside ? rgba[i] : 0;
             row[x * 4 + 3] = 255;
         }
     }

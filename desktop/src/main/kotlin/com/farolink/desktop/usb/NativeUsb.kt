@@ -34,7 +34,7 @@ object NativeUsb {
     external fun close(handle: Long)
 }
 object NativeVideo {
-    external fun create(width: Int, height: Int): Long
+    external fun create(width: Int, height: Int, fps: Int): Long
     external fun decode(handle: Long, bytes: ByteArray, timestampUs: Long): ByteArray?
     external fun destroy(handle: Long)
 }

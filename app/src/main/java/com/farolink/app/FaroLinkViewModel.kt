@@ -3,10 +3,14 @@ package com.farolink.app
 import android.app.Application
 import android.os.Build
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.farolink.app.usb.AndroidConnection
 import com.farolink.protocol.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicLong
 
 enum class CameraFacing { FRONT, BACK }
@@ -19,13 +23,36 @@ data class AndroidUiState(
     val settingsVisible: Boolean = false, val cameraFacing: CameraFacing = CameraFacing.BACK,
     val microphoneEnabled: Boolean = false, val deviceName: String = Build.MODEL,
     val fingerprint: String? = null, val confirmFingerprint: Boolean = false,
-    val pairedFingerprint: String? = null, val encodedFrames: Long = 0, val sessionId: Long = 0,
+    val pairedFingerprint: String? = null, val encodedFrames: Long = 0, val capturedFps: Double = 0.0, val encodedFps: Double = 0.0, val sessionId: Long = 0,
+    val profiles: List<VideoProfile> = emptyList(), val selectedProfile: VideoProfile = VideoProfile.DEFAULT,
+    val profilePending: Boolean = false, val profileStatus: String = "Consultando capacidades…",
 )
 class FaroLinkViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("farolink-pairs", 0)
     private val state = MutableStateFlow(AndroidUiState(pairedFingerprint = preferences.getString("pc-pin", null), deviceName = preferences.getString("name", Build.MODEL) ?: Build.MODEL))
     val uiState: StateFlow<AndroidUiState> = state
     private val connection = AndroidConnection(application)
+    private val captureRate = FrameRateMeter()
+    private val encodeRate = FrameRateMeter()
+    private var lastWorkingProfile = VideoProfile.DEFAULT
+    private var fallbackProfile: VideoProfile? = null
+    private var pendingConfiguration: VideoConfiguration? = null
+    private var captureGeneration = 0L
+    private var configurationGeneration = 0L
+    init {
+        refreshProfiles()
+        viewModelScope.launch {
+            while (true) {
+                delay(1_000)
+                synchronized(this@FaroLinkViewModel) {
+                    if (permitted) {
+                        val now = System.nanoTime()
+                        update { it.copy(capturedFps = captureRate.rate(now), encodedFps = encodeRate.rate(now)) }
+                    }
+                }
+            }
+        }
+    }
     private var ticket: PairingTicket? = null
     private val attempt = AtomicLong()
     @Volatile private var permitted = false
@@ -42,7 +69,23 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     fun confirmUvcNotice() = update { it.copy(uvcNoticeVisible = false, uvcGuideVisible = true) }
     fun closeUvcGuide() = update { it.copy(uvcGuideVisible = false) }
     fun showSettings(show: Boolean) = update { it.copy(settingsVisible = show) }
-    fun setFacing(facing: CameraFacing) = update { it.copy(cameraFacing = facing) }
+    fun setFacing(facing: CameraFacing) { update { it.copy(cameraFacing = facing) }; refreshProfiles() }
+    fun refreshProfiles() {
+        val facing = state.value.cameraFacing
+        viewModelScope.launch(Dispatchers.IO) {
+            val result = runCatching { CameraProfileDiscovery.candidates(getApplication(), facing) }
+            synchronized(this@FaroLinkViewModel) {
+                if (state.value.cameraFacing != facing) return@synchronized
+                val profiles = result.getOrDefault(emptyList())
+                update { it.copy(profiles = profiles, profileStatus = if (profiles.isEmpty()) "Sin perfiles detectados; revisa el permiso de cámara." else "Perfiles detectados; la compatibilidad se confirma al iniciar.") }
+            }
+        }
+    }
+    @Synchronized fun selectProfile(profile: VideoProfile) {
+        if (state.value.profilePending || profile !in state.value.profiles || profile == state.value.selectedProfile) return
+        fallbackProfile = if (permitted) lastWorkingProfile else null
+        update { it.copy(selectedProfile = profile, profilePending = permitted, profileStatus = if (permitted) "Aplicando calidad…" else "Calidad seleccionada; se confirmará al iniciar.") }
+    }
     fun setDeviceName(name: String) { val value = name.trim().take(48).ifEmpty { Build.MODEL }; preferences.edit().putString("name", value).apply(); update { it.copy(deviceName = value) } }
     @Synchronized fun qrScanned(raw: String) {
         when (val result = PairingQr.decode(raw)) {
@@ -67,7 +110,8 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     @Synchronized private fun connect(pin: String, proof: PairingTicket?) {
         val id = attempt.incrementAndGet()
         var peerKey: ByteArray? = null
-        update { it.copy(sessionId = id, session = SessionState.USB_CONNECTED, fingerprint = pin, message = "Esperando USB.", encodedFrames = 0) }
+        captureRate.reset(); encodeRate.reset()
+        update { it.copy(sessionId = id, session = SessionState.USB_CONNECTED, fingerprint = pin, message = "Esperando USB.", encodedFrames = 0, capturedFps = 0.0, encodedFps = 0.0) }
         connection.connect(pin, proof, state.value.deviceName,
             { message -> synchronized(this) { if (id == attempt.get()) update { it.copy(message = message) } } },
             { key -> synchronized(this) { if (id == attempt.get()) { peerKey = key; update { it.copy(session = SessionState.AWAITING_APPROVAL) } } } },
@@ -85,27 +129,75 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
                         update { it.copy(session = if (permitted) SessionState.APPROVED else SessionState.REJECTED, message = if (permitted) "Permitido por Windows. Iniciando cámara." else "La PC rechazó la cámara.") }
                         if (!permitted) connection.stop()
                     }
+                    FrameType.VIDEO_CONFIG_RESULT -> {
+                        val reply = VideoConfigurationResult.decode(frame.payload)
+                        if (reply.configuration == pendingConfiguration) {
+                            if (!reply.accepted) recoverProfile(reply.configuration.profile, "La PC no aceptó esta calidad.")
+                        }
+                    }
+                    FrameType.VIDEO_CONFIG_READY -> {
+                        val configuration = VideoConfiguration.decode(frame.payload)
+                        if (configuration == pendingConfiguration) {
+                            captureGeneration++
+                            pendingConfiguration = null
+                            lastWorkingProfile = configuration.profile; fallbackProfile = null
+                            update { it.copy(profilePending = false, profileStatus = "Vídeo recibido. La aplicación de PC puede negociar otra resolución.") }
+                        }
+                    }
                     FrameType.STOP -> stop()
                     else -> throw ProtocolViolation("Mensaje de PC inesperado")
                 }
             } } },
-            { reason -> synchronized(this) { if (id == attempt.get()) { permitted = false; closeCapture?.invoke(); update { it.copy(session = if (it.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, message = reason) } } } })
+            { reason -> synchronized(this) { if (id == attempt.get()) {
+                permitted = false; closeCapture?.invoke(); pendingConfiguration = null; fallbackProfile = null
+                captureRate.reset(); encodeRate.reset()
+                update { it.copy(session = if (it.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, message = reason, profilePending = false, capturedFps = 0.0, encodedFps = 0.0) }
+            } } })
     }
     @Synchronized fun <T> withCapturePermission(id: Long, action: () -> T): T? = if (permitted && attempt.get() == id) action() else null
     @Synchronized fun registerCapture(id: Long, close: () -> Unit): Boolean {
         if (!permitted || attempt.get() != id) return false
         closeCapture = close
+        val generation = ++captureGeneration
+        val profile = state.value.selectedProfile
+        viewModelScope.launch {
+            delay(10_000)
+            synchronized(this@FaroLinkViewModel) {
+                if (permitted && attempt.get() == id && captureGeneration == generation && state.value.selectedProfile == profile) {
+                    captureGeneration++
+                    recoverProfile(profile, "La cámara no produjo vídeo con esta calidad.")
+                }
+            }
+        }
         return true
     }
-    @Synchronized fun beginVideo(rotation: Int) {
+    @Synchronized fun beginVideo(profile: VideoProfile, rotation: Int) {
         check(permitted)
-        require(rotation in listOf(0, 90, 180, 270))
-        connection.send(ProtocolFrame(FrameType.VIDEO_CONFIG, SessionMessages.encode { writeInt(1280); writeInt(720); writeInt(rotation) }))
+        val configuration = VideoConfiguration(profile, rotation, ++configurationGeneration)
+        pendingConfiguration = configuration
+        connection.send(ProtocolFrame(FrameType.VIDEO_CONFIG, configuration.encode()))
+    }
+    @Synchronized fun captureProfileFailed(profile: VideoProfile, message: String) {
+        if (state.value.selectedProfile != profile) return
+        recoverProfile(profile, message)
+    }
+    @Synchronized private fun recoverProfile(failed: VideoProfile, message: String) {
+        captureGeneration++
+        val fallback = fallbackProfile ?: if (failed != lastWorkingProfile) lastWorkingProfile else null
+        fallbackProfile = null; pendingConfiguration = null
+        if (fallback != null && fallback != failed && permitted) {
+            update { it.copy(selectedProfile = fallback, profilePending = true, profileStatus = "$message Recuperando calidad anterior…") }
+        } else captureFailed(message)
+    }
+    @Synchronized fun noteCapturedFrame() {
+        if (!permitted) return
+        captureRate.mark(System.nanoTime())
     }
     @Synchronized fun sendVideo(sample: VideoSample): Boolean {
         if (!permitted) return false
         val sent = connection.offerVideo(sample)
         if (sent && sample.flags and 2 == 0) {
+            encodeRate.mark(System.nanoTime())
             if (state.value.session == SessionState.APPROVED) {
                 connection.send(ProtocolFrame(FrameType.STREAM_STARTED))
                 update { it.copy(session = SessionState.TRANSMITTING, message = "Transmitiendo por USB cifrado.") }
@@ -116,8 +208,9 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     }
     @Synchronized fun captureFailed(message: String) { runCatching { connection.send(ProtocolFrame(FrameType.ERROR)) }; stop(); update { it.copy(session = SessionState.FAILED, message = message) } }
     @Synchronized fun stop() {
-        attempt.incrementAndGet(); permitted = false; closeCapture?.invoke(); connection.stop(); ticket = null
-        update { it.copy(session = SessionState.DISCONNECTED, message = "Transmisión detenida.", scannerVisible = false, confirmFingerprint = false, connectionMode = null) }
+        attempt.incrementAndGet(); captureGeneration++; permitted = false; closeCapture?.invoke(); connection.stop(); ticket = null
+        captureRate.reset(); encodeRate.reset(); fallbackProfile = null; pendingConfiguration = null
+        update { it.copy(session = SessionState.DISCONNECTED, message = "Transmisión detenida.", scannerVisible = false, confirmFingerprint = false, connectionMode = null, capturedFps = 0.0, encodedFps = 0.0, profilePending = false) }
     }
     override fun onCleared() { permitted = false; closeCapture?.invoke(); connection.close() }
 }

@@ -23,7 +23,28 @@ int wmain(int argc, wchar_t** argv) {
                 SUCCEEDED(activate->ActivateObject(IID_PPV_ARGS(&source))) &&
                 SUCCEEDED(source->CreatePresentationDescriptor(&descriptor))) {
                 DWORD streams{};
-                if (SUCCEEDED(descriptor->GetStreamDescriptorCount(&streams)) && streams == 1) result = 0;
+                ComPtr<IMFStreamDescriptor> stream;
+                ComPtr<IMFMediaTypeHandler> handler;
+                BOOL selected = FALSE;
+                DWORD count = 0;
+                if (SUCCEEDED(descriptor->GetStreamDescriptorCount(&streams)) && streams == 1 &&
+                    SUCCEEDED(descriptor->GetStreamDescriptorByIndex(0, &selected, &stream)) &&
+                    SUCCEEDED(stream->GetMediaTypeHandler(&handler)) &&
+                    SUCCEEDED(handler->GetMediaTypeCount(&count)) && count == 18) {
+                    bool profiles[3][3]{}; bool valid = true;
+                    for (DWORD i = 0; i < count; ++i) {
+                        ComPtr<IMFMediaType> type; UINT32 w = 0, h = 0, fps = 0, denominator = 0;
+                        if (FAILED(handler->GetMediaTypeByIndex(i, &type)) ||
+                            FAILED(MFGetAttributeSize(type.Get(), MF_MT_FRAME_SIZE, &w, &h)) ||
+                            FAILED(MFGetAttributeRatio(type.Get(), MF_MT_FRAME_RATE, &fps, &denominator)) || denominator != 1) { valid = false; break; }
+                        const int si = w == 640 && h == 480 ? 0 : w == 1280 && h == 720 ? 1 : w == 1920 && h == 1080 ? 2 : -1;
+                        const int fi = fps == 15 ? 0 : fps == 30 ? 1 : fps == 60 ? 2 : -1;
+                        if (si < 0 || fi < 0) { valid = false; break; }
+                        profiles[si][fi] = true;
+                    }
+                    for (const auto& row : profiles) for (bool present : row) valid = valid && present;
+                    if (valid) result = 0;
+                }
             }
             if (source) source->Shutdown();
         }

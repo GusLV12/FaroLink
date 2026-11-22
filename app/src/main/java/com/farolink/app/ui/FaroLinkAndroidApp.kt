@@ -17,6 +17,8 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
@@ -33,6 +35,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,8 +48,14 @@ import com.farolink.app.FaroLinkViewModel
 import com.farolink.protocol.SessionReducer
 import com.farolink.protocol.SessionState
 import com.farolink.protocol.UvcCompatibility
+import com.farolink.protocol.VideoProfile
 import android.content.Intent
 import android.provider.Settings
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,7 +98,7 @@ fun FaroLinkAndroidApp(viewModel: FaroLinkViewModel = viewModel()) {
                     onFacing = viewModel::setFacing,
                     onDeviceName = viewModel::setDeviceName,
                 )
-                else -> HomeScreen(state.session, state.message, state.fingerprint, state.pairedFingerprint, state.sessionId, state.cameraFacing, viewModel, onConnect = { viewModel.showModePicker(true) }, onStop = viewModel::stop)
+                else -> HomeScreen(state.session, state.message, state.fingerprint, state.pairedFingerprint, state.sessionId, state.cameraFacing, viewModel, onConnect = { viewModel.showModePicker(true) }, onStop = viewModel::stop, capturedFps = state.capturedFps, encodedFps = state.encodedFps, profiles = state.profiles, selectedProfile = state.selectedProfile, profilePending = state.profilePending, profileStatus = state.profileStatus)
             }
             }
         }
@@ -115,9 +124,13 @@ private fun HomeScreen(
     onConnect: () -> Unit,
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
+    capturedFps: Double = 0.0,
+    encodedFps: Double = 0.0,
+    profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
+    profilePending: Boolean = false, profileStatus: String = "",
 ) {
     if (SessionReducer.mayOpenCamera(session)) {
-        StreamingScreen(session, message, sessionId, facing, model, onStop, modifier)
+        StreamingScreen(session, message, sessionId, facing, model, onStop, modifier, capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus)
         return
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -128,13 +141,13 @@ private fun HomeScreen(
                     HomeOverview(session, message, fingerprint)
                 }
                 Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeActions(session, pairedFingerprint, model, onConnect, onStop)
+                    HomeActions(session, pairedFingerprint, model, onConnect, onStop, profiles, selectedProfile, profilePending, profileStatus)
                 }
             }
         } else {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 HomeOverview(session, message, fingerprint)
-                HomeActions(session, pairedFingerprint, model, onConnect, onStop)
+                HomeActions(session, pairedFingerprint, model, onConnect, onStop, profiles, selectedProfile, profilePending, profileStatus)
             }
         }
     }
@@ -148,7 +161,8 @@ private fun HomeOverview(session: SessionState, message: String, fingerprint: St
 }
 
 @Composable
-private fun HomeActions(session: SessionState, pairedFingerprint: String?, model: FaroLinkViewModel, onConnect: () -> Unit, onStop: () -> Unit) {
+private fun HomeActions(session: SessionState, pairedFingerprint: String?, model: FaroLinkViewModel, onConnect: () -> Unit, onStop: () -> Unit, profiles: List<VideoProfile>, selectedProfile: VideoProfile, profilePending: Boolean, profileStatus: String) {
+    ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles)
     Button(onClick = onConnect, enabled = session in listOf(SessionState.UNPAIRED, SessionState.DISCONNECTED, SessionState.REJECTED, SessionState.FAILED), modifier = Modifier.fillMaxWidth()) { Text("Elegir modo de conexión") }
     if (pairedFingerprint != null) {
         OutlinedButton(onClick = model::reconnect, modifier = Modifier.fillMaxWidth()) { Text("Reconectar con PC vinculada") }
@@ -163,18 +177,21 @@ private fun HomeActions(session: SessionState, pairedFingerprint: String?, model
 private fun StreamingScreen(
     session: SessionState, message: String, sessionId: Long, facing: CameraFacing,
     model: FaroLinkViewModel, onStop: () -> Unit, modifier: Modifier = Modifier,
+    capturedFps: Double = 0.0, encodedFps: Double = 0.0,
+    profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
+    profilePending: Boolean = false, profileStatus: String = "",
 ) {
     BoxWithConstraints(modifier.fillMaxSize().padding(12.dp)) {
         val horizontal = maxWidth > maxHeight && maxWidth >= 480.dp
         if (horizontal) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StreamingCamera(model, facing, sessionId, Modifier.weight(1.5f).fillMaxHeight())
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight())
+                StreamingCamera(model, facing, sessionId, Modifier.weight(1.5f).fillMaxHeight(), selectedProfile)
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight(), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles)
             }
         } else {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StreamingCamera(model, facing, sessionId, Modifier.fillMaxWidth().weight(1f))
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f))
+                StreamingCamera(model, facing, sessionId, Modifier.fillMaxWidth().weight(1f), selectedProfile)
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles)
             }
         }
     }
@@ -183,7 +200,9 @@ private fun StreamingScreen(
 @Composable
 internal fun StreamingControls(
     session: SessionState, message: String, facing: CameraFacing, onChangeCamera: () -> Unit,
-    onStop: () -> Unit, modifier: Modifier = Modifier,
+    onStop: () -> Unit, modifier: Modifier = Modifier, capturedFps: Double = 0.0, encodedFps: Double = 0.0,
+    profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
+    profilePending: Boolean = false, profileStatus: String = "", onSelectProfile: (VideoProfile) -> Unit = {}, onRefreshProfiles: () -> Unit = {},
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,14 +212,37 @@ internal fun StreamingControls(
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
             }
             Text(message, style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = onChangeCamera, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onChangeCamera, enabled = !profilePending, modifier = Modifier.fillMaxWidth()) {
                 Text(if (facing == CameraFacing.BACK) "Cambiar a cámara frontal" else "Cambiar a cámara trasera")
             }
-            Text("720p · objetivo 30 fps", style = MaterialTheme.typography.bodySmall)
+            ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, onSelectProfile, onRefreshProfiles)
+            Text("Captura: ${"%.1f".format(java.util.Locale.ROOT, capturedFps)} fps · En cola: ${"%.1f".format(java.util.Locale.ROOT, encodedFps)} fps", style = MaterialTheme.typography.bodySmall)
             Text("Audio, capturas y grabación: próximamente", style = MaterialTheme.typography.bodySmall)
         }
         Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Detener transmisión") }
     }
+}
+
+@Composable
+internal fun ProfilePicker(profiles: List<VideoProfile>, selected: VideoProfile, pending: Boolean, status: String, onSelect: (VideoProfile) -> Unit, onRefresh: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) onRefresh() }
+    Box {
+        OutlinedButton(onClick = { expanded = true }, enabled = profiles.isNotEmpty() && !pending, modifier = Modifier.fillMaxWidth()) {
+            Text("${selected.width} × ${selected.height} · ${selected.fps} fps ▾")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            profiles.forEach { profile ->
+                DropdownMenuItem(text = { Text("${profile.width} × ${profile.height} · ${profile.fps} fps") }, onClick = { expanded = false; onSelect(profile) })
+            }
+        }
+    }
+    if (status.isNotEmpty()) Text(status, style = MaterialTheme.typography.bodySmall)
+    if (profiles.isEmpty()) TextButton(onClick = {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) onRefresh()
+        else permission.launch(Manifest.permission.CAMERA)
+    }) { Text("Consultar perfiles") }
 }
 
 @Composable

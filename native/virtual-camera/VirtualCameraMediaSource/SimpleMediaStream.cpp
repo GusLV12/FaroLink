@@ -29,36 +29,30 @@ namespace winrt::WindowsSample::implementation
         m_dwStreamId = dwStreamId;
         m_allocatorUsage = allocatorUsage;
 
-        const uint32_t NUM_MEDIATYPES = 2;
+        const uint32_t NUM_MEDIATYPES = 18;
         wil::unique_cotaskmem_array_ptr<wil::com_ptr_nothrow<IMFMediaType>> mediaTypeList = wilEx::make_unique_cotaskmem_array<wil::com_ptr_nothrow<IMFMediaType>>(NUM_MEDIATYPES);
 
-        // Initialize media type and set the video output media type.
-        wil::com_ptr_nothrow<IMFMediaType> spMediaType;
-        RETURN_IF_FAILED(MFCreateMediaType(&spMediaType));
-        spMediaType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-        spMediaType->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_NV12);
-        spMediaType->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
-        spMediaType->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE);
-        MFSetAttributeSize(spMediaType.get(), MF_MT_FRAME_SIZE, NUM_IMAGE_COLS, NUM_IMAGE_ROWS);
-        MFSetAttributeRatio(spMediaType.get(), MF_MT_FRAME_RATE, 30, 1);
-        // frame size * pixle bit size * framerate
-        uint32_t bitrate = (uint32_t)(NUM_IMAGE_COLS * 1.5 * NUM_IMAGE_ROWS * 8* 30);
-        spMediaType->SetUINT32(MF_MT_AVG_BITRATE, bitrate);
-        MFSetAttributeRatio(spMediaType.get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
-        mediaTypeList[0] = spMediaType.detach();
-
-        RETURN_IF_FAILED(MFCreateMediaType(&spMediaType));
-        spMediaType->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video);
-        spMediaType->SetGUID(MF_MT_SUBTYPE, MFVideoFormat_RGB32);
-        spMediaType->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive);
-        spMediaType->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE);
-        MFSetAttributeSize(spMediaType.get(), MF_MT_FRAME_SIZE, NUM_IMAGE_COLS, NUM_IMAGE_ROWS);
-        MFSetAttributeRatio(spMediaType.get(), MF_MT_FRAME_RATE, 30, 1);
-        // frame size * pixle bit size * framerate
-        bitrate = (uint32_t)(NUM_IMAGE_COLS * NUM_IMAGE_ROWS * 4 * 8* 30);
-        spMediaType->SetUINT32(MF_MT_AVG_BITRATE, bitrate);
-        MFSetAttributeRatio(spMediaType.get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1);
-        mediaTypeList[1] = spMediaType.detach();
+        // The client negotiates its output independently of the phone's current profile.
+        // List 720p/30 first for compatibility with applications using the default.
+        struct Size { UINT32 w, h; };
+        constexpr Size sizes[] = {{1280, 720}, {640, 480}, {1920, 1080}};
+        constexpr UINT32 rates[] = {30, 15, 60};
+        const GUID types[] = {MFVideoFormat_NV12, MFVideoFormat_RGB32};
+        uint32_t index = 0;
+        for (const auto& size : sizes) for (const auto rate : rates) for (const auto& subtype : types) {
+            wil::com_ptr_nothrow<IMFMediaType> media;
+            RETURN_IF_FAILED(MFCreateMediaType(&media));
+            RETURN_IF_FAILED(media->SetGUID(MF_MT_MAJOR_TYPE, MFMediaType_Video));
+            RETURN_IF_FAILED(media->SetGUID(MF_MT_SUBTYPE, subtype));
+            RETURN_IF_FAILED(media->SetUINT32(MF_MT_INTERLACE_MODE, MFVideoInterlace_Progressive));
+            RETURN_IF_FAILED(media->SetUINT32(MF_MT_ALL_SAMPLES_INDEPENDENT, TRUE));
+            RETURN_IF_FAILED(MFSetAttributeSize(media.get(), MF_MT_FRAME_SIZE, size.w, size.h));
+            RETURN_IF_FAILED(MFSetAttributeRatio(media.get(), MF_MT_FRAME_RATE, rate, 1));
+            const uint32_t bitrate = size.w * size.h * (subtype == MFVideoFormat_NV12 ? 12 : 32) * rate;
+            RETURN_IF_FAILED(media->SetUINT32(MF_MT_AVG_BITRATE, bitrate));
+            RETURN_IF_FAILED(MFSetAttributeRatio(media.get(), MF_MT_PIXEL_ASPECT_RATIO, 1, 1));
+            mediaTypeList[index++] = media.detach();
+        }
 
         RETURN_IF_FAILED(MFCreateAttributes(&m_spAttributes, 10));
         RETURN_IF_FAILED(_SetStreamAttributes(m_spAttributes.get()));
@@ -215,7 +209,10 @@ namespace winrt::WindowsSample::implementation
         RETURN_IF_FAILED(buffer2D->Unlock2D());
 
         RETURN_IF_FAILED(sample->SetSampleTime(MFGetSystemTime()));
-        RETURN_IF_FAILED(sample->SetSampleDuration(333333));
+        UINT32 rateNumerator = 30, rateDenominator = 1;
+        if (m_spMediaType) (void)MFGetAttributeRatio(m_spMediaType.get(), MF_MT_FRAME_RATE, &rateNumerator, &rateDenominator);
+        if (rateNumerator == 0 || rateDenominator == 0) return E_INVALIDARG;
+        RETURN_IF_FAILED(sample->SetSampleDuration(10000000LL * rateDenominator / rateNumerator));
         if (pToken != nullptr)
         {
             RETURN_IF_FAILED(sample->SetUnknown(MFSampleExtension_Token, pToken));

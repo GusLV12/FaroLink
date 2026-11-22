@@ -186,6 +186,8 @@ private fun MonitorPane(state: DesktopUiState, model: DesktopViewModel) {
                 Text("Sesión actual", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(state.status)
                 Text("Fotogramas recibidos: ${state.framesReceived}")
+                Text("FPS recibidos: ${"%.1f".format(java.util.Locale.ROOT, state.receivedFps)}")
+                Text("Promedio: ${"%.1f".format(java.util.Locale.ROOT, state.averageReceivedFps)} fps · Pausas >2 s: ${state.freezes} · Mayor pausa: ${state.longestGapMillis} ms")
                 HorizontalDivider()
                 Text("La cámara está activa únicamente durante esta sesión.")
                 Text("Audio: desactivado", color = MaterialTheme.colorScheme.onSurfaceVariant)

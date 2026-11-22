@@ -14,9 +14,16 @@ class FramesTest {
         assertEquals(1, received.size); assertArrayEquals(payload, received.single().payload)
     }
     @Test fun `oversized and truncated records fail`() {
-        val oversized = ByteBuffer.allocate(6).put(1).put(1).putInt(65537).array()
+        val oversized = ByteBuffer.allocate(6).put(PROTOCOL_VERSION).put(1).putInt(65537).array()
         assertThrows(ProtocolViolation::class.java) { FrameAccumulator().accept(ByteBuffer.wrap(oversized)) {} }
-        assertThrows(EOFException::class.java) { ProtocolFrameCodec.read(DataInputStream(ByteArrayInputStream(byteArrayOf(1, 1, 0)))) }
+        assertThrows(EOFException::class.java) { ProtocolFrameCodec.read(DataInputStream(ByteArrayInputStream(byteArrayOf(PROTOCOL_VERSION, 1, 0)))) }
+    }
+    @Test fun `older protocol version is rejected before frame dispatch`() {
+        val oldFrame = ByteBuffer.allocate(6).put(1).put(FrameType.HELLO.code).putInt(0).flip()
+        var called = false
+        val error = assertThrows(ProtocolViolation::class.java) { FrameAccumulator().accept(oldFrame) { called = true } }
+        assertFalse(called)
+        assertTrue(error.message.orEmpty().contains("Actualiza"))
     }
     @Test fun `video samples reassemble and missing fragments fail`() {
         val sample = VideoSample(7, 90000, 1, ByteArray(200000) { (it % 253).toByte() })

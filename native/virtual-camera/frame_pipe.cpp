@@ -7,8 +7,8 @@
 
 namespace farolink::virtual_camera {
 namespace {
-constexpr uint32_t magic = 0x464c4331;
-struct Header { uint32_t marker, length; };
+constexpr uint32_t magic = 0x464c4332;
+struct Header { uint32_t marker, length, width, height; };
 
 bool transfer(HANDLE handle, bool writing, void* data, DWORD length, std::atomic<bool>& stopping) {
     auto event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
@@ -61,16 +61,17 @@ FramePublisher::~FramePublisher() {
     std::lock_guard lock(mutex_);
     std::fill(latest_.begin(), latest_.end(), 0);
 }
-void FramePublisher::publish(const uint8_t* rgba, size_t size) {
-    if (!rgba || size != frame_bytes || stopping_) return;
+void FramePublisher::publish(const uint8_t* rgba, size_t size, uint32_t w, uint32_t h) {
+    if (!rgba || !valid_size(w, h) || size != static_cast<size_t>(w) * h * 4 || stopping_) return;
     std::lock_guard lock(mutex_);
     latest_.assign(rgba, rgba + size);
+    width_ = w; height_ = h;
     updated_ = GetTickCount64();
 }
 void FramePublisher::clear() {
     {
         std::lock_guard lock(mutex_);
-        std::fill(latest_.begin(), latest_.end(), 0); latest_.clear(); updated_ = 0;
+        std::fill(latest_.begin(), latest_.end(), 0); latest_.clear(); width_ = height_ = 0; updated_ = 0;
     }
     // Discard queued bytes so a consumer cannot receive the last image after stop.
     if (connected_.exchange(false)) { CancelIoEx(pipe_, nullptr); DisconnectNamedPipe(pipe_); }
@@ -78,7 +79,7 @@ void FramePublisher::clear() {
 void FramePublisher::serve() {
     HANDLE event = CreateEventW(nullptr, TRUE, FALSE, nullptr);
     if (!event) return;
-    std::vector<uint8_t> frame(frame_bytes);
+    std::vector<uint8_t> frame;
     while (!stopping_) {
         OVERLAPPED connect{}; connect.hEvent = event; ResetEvent(event);
         BOOL ok = ConnectNamedPipe(pipe_, &connect);
@@ -92,18 +93,20 @@ void FramePublisher::serve() {
         while (!stopping_) {
             uint8_t request{};
             if (!transfer(pipe_, false, &request, 1, stopping_) || request != 1) break;
-            bool fresh = false;
+            bool fresh = false; uint32_t w = 0, h = 0;
             {
                 std::lock_guard lock(mutex_);
-                fresh = latest_.size() == frame_bytes && GetTickCount64() - updated_ < 1000;
-                if (fresh) std::memcpy(frame.data(), latest_.data(), frame_bytes);
+                fresh = !latest_.empty() && valid_size(width_, height_) && GetTickCount64() - updated_ < 1000;
+                if (fresh) { frame = latest_; w = width_; h = height_; }
             }
-            Header header{magic, fresh ? frame_bytes : 0};
+            Header header{magic, fresh ? static_cast<uint32_t>(frame.size()) : 0, w, h};
             if (!transfer(pipe_, true, &header, sizeof(header), stopping_)) break;
-            if (fresh && !transfer(pipe_, true, frame.data(), frame_bytes, stopping_)) break;
+            if (fresh && !transfer(pipe_, true, frame.data(), static_cast<DWORD>(frame.size()), stopping_)) break;
         }
         connected_ = false;
         DisconnectNamedPipe(pipe_);
+        std::fill(frame.begin(), frame.end(), 0);
+        frame.clear();
     }
     std::fill(frame.begin(), frame.end(), 0);
     CloseHandle(event);
@@ -123,26 +126,31 @@ bool FrameConsumer::copy(uint8_t* rgba, size_t size) {
     std::memcpy(rgba, latest_.data(), frame_bytes);
     return true;
 }
+bool FrameConsumer::copy_frame(std::vector<uint8_t>& rgba, uint32_t& w, uint32_t& h) {
+    std::lock_guard lock(mutex_);
+    if (latest_.empty() || !valid_size(width_, height_) || GetTickCount64() - updated_ >= 1000) return false;
+    rgba = latest_; w = width_; h = height_; return true;
+}
 void FrameConsumer::receive() {
-    std::vector<uint8_t> frame(frame_bytes);
+    std::vector<uint8_t> frame;
     while (!stopping_) {
         HANDLE pipe = CreateFileW(name_.c_str(), GENERIC_READ | GENERIC_WRITE, 0, nullptr, OPEN_EXISTING, FILE_FLAG_OVERLAPPED, nullptr);
         if (pipe == INVALID_HANDLE_VALUE) { Sleep(100); continue; }
         while (!stopping_) {
             uint8_t request = 1; Header header{};
             if (!transfer(pipe, true, &request, 1, stopping_) || !transfer(pipe, false, &header, sizeof(header), stopping_)) break;
-            if (header.marker != magic || (header.length != 0 && header.length != frame_bytes)) break;
-            if (header.length && !transfer(pipe, false, frame.data(), frame_bytes, stopping_)) break;
+            if (header.marker != magic || (header.length && (!valid_size(header.width, header.height) || header.length != header.width * header.height * 4 || header.length > max_frame_bytes))) break;
+            if (header.length) { frame.resize(header.length); if (!transfer(pipe, false, frame.data(), header.length, stopping_)) break; }
             {
                 std::lock_guard lock(mutex_);
-                if (header.length) { latest_ = frame; updated_ = GetTickCount64(); }
-                else { std::fill(latest_.begin(), latest_.end(), 0); latest_.clear(); updated_ = 0; }
+                if (header.length) { latest_ = frame; width_ = header.width; height_ = header.height; updated_ = GetTickCount64(); }
+                else { std::fill(latest_.begin(), latest_.end(), 0); latest_.clear(); width_ = height_ = 0; updated_ = 0; }
             }
             Sleep(15);
         }
         CloseHandle(pipe);
         std::lock_guard lock(mutex_);
-        std::fill(latest_.begin(), latest_.end(), 0); latest_.clear(); updated_ = 0;
+        std::fill(latest_.begin(), latest_.end(), 0); latest_.clear(); width_ = height_ = 0; updated_ = 0;
     }
     std::fill(frame.begin(), frame.end(), 0);
 }

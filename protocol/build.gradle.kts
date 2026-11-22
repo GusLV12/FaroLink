@@ -41,7 +41,7 @@ abstract class GenerateBuildInfo : DefaultTask() {
         val id = digest.digest().joinToString("") { "%02x".format(it) }.take(12)
         val output = outputDirectory.get().file("com/farolink/protocol/BuildInfo.kt").asFile
         output.parentFile.mkdirs()
-        output.writeText("package com.farolink.protocol\nobject BuildInfo { const val VERSION = \"0.2.3\"; const val ID = \"$id\" }\n")
+        output.writeText("package com.farolink.protocol\nobject BuildInfo { const val VERSION = \"0.2.8\"; const val ID = \"$id\" }\n")
     }
 }
 val generateBuildInfo = tasks.register<GenerateBuildInfo>("generateBuildInfo") {

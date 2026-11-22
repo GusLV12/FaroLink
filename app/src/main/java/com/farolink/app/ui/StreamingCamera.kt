@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
-import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Bundle
 import android.util.Size
@@ -16,6 +15,7 @@ import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
+import androidx.camera.core.SessionConfig
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.*
@@ -28,13 +28,17 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.farolink.app.CameraFacing
+import com.farolink.app.CameraProfileDiscovery
 import com.farolink.app.FaroLinkViewModel
 import com.farolink.protocol.VideoSample
+import com.farolink.protocol.VideoProfile
 import java.util.concurrent.Executors
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.atomic.AtomicBoolean
 
+@OptIn(androidx.camera.core.ExperimentalSessionConfig::class)
 @Composable
-fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: Long, modifier: Modifier = Modifier) {
+fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: Long, modifier: Modifier = Modifier, profile: VideoProfile = VideoProfile.DEFAULT) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var permission by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
@@ -45,30 +49,47 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
     LaunchedEffect(Unit) { if (!permission) request.launch(Manifest.permission.CAMERA) }
     if (!permission) { Text("Concede el permiso de cámara de Android."); return }
     val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
-    DisposableEffect(facing, owner, sessionId) {
+    val previousClose = remember { arrayOf(CompletableFuture.completedFuture(Unit)) }
+    DisposableEffect(facing, owner, sessionId, profile) {
+        val previous = previousClose[0]
+        val cameraClosed = CompletableFuture<Unit>()
+        val encoderClosed = CompletableFuture<Unit>()
+        previousClose[0] = CompletableFuture.allOf(cameraClosed, encoderClosed).thenApply { Unit }
         val closed = AtomicBoolean(false)
         val executor = Executors.newSingleThreadExecutor { Thread(it, "farolink-encoder") }
-        val capture = H264Capture(model)
+        val capture = H264Capture(model, profile)
         val future = ProcessCameraProvider.getInstance(context)
         var provider: ProcessCameraProvider? = null
+        var boundPreview: Preview? = null
+        var boundAnalysis: ImageAnalysis? = null
+        var boundSession: SessionConfig? = null
         var orientationListener: OrientationEventListener? = null
         val close = {
             if (closed.compareAndSet(false, true)) {
                 orientationListener?.disable()
-                ContextCompat.getMainExecutor(context).execute { provider?.unbindAll() }
-                executor.execute { capture.close() }
+                ContextCompat.getMainExecutor(context).execute {
+                    try {
+                        val uses = listOfNotNull(boundPreview, boundAnalysis).toTypedArray()
+                        val session = boundSession
+                        if (session != null) provider?.unbind(session) else if (uses.isNotEmpty()) provider?.unbind(*uses)
+                    } finally { cameraClosed.complete(Unit) }
+                }
+                executor.execute { try { capture.close() } finally { encoderClosed.complete(Unit) } }
                 executor.shutdown()
             }
             Unit
         }
         if (!model.registerCapture(sessionId, close)) close()
-        future.addListener({
+        previous.whenComplete { _, _ -> future.addListener({
             if (!closed.get()) try {
                 provider = future.get()
-                val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+                val previewBuilder = Preview.Builder()
+                if (profile.fps <= 30) runCatching { CameraProfileDiscovery.targetRange(context, facing, profile.fps) }.getOrNull()?.let { previewBuilder.setTargetFrameRate(it) }
+                val preview = previewBuilder.build().also { it.surfaceProvider = view.surfaceProvider }
                 val analysis = ImageAnalysis.Builder().setResolutionSelector(androidx.camera.core.resolutionselector.ResolutionSelector.Builder()
-                    .setResolutionStrategy(androidx.camera.core.resolutionselector.ResolutionStrategy(Size(1280, 720), androidx.camera.core.resolutionselector.ResolutionStrategy.FALLBACK_RULE_NONE)).build())
+                    .setResolutionStrategy(androidx.camera.core.resolutionselector.ResolutionStrategy(Size(profile.width, profile.height), androidx.camera.core.resolutionselector.ResolutionStrategy.FALLBACK_RULE_NONE)).build())
                     .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
+                boundPreview = preview; boundAnalysis = analysis
                 orientationListener = object : OrientationEventListener(context) {
                     override fun onOrientationChanged(orientation: Int) {
                         if (orientation == ORIENTATION_UNKNOWN || closed.get()) return
@@ -83,50 +104,56 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                     }
                 }.also { if (it.canDetectOrientation()) it.enable() }
                 analysis.setAnalyzer(executor) { image ->
-                    try { model.withCapturePermission(sessionId) { if (!closed.get()) capture.accept(image) } }
-                    catch (e: Exception) { close(); model.withCapturePermission(sessionId) { model.captureFailed(e.message ?: "No se pudo codificar la cámara.") } }
+                    try { model.withCapturePermission(sessionId) { if (!closed.get()) { model.noteCapturedFrame(); capture.accept(image) } } }
+                    catch (e: Exception) { if (!closed.get()) { close(); model.withCapturePermission(sessionId) { model.captureProfileFailed(profile, e.message ?: "No se pudo codificar la cámara.") } } }
                     finally { image.close() }
                 }
                 model.withCapturePermission(sessionId) {
                     provider!!.unbindAll()
-                    provider!!.bindToLifecycle(owner, if (facing == CameraFacing.FRONT) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                    val selector = if (facing == CameraFacing.FRONT) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
+                    if (profile.fps > 30) {
+                        val builder = SessionConfig.Builder(preview, analysis)
+                        val ranges = provider!!.getCameraInfo(selector).getSupportedFrameRateRanges(builder.build())
+                        val range = ranges.filter { it.upper == profile.fps }.maxByOrNull { it.lower }
+                            ?: error("La combinación de cámara y vista previa no admite ${profile.fps} fps. Se restaurará la calidad anterior.")
+                        val session = builder.setFrameRateRange(range).build()
+                        provider!!.bindToLifecycle(owner, selector, session)
+                        boundSession = session
+                    } else provider!!.bindToLifecycle(owner, selector, preview, analysis)
                 }
-            } catch (e: Exception) { close(); model.withCapturePermission(sessionId) { model.captureFailed(e.message ?: "No se pudo abrir la cámara.") } }
-        }, ContextCompat.getMainExecutor(context))
+            } catch (e: Exception) { if (!closed.get()) { close(); model.withCapturePermission(sessionId) { model.captureProfileFailed(profile, e.message ?: "No se pudo abrir la cámara.") } } }
+        }, ContextCompat.getMainExecutor(context)) }
         onDispose { close(); if (model.closeCapture === close) model.closeCapture = null }
     }
     AndroidView(factory = { view }, modifier = modifier)
 }
 
-private class H264Capture(private val model: FaroLinkViewModel) : AutoCloseable {
+private class H264Capture(private val model: FaroLinkViewModel, private val profile: VideoProfile) : AutoCloseable {
     private var codec: MediaCodec? = null
     private var frameId = 0L
     private var needsKeyFrame = false
     private var configuration = byteArrayOf()
     private var lastRotation = -1
     private fun start(rotation: Int) {
-        val info = MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.firstOrNull {
-            it.isEncoder && it.supportedTypes.any { type -> type.equals("video/avc", true) } &&
-                !it.name.startsWith("OMX.google.") && !it.name.startsWith("c2.android.")
-        } ?: error("No hay codificador H.264 por hardware disponible.")
+        val info = CameraProfileDiscovery.encoderFor(profile) ?: error("No hay codificador H.264 por hardware compatible con esta calidad.")
         val encoder = MediaCodec.createByCodecName(info.name)
         codec = encoder
-        val format = MediaFormat.createVideoFormat("video/avc", 1280, 720).apply {
+        val format = MediaFormat.createVideoFormat("video/avc", profile.width, profile.height).apply {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Flexible)
-            setInteger(MediaFormat.KEY_BIT_RATE, 3_000_000)
-            setInteger(MediaFormat.KEY_FRAME_RATE, 30)
+            setInteger(MediaFormat.KEY_BIT_RATE, (3_000_000L * profile.width * profile.height * profile.fps / (1280L * 720 * 30)).coerceIn(500_000, 12_000_000).toInt())
+            setInteger(MediaFormat.KEY_FRAME_RATE, profile.fps)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
         encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
         encoder.start()
-        model.beginVideo(rotation)
+        model.beginVideo(profile, rotation)
         lastRotation = rotation
     }
     fun accept(image: ImageProxy) {
-        require(image.width == 1280 && image.height == 720) { "La cámara no ofrece 720p en este modo." }
+        require(image.width == profile.width && image.height == profile.height) { "La cámara no ofrece la resolución seleccionada en este modo." }
         if (codec == null) start(image.imageInfo.rotationDegrees)
         else if (lastRotation != image.imageInfo.rotationDegrees) {
-            model.beginVideo(image.imageInfo.rotationDegrees)
+            model.beginVideo(profile, image.imageInfo.rotationDegrees)
             lastRotation = image.imageInfo.rotationDegrees
         }
         val encoder = codec!!
@@ -137,23 +164,12 @@ private class H264Capture(private val model: FaroLinkViewModel) : AutoCloseable 
                 for (planeIndex in 0..2) {
                     val source = image.planes[planeIndex]
                     val target = input.planes[planeIndex]
-                    val width = if (planeIndex == 0) 1280 else 640
-                    val height = if (planeIndex == 0) 720 else 360
-                    val sourceBuffer = source.buffer.duplicate()
-                    val targetBuffer = target.buffer.duplicate()
-                    val sourceStart = sourceBuffer.position(); val targetStart = targetBuffer.position()
-                    if (source.pixelStride == 1 && target.pixelStride == 1) {
-                        val row = ByteArray(width)
-                        for (y in 0 until height) {
-                            sourceBuffer.position(sourceStart + y * source.rowStride); sourceBuffer.get(row)
-                            targetBuffer.position(targetStart + y * target.rowStride); targetBuffer.put(row)
-                        }
-                    } else for (y in 0 until height) for (x in 0 until width) {
-                        targetBuffer.put(targetStart + y * target.rowStride + x * target.pixelStride, sourceBuffer.get(sourceStart + y * source.rowStride + x * source.pixelStride))
-                    }
+                    val width = if (planeIndex == 0) profile.width else profile.width / 2
+                    val height = if (planeIndex == 0) profile.height else profile.height / 2
+                    YuvPlaneCopier.copy(source.buffer, source.rowStride, source.pixelStride, target.buffer, target.rowStride, target.pixelStride, width, height)
                 }
             } finally { input.close() }
-            encoder.queueInputBuffer(index, 0, 1280 * 720 * 3 / 2, image.imageInfo.timestamp / 1000, 0)
+            encoder.queueInputBuffer(index, 0, profile.width * profile.height * 3 / 2, image.imageInfo.timestamp / 1000, 0)
         }
         val info = MediaCodec.BufferInfo()
         while (true) {

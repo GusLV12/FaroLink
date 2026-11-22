@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.farolink.app.CameraFacing
 import com.farolink.protocol.SessionState
 import com.farolink.protocol.UvcCompatibility
+import com.farolink.protocol.VideoProfile
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -47,5 +48,14 @@ class ResponsiveScreensTest {
         compose.runOnIdle { assertTrue(switched) }
         compose.onNodeWithText("Detener transmisión").assertIsDisplayed().performClick()
         compose.runOnIdle { assertTrue(stopped) }
+    }
+
+    @Test fun profilePickerOffersOnlyDetectedProfiles() {
+        val candidate = VideoProfile(640, 480, 15)
+        var selected: VideoProfile? = null
+        compose.setContent { FaroLinkTheme { ProfilePicker(listOf(candidate), VideoProfile.DEFAULT, false, "", { selected = it }, {}) } }
+        compose.onNodeWithText("1280 × 720 · 30 fps ▾").performClick()
+        compose.onNodeWithText("640 × 480 · 15 fps").performClick()
+        compose.runOnIdle { assertTrue(selected == candidate) }
     }
 }

@@ -18,7 +18,10 @@ class NativeUsbHost : UsbAccessoryHost {
             var decoder = 0L
             var videoWidth = 0
             var videoHeight = 0
+            var videoFps = 0
             var rotation = 0
+            var acceptingVideo = false
+            var waitingForFrame: VideoConfiguration? = null
             var reason = "Desconectado."
             try {
                 NativeLibraries.load()
@@ -45,29 +48,46 @@ class NativeUsbHost : UsbAccessoryHost {
                 if (generation.get() != attempt) { if (handle != 0L) NativeUsb.close(handle); return@Thread }
                 local = SecureChannel(NativeUsbTransport(handle), TlsEngines.create(identity, false, null), handshakeTimeoutMillis = 300_000)
                 channel = local
+                val active = local
                 var assembler = VideoAssembler()
-                local.run({ cert -> listener.onAuthenticated(id, VerifiedUsbPeer.afterTls(cert)) }) { frame ->
+                active.run({ cert -> listener.onAuthenticated(id, VerifiedUsbPeer.afterTls(cert)) }) { frame ->
                     if (generation.get() != attempt) throw java.io.IOException("Sesión sustituida")
                     when (frame.type) {
                         FrameType.VIDEO_CONFIG -> {
                             if (stopping) return@run
                             check(allowed) { "Vídeo sin autorización" }
-                            val dimensions = SessionMessages.decode(frame.payload) { Triple(readInt(), readInt(), readInt()) }
-                            check(dimensions.third in listOf(0, 90, 180, 270)) { "Orientación inválida" }
-                            rotation = dimensions.third
-                            if (decoder == 0L || videoWidth != dimensions.first || videoHeight != dimensions.second) {
+                            val configuration = VideoConfiguration.decode(frame.payload)
+                            val profile = configuration.profile
+                            acceptingVideo = false
+                            waitingForFrame = null
+                            val accepted = try {
+                                if (decoder == 0L || videoWidth != profile.width || videoHeight != profile.height || videoFps != profile.fps) {
+                                    val replacement = NativeVideo.create(profile.width, profile.height, profile.fps)
+                                    if (decoder != 0L) NativeVideo.destroy(decoder)
+                                    decoder = replacement
+                                    videoWidth = profile.width; videoHeight = profile.height; videoFps = profile.fps
+                                }
                                 assembler = VideoAssembler()
-                                if (decoder != 0L) NativeVideo.destroy(decoder)
-                                decoder = NativeVideo.create(dimensions.first, dimensions.second)
-                                videoWidth = dimensions.first
-                                videoHeight = dimensions.second
-                            }
+                                rotation = configuration.rotation
+                                acceptingVideo = true
+                                waitingForFrame = configuration
+                                true
+                            } catch (_: Exception) { false }
+                            active.send(ProtocolFrame(FrameType.VIDEO_CONFIG_RESULT, VideoConfigurationResult(configuration, accepted).encode()))
                         }
                         FrameType.VIDEO_DATA -> {
                             if (stopping) return@run
-                            check(allowed && decoder != 0L) { "Vídeo no autorizado o sin configuración" }
+                            check(allowed) { "Vídeo no autorizado" }
+                            if (!acceptingVideo) return@run
+                            check(decoder != 0L) { "Vídeo sin configuración" }
                             assembler.accept(frame.payload)?.let { sample ->
-                                NativeVideo.decode(decoder, sample.bytes, sample.timestampUs)?.let { listener.onVideo(id, it, rotation) }
+                                NativeVideo.decode(decoder, sample.bytes, sample.timestampUs)?.let {
+                                    listener.onVideo(id, it, rotation)
+                                    waitingForFrame?.let { configuration ->
+                                        active.send(ProtocolFrame(FrameType.VIDEO_CONFIG_READY, configuration.encode()))
+                                        waitingForFrame = null
+                                    }
+                                }
                             }
                         }
                         else -> listener.onFrame(id, frame)

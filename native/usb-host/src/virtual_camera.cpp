@@ -63,7 +63,7 @@ public:
         if (worker_.joinable()) worker_.join();
         publisher_.reset();
     }
-    void publish(const uint8_t* data, size_t count) { publisher_->publish(data, count); }
+    void publish(const uint8_t* data, size_t count, uint32_t width, uint32_t height) { publisher_->publish(data, count, width, height); }
     void clear() { publisher_->clear(); }
 };
 std::mutex guard;
@@ -78,15 +78,25 @@ JNIEXPORT void JNICALL Java_com_farolink_desktop_usb_NativeVirtualCamera_start(J
 }
 JNIEXPORT void JNICALL Java_com_farolink_desktop_usb_NativeVirtualCamera_publish(JNIEnv* env, jobject, jbyteArray pixels, jint rotation) {
     try {
-        if (!pixels || env->GetArrayLength(pixels) != 8 + farolink::virtual_camera::frame_bytes) throw std::runtime_error("Dimensiones de cámara virtual inválidas");
+        if (!pixels || env->GetArrayLength(pixels) < 8) throw std::runtime_error("Fotograma de cámara virtual inválido");
+        jbyte header[8]{}; env->GetByteArrayRegion(pixels, 0, 8, header);
+        if (env->ExceptionCheck()) return;
+        auto dimension = [&](int offset) {
+            uint32_t value = 0;
+            for (int i = 0; i < 4; ++i) value = (value << 8) | static_cast<uint8_t>(header[offset + i]);
+            return value;
+        };
+        const uint32_t frameWidth = dimension(0), frameHeight = dimension(4);
+        if (!farolink::virtual_camera::valid_size(frameWidth, frameHeight) ||
+            env->GetArrayLength(pixels) != 8 + static_cast<jsize>(frameWidth * frameHeight * 4)) throw std::runtime_error("Dimensiones de cámara virtual inválidas");
         std::lock_guard lock(guard);
         if (!camera) return;
-        std::vector<uint8_t> bytes(farolink::virtual_camera::frame_bytes);
+        std::vector<uint8_t> bytes(static_cast<size_t>(frameWidth) * frameHeight * 4);
         env->GetByteArrayRegion(pixels, 8, static_cast<jsize>(bytes.size()), reinterpret_cast<jbyte*>(bytes.data()));
         if (env->ExceptionCheck()) return;
         if (rotation != 0 && rotation != 90 && rotation != 180 && rotation != 270) throw std::runtime_error("Orientación de cámara inválida");
-        if (rotation == 0) { camera->publish(bytes.data(), bytes.size()); return; }
-        constexpr int w = farolink::virtual_camera::width, h = farolink::virtual_camera::height;
+        if (rotation == 0) { camera->publish(bytes.data(), bytes.size(), frameWidth, frameHeight); return; }
+        const int w = static_cast<int>(frameWidth), h = static_cast<int>(frameHeight);
         const int rw = rotation == 180 ? w : h, rh = rotation == 180 ? h : w;
         const int outW = rotation == 180 ? w : h * h / w, outH = h, left = (w - outW) / 2;
         std::vector<uint8_t> output(bytes.size(), 0);
@@ -100,7 +110,7 @@ JNIEXPORT void JNICALL Java_com_farolink_desktop_usb_NativeVirtualCamera_publish
             const auto target = (static_cast<size_t>(y) * w + x + left) * 4;
             std::copy_n(bytes.data() + source, 4, output.data() + target);
         }
-        camera->publish(output.data(), output.size());
+        camera->publish(output.data(), output.size(), frameWidth, frameHeight);
     } catch (const std::exception& e) { failure(env, e); }
 }
 JNIEXPORT void JNICALL Java_com_farolink_desktop_usb_NativeVirtualCamera_clear(JNIEnv*, jobject) {

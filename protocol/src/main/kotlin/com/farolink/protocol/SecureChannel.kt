@@ -149,7 +149,7 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
     private fun tasks() { while (true) (engine.delegatedTask ?: break).run() }
     private fun sendFrame(frame: ProtocolFrame) {
         val buffer = ByteBuffer.allocate(6 + frame.payload.size)
-        buffer.put(1).put(frame.type.code).putInt(frame.payload.size).put(frame.payload).flip()
+        buffer.put(PROTOCOL_VERSION).put(frame.type.code).putInt(frame.payload.size).put(frame.payload).flip()
         while (buffer.hasRemaining()) wrap(buffer)
     }
     private fun wrap(buffer: ByteBuffer) {
@@ -196,7 +196,7 @@ internal class FrameAccumulator {
         buffer.put(bytes); buffer.flip()
         while (buffer.remaining() >= 6) {
             buffer.mark()
-            if (buffer.get().toInt() != 1) throw ProtocolViolation("Versión no admitida")
+            if (buffer.get() != PROTOCOL_VERSION) throw ProtocolViolation("Versión incompatible. Actualiza FaroLink en Android y Desktop.")
             val type = FrameType.from(buffer.get()) ?: throw ProtocolViolation("Mensaje no admitido")
             val size = buffer.int
             if (size !in 0..65536) throw ProtocolViolation("Longitud inválida")

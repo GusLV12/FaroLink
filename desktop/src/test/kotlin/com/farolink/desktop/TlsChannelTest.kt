@@ -27,6 +27,29 @@ class TlsChannelTest {
         exercise(false)
     }
     @Test fun `wrong pinned identity never reaches authorization`() { exercise(true) }
+    @Test fun `rejected video profile can be followed by an accepted fallback`() {
+        val desktop = IdentityCertificates.create(); val phone = IdentityCertificates.create()
+        val a = Pipe(); val b = Pipe(); a.other = b; b.other = a
+        val server = SecureChannel(a, TlsEngines.create(desktop.tls, false, null))
+        val client = SecureChannel(b, TlsEngines.create(phone.tls, true, KeyFingerprints.sha256(desktop.publicKey)))
+        val bad = VideoConfiguration(VideoProfile(1920, 1080, 60), 0)
+        val fallback = VideoConfiguration(VideoProfile.DEFAULT, 0)
+        val finished = CountDownLatch(1)
+        val received = ConcurrentLinkedQueue<VideoConfigurationResult>()
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            executor.submit { runCatching { server.run({}, { frame ->
+                val configuration = VideoConfiguration.decode(frame.payload)
+                server.send(ProtocolFrame(FrameType.VIDEO_CONFIG_RESULT, VideoConfigurationResult(configuration, configuration == fallback).encode()))
+            }) } }
+            executor.submit { runCatching { client.run({ client.send(ProtocolFrame(FrameType.VIDEO_CONFIG, bad.encode())) }, { frame ->
+                val result = VideoConfigurationResult.decode(frame.payload); received.add(result)
+                if (!result.accepted) client.send(ProtocolFrame(FrameType.VIDEO_CONFIG, fallback.encode())) else finished.countDown()
+            }) } }
+            assertTrue("Fallback response not received", finished.await(10, TimeUnit.SECONDS))
+            assertEquals(listOf(VideoConfigurationResult(bad, false), VideoConfigurationResult(fallback, true)), received.toList())
+        } finally { client.close(); server.close(); executor.shutdownNow() }
+    }
     @Test fun `watchdog reports stalled writes independently of usb worker`() {
         val desktop = IdentityCertificates.create(); val phone = IdentityCertificates.create()
         val a = Pipe(); val b = Pipe(); a.other = b; b.other = a

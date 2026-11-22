@@ -12,7 +12,8 @@ data class DesktopUiState(
     val authorization: AuthorizationRequest? = null, val status: String = "Genera un QR o reconecta un teléfono vinculado.",
     val settingsVisible: Boolean = false, val selectedMode: ConnectionMode = ConnectionMode.SECURE_FAROLINK,
     val uvcCameras: List<UvcCamera> = emptyList(), val uvcStatus: String = "", val rgba: ByteArray? = null,
-    val framesReceived: Long = 0, val videoRotation: Int = 0,
+    val framesReceived: Long = 0, val receivedFps: Double = 0.0, val averageReceivedFps: Double = 0.0,
+    val freezes: Long = 0, val longestGapMillis: Long = 0, val videoRotation: Int = 0,
     val virtualCameraEnabled: Boolean = false, val virtualCameraBusy: Boolean = false,
     val virtualCameraStatus: String = "Cámara virtual desactivada.",
 )
@@ -24,6 +25,8 @@ class DesktopViewModel(
     private val virtualCamera: VirtualCameraOutput = UnavailableVirtualCameraOutput,
 ) : UsbHostListener, AutoCloseable {
     private val tickets = PairingTicketRegistry()
+    private val receivedRate = FrameRateMeter()
+    private val receivedStatistics = VideoStatisticsMeter()
     @Volatile private var state = DesktopUiState()
     private var identity: DesktopIdentity? = null
     private var generation = 0L
@@ -45,7 +48,14 @@ class DesktopViewModel(
         } catch (_: Exception) { state = state.copy(session = SessionState.FAILED, status = "No se pudo abrir la identidad DPAPI. No borres el almacén; revisa el usuario de Windows.") }
         publish()
     }
-    fun state() = state
+    fun state(): DesktopUiState {
+        val current = state
+        if (current.session != SessionState.TRANSMITTING) return current.copy(receivedFps = 0.0)
+        val now = System.nanoTime()
+        val statistics = receivedStatistics.snapshot(now)
+        return current.copy(receivedFps = receivedRate.rate(now), averageReceivedFps = statistics.averageFps,
+            freezes = statistics.freezes, longestGapMillis = statistics.longestGapMillis)
+    }
     @Synchronized fun generateQr() {
         if (identity == null) start()
         val key = identity ?: return
@@ -62,8 +72,9 @@ class DesktopViewModel(
     }
     private fun reset() {
         generation++; usbHost.close(); peer = null; enrolled = false; permitted = false
+        receivedRate.reset(); receivedStatistics.reset()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
-        state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0)
+        state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0)
     }
     @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { state = state.copy(status = message); publish() } }
     @Synchronized override fun onAuthenticated(id: Long, peer: VerifiedUsbPeer) {
@@ -115,13 +126,16 @@ class DesktopViewModel(
     }
     @Synchronized override fun onVideo(id: Long, rgba: ByteArray, rotation: Int) {
         if (id != generation || !permitted) return
+        val now = System.nanoTime()
+        receivedRate.mark(now)
+        receivedStatistics.mark(now)
         if (state.virtualCameraEnabled) {
             runCatching { virtualCamera.publish(rgba, rotation) }.onFailure {
                 runCatching { virtualCamera.clear() }
                 state = state.copy(virtualCameraStatus = "No se pudo enviar video a la cámara virtual.")
             }
         }
-        state = state.copy(rgba = rgba, videoRotation = rotation, framesReceived = state.framesReceived + 1, session = SessionState.TRANSMITTING, status = "Recibiendo vídeo local cifrado."); publish()
+        state = state.copy(rgba = rgba, videoRotation = rotation, framesReceived = state.framesReceived + 1, receivedFps = receivedRate.rate(now), session = SessionState.TRANSMITTING, status = "Recibiendo vídeo local cifrado."); publish()
     }
     @Synchronized override fun onClosed(id: Long, reason: String) {
         if (id != generation) return

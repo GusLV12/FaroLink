@@ -7,7 +7,7 @@ try {
     if (-not $env:FAROLINK_JDK17) { $env:FAROLINK_JDK17 = Join-Path $env:USERPROFILE '.gradle\jdks\eclipse_adoptium-17-amd64-windows.2' }
     if (-not (Test-Path (Join-Path $env:FAROLINK_JDK17 'bin\jpackage.exe'))) { throw 'Configura FAROLINK_JDK17 con un JDK 17 completo.' }
     $env:JAVA_HOME = $env:FAROLINK_JDK17
-    $tasks = @(':protocol:test', ':desktop:test', ':app:assembleDebug', ':desktop:packageMsi')
+    $tasks = @(':protocol:test', ':desktop:test', ':app:testDebugUnitTest', ':app:assembleDebug', ':desktop:packageMsi')
     if ($DeviceTests) { $tasks += ':app:connectedDebugAndroidTest' }
     $verificationLog = Join-Path $projectRoot 'build\verification-gradle.log'
     # Native tools may write harmless warnings to stderr; preserve their exit code.
@@ -31,6 +31,6 @@ try {
             }
         }
     }
-    Get-FileHash -Algorithm SHA256 -LiteralPath 'app\build\outputs\apk\debug\app-debug.apk', 'desktop\build\compose\binaries\main\msi\FaroLink-0.2.3.msi'
+    Get-FileHash -Algorithm SHA256 -LiteralPath 'app\build\outputs\apk\debug\app-debug.apk', 'desktop\build\compose\binaries\main\msi\FaroLink-0.2.8.msi'
     Write-Output 'Compilación y pruebas automáticas aprobadas. Las pruebas físicas deben verificarse aparte.'
 } finally { Pop-Location }
