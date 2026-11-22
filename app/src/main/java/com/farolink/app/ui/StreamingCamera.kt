@@ -34,7 +34,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 @Composable
-fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: Long) {
+fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: Long, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     var permission by remember { mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) }
@@ -44,7 +44,7 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
     }
     LaunchedEffect(Unit) { if (!permission) request.launch(Manifest.permission.CAMERA) }
     if (!permission) { Text("Concede el permiso de cámara de Android."); return }
-    val view = remember { PreviewView(context) }
+    val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
     DisposableEffect(facing, owner, sessionId) {
         val closed = AtomicBoolean(false)
         val executor = Executors.newSingleThreadExecutor { Thread(it, "farolink-encoder") }
@@ -95,7 +95,7 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
         }, ContextCompat.getMainExecutor(context))
         onDispose { close(); if (model.closeCapture === close) model.closeCapture = null }
     }
-    AndroidView(factory = { view }, modifier = Modifier.fillMaxWidth().height(260.dp))
+    AndroidView(factory = { view }, modifier = modifier)
 }
 
 private class H264Capture(private val model: FaroLinkViewModel) : AutoCloseable {

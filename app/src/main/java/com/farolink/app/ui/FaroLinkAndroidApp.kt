@@ -1,14 +1,17 @@
 package com.farolink.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -30,7 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -60,6 +63,7 @@ fun FaroLinkAndroidApp(viewModel: FaroLinkViewModel = viewModel()) {
                 )
             },
         ) { padding ->
+            Box(Modifier.fillMaxSize().padding(padding)) {
             when {
                 state.modePickerVisible -> ConnectionModeScreen(
                     compatibility = state.uvcCompatibility,
@@ -85,7 +89,8 @@ fun FaroLinkAndroidApp(viewModel: FaroLinkViewModel = viewModel()) {
                     onFacing = viewModel::setFacing,
                     onDeviceName = viewModel::setDeviceName,
                 )
-                else -> HomeScreen(state.session, state.message, state.fingerprint, state.pairedFingerprint, state.sessionId, state.cameraFacing, viewModel, onConnect = { viewModel.showModePicker(true) }, onStop = viewModel::stop, modifier = Modifier.padding(padding))
+                else -> HomeScreen(state.session, state.message, state.fingerprint, state.pairedFingerprint, state.sessionId, state.cameraFacing, viewModel, onConnect = { viewModel.showModePicker(true) }, onStop = viewModel::stop)
+            }
             }
         }
         if (state.confirmFingerprint) androidx.compose.material3.AlertDialog(
@@ -111,75 +116,143 @@ private fun HomeScreen(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
-        Text("Cámara privada,\nsin red.", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-        Text("Conecta por USB. La cámara solo se activa cuando la PC lo permite.", style = MaterialTheme.typography.bodyLarge)
-
-        StatusCard(session, message, fingerprint)
-
-        if (SessionReducer.mayOpenCamera(session)) {
-            Text("Vista previa", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
-                Text("● Cámara activa", color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
-            }
-            StreamingCamera(model, facing, sessionId)
-        } else {
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Cómo funciona", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Text("1. Muestra el QR en FaroLink Desktop.\n2. Escanéalo aquí.\n3. Conecta el cable USB y espera la aprobación.")
+    if (SessionReducer.mayOpenCamera(session)) {
+        StreamingScreen(session, message, sessionId, facing, model, onStop, modifier)
+        return
+    }
+    BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
+        val horizontal = maxWidth > maxHeight && maxWidth >= 480.dp
+        if (horizontal) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    HomeOverview(session, message, fingerprint)
+                }
+                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    HomeActions(session, pairedFingerprint, model, onConnect, onStop)
                 }
             }
-        }
-
-        Spacer(Modifier.weight(1f))
-        Button(onClick = onConnect, enabled = session in listOf(SessionState.UNPAIRED, SessionState.DISCONNECTED, SessionState.REJECTED, SessionState.FAILED), modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Elegir modo de conexión") }
-        if (pairedFingerprint != null && !SessionReducer.mayOpenCamera(session)) {
-            OutlinedButton(onClick = model::reconnect, modifier = Modifier.fillMaxWidth()) { Text("Reconectar con PC vinculada") }
-            TextButton(onClick = model::forgetPc) { Text("Olvidar PC") }
-        }
-        if (session != SessionState.UNPAIRED && session != SessionState.DISCONNECTED) {
-            OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().height(48.dp)) { Text("Detener transmisión") }
+        } else {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                HomeOverview(session, message, fingerprint)
+                HomeActions(session, pairedFingerprint, model, onConnect, onStop)
+            }
         }
     }
 }
 
 @Composable
-private fun ConnectionModeScreen(compatibility: UvcCompatibility, onSecure: () -> Unit, onUvc: () -> Unit, onCancel: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Elige cómo conectar", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text("La elección se realiza en cada sesión.")
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Modo seguro FaroLink", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text("Vinculación QR, cable USB y aprobación obligatoria en la PC.")
-                Button(onClick = onSecure, modifier = Modifier.fillMaxWidth()) { Text("Usar modo seguro") }
+private fun HomeOverview(session: SessionState, message: String, fingerprint: String?) {
+    Text("Cámara privada, sin red.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
+    Text("Conecta por USB. La cámara solo se activa cuando la PC lo permite.", style = MaterialTheme.typography.bodyMedium)
+    StatusCard(session, message, fingerprint)
+}
+
+@Composable
+private fun HomeActions(session: SessionState, pairedFingerprint: String?, model: FaroLinkViewModel, onConnect: () -> Unit, onStop: () -> Unit) {
+    Button(onClick = onConnect, enabled = session in listOf(SessionState.UNPAIRED, SessionState.DISCONNECTED, SessionState.REJECTED, SessionState.FAILED), modifier = Modifier.fillMaxWidth()) { Text("Elegir modo de conexión") }
+    if (pairedFingerprint != null) {
+        OutlinedButton(onClick = model::reconnect, modifier = Modifier.fillMaxWidth()) { Text("Reconectar con PC vinculada") }
+        TextButton(onClick = model::forgetPc) { Text("Olvidar PC") }
+    }
+    if (session != SessionState.UNPAIRED && session != SessionState.DISCONNECTED) {
+        OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Detener transmisión") }
+    }
+}
+
+@Composable
+private fun StreamingScreen(
+    session: SessionState, message: String, sessionId: Long, facing: CameraFacing,
+    model: FaroLinkViewModel, onStop: () -> Unit, modifier: Modifier = Modifier,
+) {
+    BoxWithConstraints(modifier.fillMaxSize().padding(12.dp)) {
+        val horizontal = maxWidth > maxHeight && maxWidth >= 480.dp
+        if (horizontal) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                StreamingCamera(model, facing, sessionId, Modifier.weight(1.5f).fillMaxHeight())
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight())
+            }
+        } else {
+            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                StreamingCamera(model, facing, sessionId, Modifier.fillMaxWidth().weight(1f))
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f))
             }
         }
-        Card {
-            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Webcam UVC", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                when (compatibility) {
-                    UvcCompatibility.Available -> Text("Usa la función Webcam del sistema Android. Windows la verá como una cámara estándar.")
-                    is UvcCompatibility.UnsupportedAndroid -> Text("No disponible en este teléfono: requiere Android 14 o posterior y soporte del fabricante.")
+    }
+}
+
+@Composable
+internal fun StreamingControls(
+    session: SessionState, message: String, facing: CameraFacing, onChangeCamera: () -> Unit,
+    onStop: () -> Unit, modifier: Modifier = Modifier,
+) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
+                Text(if (session == SessionState.TRANSMITTING) "● Cámara activa · ${session.label()}" else "Iniciando cámara",
+                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
+            }
+            Text(message, style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onChangeCamera, modifier = Modifier.fillMaxWidth()) {
+                Text(if (facing == CameraFacing.BACK) "Cambiar a cámara frontal" else "Cambiar a cámara trasera")
+            }
+            Text("720p · objetivo 30 fps", style = MaterialTheme.typography.bodySmall)
+            Text("Audio, capturas y grabación: próximamente", style = MaterialTheme.typography.bodySmall)
+        }
+        Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Detener transmisión") }
+    }
+}
+
+@Composable
+internal fun ConnectionModeScreen(compatibility: UvcCompatibility, onSecure: () -> Unit, onUvc: () -> Unit, onCancel: () -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val horizontal = maxWidth > maxHeight && maxWidth >= 480.dp
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Elige cómo conectar", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            if (horizontal) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SecureModeCard(onSecure, Modifier.weight(1f))
+                    UvcModeCard(compatibility, onUvc, Modifier.weight(1f))
                 }
-                OutlinedButton(onClick = onUvc, enabled = compatibility is UvcCompatibility.Available, modifier = Modifier.fillMaxWidth()) { Text("Usar webcam UVC") }
+            } else {
+                SecureModeCard(onSecure, Modifier.fillMaxWidth())
+                UvcModeCard(compatibility, onUvc, Modifier.fillMaxWidth())
             }
+            OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
         }
-        Spacer(Modifier.weight(1f))
-        OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Cancelar") }
+    }
+}
+
+@Composable
+private fun SecureModeCard(onSecure: () -> Unit, modifier: Modifier = Modifier) {
+    Card(modifier, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Modo seguro FaroLink", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("QR, USB y aprobación en la PC.", style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onSecure, modifier = Modifier.fillMaxWidth()) { Text("Usar modo seguro") }
+        }
+    }
+}
+
+@Composable
+private fun UvcModeCard(compatibility: UvcCompatibility, onUvc: () -> Unit, modifier: Modifier = Modifier) {
+    Card(modifier) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Webcam UVC", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(if (compatibility is UvcCompatibility.Available) "Usa Webcam del sistema Android." else "Requiere Android 14 y soporte del fabricante.", style = MaterialTheme.typography.bodyMedium)
+            OutlinedButton(onClick = onUvc, enabled = compatibility is UvcCompatibility.Available, modifier = Modifier.fillMaxWidth()) { Text("Usar webcam UVC") }
+        }
     }
 }
 
 @Composable
 private fun UvcNoticeScreen(onConfirm: () -> Unit, onCancel: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Antes de continuar", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
             Text("Windows expondrá una webcam estándar. FaroLink no controla qué otra app puede abrirla.", modifier = Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onErrorContainer)
         }
         Text("Usa este modo solo si aceptas que Zoom, Discord u otras aplicaciones puedan seleccionar la cámara mientras el modo Webcam esté activo.")
-        Spacer(Modifier.weight(1f))
         Button(onClick = onConfirm, modifier = Modifier.fillMaxWidth()) { Text("Entiendo, continuar") }
         OutlinedButton(onClick = onCancel, modifier = Modifier.fillMaxWidth()) { Text("Volver al modo seguro") }
     }
@@ -187,7 +260,7 @@ private fun UvcNoticeScreen(onConfirm: () -> Unit, onCancel: () -> Unit) {
 
 @Composable
 private fun UvcGuideScreen(compatibility: UvcCompatibility, onOpenSettings: () -> Unit, onClose: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text("Activar webcam USB", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         if (compatibility is UvcCompatibility.Available) {
             Text("1. Conecta un cable USB‑C de datos a la PC.\n2. Abre Ajustes y busca Preferencias USB.\n3. Selecciona Webcam.\n4. Regresa a FaroLink Desktop y busca la cámara.")
@@ -195,7 +268,6 @@ private fun UvcGuideScreen(compatibility: UvcCompatibility, onOpenSettings: () -
         } else {
             Text("Este Android no cumple la versión mínima para la guía UVC. Usa el modo seguro FaroLink.")
         }
-        Spacer(Modifier.weight(1f))
         OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth()) { Text("Cerrar") }
     }
 }
@@ -216,8 +288,8 @@ private fun StatusCard(session: SessionState, message: String, fingerprint: Stri
 
 @Composable
 private fun SettingsScreen(state: com.farolink.app.AndroidUiState, onClose: () -> Unit, onFacing: (CameraFacing) -> Unit, onDeviceName: (String) -> Unit) {
-    var name by remember { mutableStateOf(state.deviceName) }
-    Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    var name by rememberSaveable { mutableStateOf(state.deviceName) }
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("Ajustes", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
         Text("Cámara", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -231,7 +303,6 @@ private fun SettingsScreen(state: com.farolink.app.AndroidUiState, onClose: () -
         ListItem(headlineContent = { Text("Dispositivos recordados") }, supportingContent = { Text("Se administran desde FaroLink Desktop") })
         HorizontalDivider()
         OutlinedTextField(value = name, onValueChange = { name = it.take(48) }, label = { Text("Nombre del teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.weight(1f))
         Button(onClick = { onDeviceName(name); onClose() }, modifier = Modifier.fillMaxWidth()) { Text("Guardar y volver") }
     }
 }
