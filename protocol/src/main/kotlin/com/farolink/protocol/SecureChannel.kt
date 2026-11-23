@@ -16,8 +16,12 @@ import javax.net.ssl.*
 /** read returns zero on timeout (at most 100ms), -1 on EOF. close cancels all I/O. */
 interface DuplexTransport : Closeable {
     fun read(destination: ByteArray): Int
+    fun read(destination: ByteArray, timeoutMillis: Long): Int = read(destination)
     fun write(bytes: ByteArray)
 }
+
+internal fun videoReadTimeoutMillis(lastVideoWrite: Long, now: Long): Long =
+    if (lastVideoWrite != 0L && now >= lastVideoWrite && now - lastVideoWrite < 250_000_000L) 2 else 20
 
 /** The private key can be a non-exportable Android Keystore handle. */
 class TlsIdentity(val certificate: X509Certificate, private val key: PrivateKey) {
@@ -66,7 +70,8 @@ object TlsEngines {
 class SecureChannel(private val transport: DuplexTransport, private val engine: SSLEngine, private val handshakeTimeoutMillis: Long = 20_000, private val idleTimeoutMillis: Long = 4_800, private val onIdleTimeout: () -> Unit = {}) : Closeable {
     init { require(handshakeTimeoutMillis in 1..300_000); require(idleTimeoutMillis in 100..5_000) }
     private val controls = LinkedBlockingDeque<ProtocolFrame>(64)
-    private val video = LinkedBlockingQueue<List<ProtocolFrame>>(2)
+    private data class VideoBatch(val frames: List<ProtocolFrame>, val sent: () -> Unit)
+    private val video = LinkedBlockingQueue<VideoBatch>(2)
     private val closed = AtomicBoolean(false)
     @Volatile private var finish = false
     private val encryptedIn = ByteBuffer.allocate(256 * 1024)
@@ -81,7 +86,7 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
         if (frame.type == FrameType.VIDEO_CONFIG) video.clear()
         check(controls.offer(frame)) { "Cola de control llena" }
     }
-    fun offerVideo(batch: List<ProtocolFrame>): Boolean = !closed.get() && !finish && video.offer(batch)
+    fun offerVideo(batch: List<ProtocolFrame>, onSent: () -> Unit = {}): Boolean = !closed.get() && !finish && video.offer(VideoBatch(batch, onSent))
     fun stop() {
         video.clear()
         controls.clear()
@@ -116,28 +121,37 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
             }, "farolink-usb-watchdog").apply { isDaemon = true; start() }
             onAuthenticated(engine.session.peerCertificates.single() as X509Certificate)
             var heartbeat = System.nanoTime()
+            var lastVideoWrite = 0L
             var batch: Iterator<ProtocolFrame>? = null
+            var batchSent: (() -> Unit)? = null
             while (!closed.get()) {
                 checkLive(Long.MAX_VALUE)
                 tasks()
                 if (engine.handshakeStatus == SSLEngineResult.HandshakeStatus.NEED_WRAP) wrap(ByteBuffer.allocate(0))
                 val control = controls.poll()
                 if (control != null) {
-                    if (control.type == FrameType.VIDEO_CONFIG) batch = null
+                    if (control.type == FrameType.VIDEO_CONFIG) { batch = null; batchSent = null }
                     sendFrame(control)
                 }
                 if (finish && controls.isEmpty()) break
                 if (!finish) {
-                    if (batch?.hasNext() != true) batch = video.poll()?.iterator()
+                    if (batch?.hasNext() != true) {
+                        val next = video.poll()
+                        batch = next?.frames?.iterator(); batchSent = next?.sent
+                    }
                     repeat(4) {
-                        if (!finish && controls.isEmpty() && batch?.hasNext() == true) sendFrame(batch!!.next())
+                        if (!finish && controls.isEmpty() && batch?.hasNext() == true) {
+                            sendFrame(batch!!.next())
+                            lastVideoWrite = System.nanoTime()
+                            if (batch?.hasNext() == false) { batchSent?.invoke(); batchSent = null }
+                        }
                     }
                 }
                 if (System.nanoTime() - heartbeat >= 1_000_000_000L) {
                     sendFrame(ProtocolFrame(FrameType.HEARTBEAT)); heartbeat = System.nanoTime()
                 }
                 while (unwrap { frame -> if (frame.type != FrameType.HEARTBEAT) onFrame(frame) }) { }
-                read()
+                read(videoReadTimeoutMillis(lastVideoWrite, System.nanoTime()))
                 if (System.nanoTime() - lastRead > 5_000_000_000L) throw IOException("Se perdió la respuesta USB")
             }
         } finally { watchdog?.interrupt(); close() }
@@ -160,8 +174,8 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
         if (encryptedOut.hasRemaining()) transport.write(ByteArray(encryptedOut.remaining()).also { encryptedOut.get(it) })
         tasks()
     }
-    private fun read() {
-        val n = transport.read(incoming)
+    private fun read(timeoutMillis: Long = 20) {
+        val n = transport.read(incoming, timeoutMillis)
         if (n < 0) throw IOException("USB desconectado")
         if (n > 0) {
             if (n > encryptedIn.remaining()) throw ProtocolViolation("Cola TLS excedida")

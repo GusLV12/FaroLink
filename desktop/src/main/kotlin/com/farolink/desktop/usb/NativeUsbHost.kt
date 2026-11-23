@@ -29,17 +29,29 @@ class NativeUsbHost : UsbAccessoryHost {
                 val deadline = System.nanoTime() + 300_000_000_000L
                 var switched = false
                 var handle = 0L
+                val accessRetry = UsbAccessRetry()
+                var reportedBusy = false
+                fun waitForUsbAccess(e: Exception) {
+                    if (!accessRetry.shouldRetry(e.message, System.nanoTime())) throw java.io.IOException("Windows no permite acceder al teléfono. Revisa WinUSB y cierra las aplicaciones que puedan usarlo.", e)
+                    if (!reportedBusy) {
+                        listener.onStatus(id, "Esperando a que Windows libere el teléfono USB…")
+                        reportedBusy = true
+                    }
+                }
                 while (generation.get() == attempt && handle == 0L) {
                     handle = try { NativeUsb.open() } catch (e: java.io.IOException) {
-                        if (e.message?.contains("LIBUSB_ERROR_ACCESS") == true) {
-                            throw java.io.IOException("Windows no permite abrir el accesorio AOA. Revisa su controlador WinUSB y que otra aplicación no lo esté usando.", e)
+                        when {
+                            accessRetry.isRetryable(e.message) -> { waitForUsbAccess(e); 0L }
+                            e.message?.contains("Esperando accesorio AOA") == true -> 0L
+                            else -> throw e
                         }
-                        if (e.message?.contains("Esperando accesorio AOA") == true) 0L else throw e
                     }
                     if (handle == 0L && !switched) {
                         try { NativeUsb.negotiate(0x22b8, 0x2e81, true); switched = true }
                         catch (e: Exception) {
-                            if (e.message?.contains("ACCESS") == true) throw java.io.IOException("USB ocupado. Cierra la depuración de Android Studio/ADB y vuelve a conectar.")
+                            val message = e.message.orEmpty()
+                            if (accessRetry.isRetryable(message)) waitForUsbAccess(e)
+                            else if (!message.contains("Teléfono seleccionado no encontrado")) throw e
                         }
                     }
                     if (System.nanoTime() > deadline) throw java.io.IOException("No se abrió AOA. Revisa el cable, el permiso Android y la asociación WinUSB del accesorio.")

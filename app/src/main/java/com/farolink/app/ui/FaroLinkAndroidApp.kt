@@ -98,7 +98,7 @@ fun FaroLinkAndroidApp(viewModel: FaroLinkViewModel = viewModel()) {
                     onFacing = viewModel::setFacing,
                     onDeviceName = viewModel::setDeviceName,
                 )
-                else -> HomeScreen(state.session, state.message, state.fingerprint, state.pairedFingerprint, state.sessionId, state.cameraFacing, viewModel, onConnect = { viewModel.showModePicker(true) }, onStop = viewModel::stop, capturedFps = state.capturedFps, encodedFps = state.encodedFps, profiles = state.profiles, selectedProfile = state.selectedProfile, profilePending = state.profilePending, profileStatus = state.profileStatus)
+                else -> HomeScreen(state.session, state.message, state.fingerprint, state.pairedFingerprint, state.sessionId, state.cameraFacing, viewModel, onConnect = { viewModel.showModePicker(true) }, onStop = viewModel::stop, capturedFps = state.capturedFps, encodedFps = state.encodedFps, profiles = state.profiles, selectedProfile = state.selectedProfile, profilePending = state.profilePending, profileStatus = state.profileStatus, sentFps = state.sentFps)
             }
             }
         }
@@ -125,12 +125,12 @@ private fun HomeScreen(
     onStop: () -> Unit,
     modifier: Modifier = Modifier,
     capturedFps: Double = 0.0,
-    encodedFps: Double = 0.0,
+    encodedFps: Double = 0.0, sentFps: Double = 0.0,
     profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
     profilePending: Boolean = false, profileStatus: String = "",
 ) {
     if (SessionReducer.mayOpenCamera(session)) {
-        StreamingScreen(session, message, sessionId, facing, model, onStop, modifier, capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus)
+        StreamingScreen(session, message, sessionId, facing, model, onStop, modifier, capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, sentFps)
         return
     }
     BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
@@ -179,19 +179,19 @@ private fun StreamingScreen(
     model: FaroLinkViewModel, onStop: () -> Unit, modifier: Modifier = Modifier,
     capturedFps: Double = 0.0, encodedFps: Double = 0.0,
     profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
-    profilePending: Boolean = false, profileStatus: String = "",
+    profilePending: Boolean = false, profileStatus: String = "", sentFps: Double = 0.0,
 ) {
     BoxWithConstraints(modifier.fillMaxSize().padding(12.dp)) {
         val horizontal = maxWidth > maxHeight && maxWidth >= 480.dp
         if (horizontal) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StreamingCamera(model, facing, sessionId, Modifier.weight(1.5f).fillMaxHeight(), selectedProfile)
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight(), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles)
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight(), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps)
             }
         } else {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StreamingCamera(model, facing, sessionId, Modifier.fillMaxWidth().weight(1f), selectedProfile)
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles)
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps)
             }
         }
     }
@@ -202,7 +202,7 @@ internal fun StreamingControls(
     session: SessionState, message: String, facing: CameraFacing, onChangeCamera: () -> Unit,
     onStop: () -> Unit, modifier: Modifier = Modifier, capturedFps: Double = 0.0, encodedFps: Double = 0.0,
     profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
-    profilePending: Boolean = false, profileStatus: String = "", onSelectProfile: (VideoProfile) -> Unit = {}, onRefreshProfiles: () -> Unit = {},
+    profilePending: Boolean = false, profileStatus: String = "", onSelectProfile: (VideoProfile) -> Unit = {}, onRefreshProfiles: () -> Unit = {}, sentFps: Double = 0.0,
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,7 +216,7 @@ internal fun StreamingControls(
                 Text(if (facing == CameraFacing.BACK) "Cambiar a cámara frontal" else "Cambiar a cámara trasera")
             }
             ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, onSelectProfile, onRefreshProfiles)
-            Text("Captura: ${"%.1f".format(java.util.Locale.ROOT, capturedFps)} fps · En cola: ${"%.1f".format(java.util.Locale.ROOT, encodedFps)} fps", style = MaterialTheme.typography.bodySmall)
+            Text("Captura: ${"%.1f".format(java.util.Locale.ROOT, capturedFps)} fps · Codificados: ${"%.1f".format(java.util.Locale.ROOT, encodedFps)} fps · Enviados: ${"%.1f".format(java.util.Locale.ROOT, sentFps)} fps", style = MaterialTheme.typography.bodySmall)
             Text("Audio, capturas y grabación: próximamente", style = MaterialTheme.typography.bodySmall)
         }
         Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Detener transmisión") }
@@ -234,7 +234,7 @@ internal fun ProfilePicker(profiles: List<VideoProfile>, selected: VideoProfile,
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             profiles.forEach { profile ->
-                DropdownMenuItem(text = { Text("${profile.width} × ${profile.height} · ${profile.fps} fps") }, onClick = { expanded = false; onSelect(profile) })
+                DropdownMenuItem(text = { Text("${profile.width} × ${profile.height} · ${profile.fps} fps${if (profile.fps == 60) " (experimental)" else ""}") }, onClick = { expanded = false; onSelect(profile) })
             }
         }
     }

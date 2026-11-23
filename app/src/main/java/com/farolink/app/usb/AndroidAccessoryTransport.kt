@@ -28,10 +28,11 @@ class AndroidAccessoryTransport(private val descriptor: ParcelFileDescriptor) : 
         }
     }, "farolink-usb-reader").apply { isDaemon = true; start() }
 
-    override fun read(destination: ByteArray): Int {
+    override fun read(destination: ByteArray): Int = read(destination, 20)
+    override fun read(destination: ByteArray, timeoutMillis: Long): Int {
         require(destination.size >= 65536)
         if (closed.get()) return -1
-        val data = received.poll(20, TimeUnit.MILLISECONDS)
+        val data = received.poll(timeoutMillis.coerceIn(1, 20), TimeUnit.MILLISECONDS)
         if (data != null) { data.copyInto(destination); return data.size }
         failure?.let { throw it }
         return 0

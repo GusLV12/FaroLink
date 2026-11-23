@@ -27,6 +27,22 @@ class TlsChannelTest {
         exercise(false)
     }
     @Test fun `wrong pinned identity never reaches authorization`() { exercise(true) }
+    @Test fun `video completion is counted only after all fragments are written`() {
+        val desktop = IdentityCertificates.create(); val phone = IdentityCertificates.create()
+        val a = Pipe(); val b = Pipe(); a.other = b; b.other = a
+        val server = SecureChannel(a, TlsEngines.create(desktop.tls, false, null))
+        val client = SecureChannel(b, TlsEngines.create(phone.tls, true, KeyFingerprints.sha256(desktop.publicKey)))
+        val written = CountDownLatch(1); val received = CountDownLatch(1)
+        val executor = Executors.newFixedThreadPool(2)
+        try {
+            executor.submit { runCatching { server.run({}, { if (it.type == FrameType.VIDEO_DATA) received.countDown() }) } }
+            executor.submit { runCatching { client.run({
+                assertTrue(client.offerVideo(listOf(ProtocolFrame(FrameType.VIDEO_DATA, byteArrayOf(1)))) { written.countDown() })
+            }, {}) } }
+            assertTrue("Video was not written", written.await(5, TimeUnit.SECONDS))
+            assertTrue("Video was not received", received.await(5, TimeUnit.SECONDS))
+        } finally { client.close(); server.close(); executor.shutdownNow() }
+    }
     @Test fun `rejected video profile can be followed by an accepted fallback`() {
         val desktop = IdentityCertificates.create(); val phone = IdentityCertificates.create()
         val a = Pipe(); val b = Pipe(); a.other = b; b.other = a

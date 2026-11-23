@@ -6,6 +6,12 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class FramesTest {
+    @Test fun `usb polling shortens only during recent video`() {
+        assertEquals(20L, videoReadTimeoutMillis(0, 1_000_000_000))
+        assertEquals(2L, videoReadTimeoutMillis(1_000_000_000, 1_100_000_000))
+        assertEquals(20L, videoReadTimeoutMillis(1_000_000_000, 1_250_000_000))
+        assertEquals(20L, videoReadTimeoutMillis(1_000_000_000, 999_999_999))
+    }
     @Test fun `fragmented TLS plaintext preserves messages`() {
         val payload = ByteArray(65536) { (it % 251).toByte() }
         val wire = ByteArrayOutputStream().also { ProtocolFrameCodec.write(DataOutputStream(it), ProtocolFrame(FrameType.VIDEO_DATA, payload)) }.toByteArray()

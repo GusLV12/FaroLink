@@ -37,6 +37,6 @@ public:
     ~Accessory();
     int read(unsigned char* data, int size);
     void write(const unsigned char* data, int size);
-    void cancel() { stopped.store(true); }
+    void cancel() { stopped.store(true); if (handle != INVALID_HANDLE_VALUE) CancelIoEx(handle, nullptr); }
 };
 }

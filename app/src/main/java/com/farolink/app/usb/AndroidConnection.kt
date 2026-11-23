@@ -76,7 +76,7 @@ class AndroidConnection(private val context: Context) : AutoCloseable {
         }, "farolink-usb").apply { isDaemon = true; start() }
     }
     fun send(frame: ProtocolFrame) = (channel ?: error("Sesión USB no disponible")).send(frame)
-    fun offerVideo(sample: VideoSample) = channel?.offerVideo(VideoFragments.split(sample)) == true
+    fun offerVideo(sample: VideoSample, onSent: () -> Unit = {}) = channel?.offerVideo(VideoFragments.split(sample), onSent) == true
     @Synchronized fun stop() {
         generation.incrementAndGet()
         val active = channel

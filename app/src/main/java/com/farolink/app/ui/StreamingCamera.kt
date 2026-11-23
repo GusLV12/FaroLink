@@ -48,8 +48,12 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
     }
     LaunchedEffect(Unit) { if (!permission) request.launch(Manifest.permission.CAMERA) }
     if (!permission) { Text("Concede el permiso de cámara de Android."); return }
-    val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
     val previousClose = remember { arrayOf(CompletableFuture.completedFuture(Unit)) }
+    if (facing == CameraFacing.BACK && profile.fps == 60) {
+        SurfaceStreamingCamera(model, sessionId, profile, previousClose, modifier)
+        return
+    }
+    val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
     DisposableEffect(facing, owner, sessionId, profile) {
         val previous = previousClose[0]
         val cameraClosed = CompletableFuture<Unit>()

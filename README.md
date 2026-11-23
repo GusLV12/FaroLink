@@ -43,15 +43,21 @@ Para la interfaz 0.2.3 se modificaron `FaroLinkAndroidApp.kt`, `StreamingCamera.
 
 La versión experimental 0.2.8 añade selección de perfiles, medición de FPS, recuperación de calidad y soporte de dimensiones variables en el decodificador y la cámara virtual. Los cambios abarcan Android, Desktop, el protocolo y los componentes nativos. En el Motorola se observaron cerca de 30 FPS de captura y 28–29 recibidos en 1080p/30; 720p/60 falló y se recuperó a 30 FPS. La compatibilidad y estabilidad de 60 FPS siguen sin demostrarse, así como las pruebas prolongadas por perfil y la grabación. Se ejecutaron `:protocol:test`, `:desktop:test`, `:app:testDebugUnitTest`, `:app:lintDebug`, `:app:assembleDebug`, `:app:assembleDebugAndroidTest` y `:desktop:packageMsi`, además de tres pruebas nativas y siete pruebas instrumentadas en el Motorola; todas terminaron correctamente. La compilación y las pruebas automáticas no prueban que 60 FPS funcione.
 
+La ruta experimental de superficie para 60 FPS capturó aproximadamente 59 FPS en 1080p; el usuario observó unos 45 FPS enviados y 38,5 recibidos. En 720p observó 59 FPS de captura, pero el cable se desconectó antes de terminar la medición. La prueba de diez minutos, la estabilidad y las pruebas físicas de recuperación tras retirar el cable siguen pendientes. La versión 0.2.10 incorpora una corrección de encuadre de la vista previa y reintentos limitados al recuperar el acceso USB, pendientes de validación física.
+
+En 0.2.12, el usuario confirmó que la vista previa del teléfono funciona correctamente después de corregir la orientación; las mediciones prolongadas y la recuperación USB siguen pendientes.
+
 El MSI de prueba incluye el bridge, libusb y bibliotecas de ejecución C++; el instalador no instala un controlador AOA. El código del host actual reconoce el Motorola de laboratorio. No se ha verificado el funcionamiento con otros modelos ni con equipos Windows limpios.
 
 ## Instalación de laboratorio
 
+La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instrucciones para asistentes y para instalación manual en Android y Windows.
+
 ### PC con Windows
 
-1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.8.msi`.
+1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.12.msi`.
 2. Ejecútalo y acepta la solicitud de administrador de Windows si aparece. La actualización de una instalación por equipo puede requerir elevación.
-3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.8 y el mismo identificador de compilación que Android.
+3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.12 y el mismo identificador de compilación que Android.
 4. Para el Motorola probado se asoció manualmente WinUSB de Microsoft a la interfaz AOA `USB\VID_18D1&PID_2D01&MI_00`. El MSI no instala esa asociación. La configuración concreta se documenta a continuación y todavía no se ha validado en otro equipo.
 
 ### Asociación USB del equipo de laboratorio
