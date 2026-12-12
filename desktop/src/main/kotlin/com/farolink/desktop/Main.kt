@@ -56,7 +56,7 @@ import com.farolink.protocol.ConnectionMode
 import com.farolink.protocol.BuildInfo
 
 fun main() = application {
-    val model = remember { DesktopViewModel(NativeUsbHost(), DesktopSecureStores.forCurrentPlatform(), virtualCamera = WindowsVirtualCameraOutput()).also { it.start(); it.enableVirtualCamera() } }
+    val model = remember { DesktopViewModel(NativeUsbHost(), DesktopSecureStores.forCurrentPlatform(), virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
     DisposableEffect(model) {
         val timer = javax.swing.Timer(33) { state = model.state() }.apply { start() }
@@ -73,6 +73,10 @@ private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel) {
             if (state.virtualCameraEnabled) OutlinedButton(onClick = model::disableVirtualCamera) { Text("Desactivar cámara virtual") }
             else Button(onClick = model::enableVirtualCamera, enabled = !state.virtualCameraBusy) { Text("Activar cámara virtual") }
             Text(state.virtualCameraStatus, style = MaterialTheme.typography.bodySmall)
+        }
+        if (state.audioInUse.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("● Audio de la PC en uso por la grabación del teléfono: ${state.audioInUse}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+            OutlinedButton(onClick = model::stopAudio) { Text("Detener audio de la PC") }
         }
         when {
             state.session == com.farolink.protocol.SessionState.TRANSMITTING -> MonitorPane(state, model)

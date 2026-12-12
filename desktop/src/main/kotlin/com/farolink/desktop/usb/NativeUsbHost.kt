@@ -115,6 +115,7 @@ class NativeUsbHost : UsbAccessoryHost {
         }, "farolink-usb").apply { isDaemon = true; start() }
     }
     override fun send(frame: ProtocolFrame) = (channel ?: throw java.io.IOException("USB sin sesión")).send(frame)
+    override fun sendAudio(frame: ProtocolFrame): Boolean = channel?.offerAudio(frame) == true
     override fun authorizeVideo(allowed: Boolean) { stopping = !allowed; this.allowed = allowed }
     override fun close() { generation.incrementAndGet(); stopping = true; allowed = false; channel?.close(); channel = null }
 }

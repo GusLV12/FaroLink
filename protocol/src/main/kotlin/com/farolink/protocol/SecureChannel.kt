@@ -72,6 +72,7 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
     private val controls = LinkedBlockingDeque<ProtocolFrame>(64)
     private data class VideoBatch(val frames: List<ProtocolFrame>, val sent: () -> Unit)
     private val video = LinkedBlockingQueue<VideoBatch>(2)
+    private val audio = LinkedBlockingQueue<ProtocolFrame>(100)
     private val closed = AtomicBoolean(false)
     @Volatile private var finish = false
     private val encryptedIn = ByteBuffer.allocate(256 * 1024)
@@ -86,9 +87,12 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
         if (frame.type == FrameType.VIDEO_CONFIG) video.clear()
         check(controls.offer(frame)) { "Cola de control llena" }
     }
+    /** Audio is best effort: a full queue drops the block instead of delaying control messages. */
+    fun offerAudio(frame: ProtocolFrame): Boolean = !closed.get() && !finish && frame.type == FrameType.AUDIO_DATA && frame.payload.size <= 65536 && audio.offer(frame)
     fun offerVideo(batch: List<ProtocolFrame>, onSent: () -> Unit = {}): Boolean = !closed.get() && !finish && video.offer(VideoBatch(batch, onSent))
     fun stop() {
         video.clear()
+        audio.clear()
         controls.clear()
         controls.offerFirst(ProtocolFrame(FrameType.STOP))
         finish = true
@@ -134,6 +138,7 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
                     sendFrame(control)
                 }
                 if (finish && controls.isEmpty()) break
+                if (!finish) repeat(3) { audio.poll()?.let(::sendFrame) }
                 if (!finish) {
                     if (batch?.hasNext() != true) {
                         val next = video.poll()
@@ -199,7 +204,7 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
         return result.bytesConsumed() > 0 || result.bytesProduced() > 0
     }
     override fun close() {
-        if (closed.compareAndSet(false, true)) { video.clear(); controls.clear(); transport.close() }
+        if (closed.compareAndSet(false, true)) { video.clear(); audio.clear(); controls.clear(); transport.close() }
     }
 }
 

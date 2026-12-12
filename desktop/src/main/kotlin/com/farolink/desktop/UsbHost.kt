@@ -19,6 +19,8 @@ interface UsbAccessoryHost : AutoCloseable {
     fun connect(id: Long, identity: TlsIdentity, listener: UsbHostListener)
     fun send(frame: ProtocolFrame)
     fun authorizeVideo(allowed: Boolean)
+    /** Best-effort audio path; hosts without one drop the block. */
+    fun sendAudio(frame: ProtocolFrame): Boolean = false
 }
 class DesktopIdentity internal constructor(val tls: TlsIdentity, internal val encodedPrivateKey: ByteArray) {
     val publicKey: ByteArray get() = tls.publicKey

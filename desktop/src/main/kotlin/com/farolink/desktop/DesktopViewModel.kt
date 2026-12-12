@@ -16,6 +16,7 @@ data class DesktopUiState(
     val freezes: Long = 0, val longestGapMillis: Long = 0, val videoRotation: Int = 0,
     val virtualCameraEnabled: Boolean = false, val virtualCameraBusy: Boolean = false,
     val virtualCameraStatus: String = "Cámara virtual desactivada.",
+    val audioInUse: String = "",
 )
 class DesktopViewModel(
     private val usbHost: UsbAccessoryHost,
@@ -23,6 +24,7 @@ class DesktopViewModel(
     private val uvcProvider: UvcCameraProvider = UnavailableUvcCameraProvider(),
     private val authorizationTimeoutMillis: Long = 60_000,
     private val virtualCamera: VirtualCameraOutput = UnavailableVirtualCameraOutput,
+    private val audio: AudioCaptureProvider = UnavailableAudioCapture,
 ) : UsbHostListener, AutoCloseable {
     private val tickets = PairingTicketRegistry()
     private val receivedRate = FrameRateMeter()
@@ -35,6 +37,8 @@ class DesktopViewModel(
     private var permitted = false
     private var virtualGeneration = 0L
     private var disposed = false
+    private var audioCapture: AutoCloseable? = null
+    private var audioGeneration = 0L
     private val observers = mutableSetOf<(DesktopUiState) -> Unit>()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "farolink-deadlines").apply { isDaemon = true } }
     @Synchronized fun observe(observer: (DesktopUiState) -> Unit): AutoCloseable {
@@ -68,10 +72,11 @@ class DesktopViewModel(
         if (identity == null) start()
         val key = identity ?: return
         reset(); tickets.invalidate()
+        state = state.copy(status = "Esperando teléfono vinculado. En Android pulsa Reconectar con PC vinculada.")
         usbHost.connect(generation, key.tls, this); publish()
     }
     private fun reset() {
-        generation++; usbHost.close(); peer = null; enrolled = false; permitted = false
+        generation++; stopAudio(); usbHost.close(); peer = null; enrolled = false; permitted = false
         receivedRate.reset(); receivedStatistics.reset()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0)
@@ -101,10 +106,57 @@ class DesktopViewModel(
                 FrameType.STREAM_STARTED -> { check(permitted); state = state.copy(status = "Cámara iniciada. Esperando primer fotograma.") }
                 FrameType.STOP -> disconnect()
                 FrameType.ERROR -> fail("El teléfono no pudo iniciar o mantener la cámara.")
+                FrameType.CLOCK_PING -> {
+                    check(permitted)
+                    usbHost.send(ProtocolFrame(FrameType.CLOCK_PONG, AudioMessages.encodePong(AudioMessages.decodePing(frame.payload), System.nanoTime() / 1_000)))
+                }
+                FrameType.AUDIO_DEVICES_REQUEST -> { check(permitted); sendAudioDevices(id) }
+                FrameType.AUDIO_SELECT -> { check(permitted); val (deviceId, requested) = AudioMessages.decodeSelect(frame.payload); selectAudio(id, deviceId, requested) }
                 else -> throw ProtocolViolation("Mensaje inesperado")
             }
         } catch (e: Exception) { fail(e.message ?: "Solicitud inválida") }
         publish()
+    }
+    private fun sendAudioDevices(id: Long) {
+        timer.execute {
+            val devices = runCatching { audio.devices() }.getOrDefault(emptyList())
+            synchronized(this) { if (id == generation && permitted) runCatching { usbHost.send(ProtocolFrame(FrameType.AUDIO_DEVICES, AudioMessages.encodeDevices(devices))) } }
+        }
+    }
+    /** Captures PC audio only while the authorized phone is recording with it; an empty id stops it. */
+    private fun selectAudio(id: Long, deviceId: String, requested: Long) {
+        stopAudio()
+        if (deviceId.isEmpty()) { publish(); return }
+        audioGeneration = requested
+        timer.execute {
+            synchronized(this) {
+                if (id != generation || !permitted || audioGeneration != requested) return@execute
+                try {
+                    val name = audio.devices().firstOrNull { it.id == deviceId }?.name ?: error("Dispositivo de audio no encontrado")
+                    audioCapture = audio.open(deviceId,
+                        { pts, pcm -> usbHost.sendAudio(ProtocolFrame(FrameType.AUDIO_DATA, AudioMessages.encodeData(AudioChunk(requested, pts, pcm)))) },
+                        { audioLost(id, requested) })
+                    state = state.copy(audioInUse = name)
+                } catch (e: Exception) {
+                    runCatching { usbHost.send(ProtocolFrame(FrameType.AUDIO_LOST, AudioMessages.encodeGeneration(requested))) }
+                    state = state.copy(audioInUse = "", status = "No se pudo abrir el audio de la PC: ${e.message}")
+                }
+                publish()
+            }
+        }
+    }
+    @Synchronized private fun audioLost(id: Long, requested: Long) {
+        if (id != generation || audioGeneration != requested) return
+        audioCapture = null
+        state = state.copy(audioInUse = "", status = "Se perdió la fuente de audio de la PC.")
+        runCatching { usbHost.send(ProtocolFrame(FrameType.AUDIO_LOST, AudioMessages.encodeGeneration(requested))) }
+        publish()
+    }
+    @Synchronized fun stopAudio() {
+        audioGeneration++
+        runCatching { audioCapture?.close() }
+        audioCapture = null
+        if (state.audioInUse.isNotEmpty()) { state = state.copy(audioInUse = ""); publish() }
     }
     @Synchronized fun decideAuthorization(permit: Boolean, remember: Boolean, expectedSession: Long = generation) {
         if (expectedSession != generation) return
@@ -139,13 +191,14 @@ class DesktopViewModel(
     }
     @Synchronized override fun onClosed(id: Long, reason: String) {
         if (id != generation) return
-        permitted = false; peer = null
+        generation++
+        permitted = false; peer = null; stopAudio()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
         state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else reason, authorization = null, qrPayload = "", rgba = null); publish()
     }
     private fun fail(reason: String) {
-        generation++; permitted = false; peer = null; usbHost.close(); tickets.invalidate()
+        generation++; permitted = false; peer = null; stopAudio(); usbHost.close(); tickets.invalidate()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         state = state.copy(session = SessionState.FAILED, authorization = null, qrPayload = "", rgba = null, status = reason)
         publish()
@@ -153,7 +206,7 @@ class DesktopViewModel(
     @Synchronized fun disconnect() {
         runCatching { usbHost.send(ProtocolFrame(FrameType.STOP)) }
         val current = generation
-        permitted = false; usbHost.authorizeVideo(false)
+        permitted = false; stopAudio(); usbHost.authorizeVideo(false)
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
         state = state.copy(session = SessionState.DISCONNECTED, authorization = null, qrPayload = "", rgba = null, status = "Desconectado.")
@@ -192,5 +245,5 @@ class DesktopViewModel(
         state = state.copy(virtualCameraEnabled = false, virtualCameraBusy = false, virtualCameraStatus = "Cámara virtual desactivada."); publish()
     }
     private fun publish() { observers.toList().forEach { it(state) } }
-    @Synchronized override fun close() { disposed = true; disableVirtualCamera(); generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
+    @Synchronized override fun close() { disposed = true; stopAudio(); disableVirtualCamera(); generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
 }
