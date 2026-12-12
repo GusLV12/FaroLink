@@ -24,6 +24,8 @@ struct DeviceList {
 };
 // Only probe the explicitly selected vendor/product. Never claim ADB's interface.
 int negotiate(uint16_t vendor, uint16_t product, bool start);
+// One line per USB device: vendor, product, description, manufacturer, driver service (tab separated).
+std::string listUsbDevices();
 class Accessory {
     HANDLE handle{INVALID_HANDLE_VALUE};
     WINUSB_INTERFACE_HANDLE usb{};

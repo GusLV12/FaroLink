@@ -19,6 +19,10 @@ JNIEXPORT jint JNICALL Java_com_farolink_desktop_usb_NativeUsb_negotiate(JNIEnv*
     try { return farolink::negotiate(static_cast<uint16_t>(vendor), static_cast<uint16_t>(product), start); }
     catch (const std::exception& e) { fail(env, e); return -1; }
 }
+JNIEXPORT jstring JNICALL Java_com_farolink_desktop_usb_NativeUsb_list(JNIEnv* env, jobject) {
+    try { return env->NewStringUTF(farolink::listUsbDevices().c_str()); }
+    catch (const std::exception& e) { fail(env, e); return nullptr; }
+}
 JNIEXPORT jlong JNICALL Java_com_farolink_desktop_usb_NativeUsb_open(JNIEnv* env, jobject) {
     try {
         auto device = std::make_shared<farolink::Accessory>();

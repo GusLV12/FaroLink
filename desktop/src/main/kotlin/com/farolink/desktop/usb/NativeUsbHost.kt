@@ -4,7 +4,7 @@ import com.farolink.desktop.*
 import com.farolink.protocol.*
 import java.util.concurrent.atomic.AtomicLong
 
-class NativeUsbHost : UsbAccessoryHost {
+class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver { TargetResolution.Found(UsbId(0x22b8, 0x2e81)) }) : UsbAccessoryHost {
     private val generation = AtomicLong()
     @Volatile private var channel: SecureChannel? = null
     @Volatile private var allowed = false
@@ -25,12 +25,13 @@ class NativeUsbHost : UsbAccessoryHost {
             var reason = "Desconectado."
             try {
                 NativeLibraries.load()
-                listener.onStatus(id, "Conecta el Motorola por USB y acepta el permiso en Android.")
+                listener.onStatus(id, "Conecta el teléfono por USB y acepta el permiso en Android.")
                 val deadline = System.nanoTime() + 300_000_000_000L
                 val switchRetry = UsbSwitchRetry()
                 var handle = 0L
                 val accessRetry = UsbAccessRetry()
                 var reportedBusy = false
+                var lastMissing = ""
                 fun waitForUsbAccess(e: Exception) {
                     if (!accessRetry.shouldRetry(e.message, System.nanoTime())) throw java.io.IOException("Windows no permite acceder al teléfono. Revisa WinUSB y cierra las aplicaciones que puedan usarlo.", e)
                     if (!reportedBusy) {
@@ -47,11 +48,14 @@ class NativeUsbHost : UsbAccessoryHost {
                         }
                     }
                     if (handle == 0L && switchRetry.ready(System.nanoTime())) {
-                        try { NativeUsb.negotiate(0x22b8, 0x2e81, true) }
-                        catch (e: Exception) {
-                            val message = e.message.orEmpty()
-                            if (accessRetry.isRetryable(message)) waitForUsbAccess(e)
-                            else if (!message.contains("Teléfono seleccionado no encontrado")) throw e
+                        when (val target = targets.resolve()) {
+                            is TargetResolution.Missing -> if (target.message != lastMissing) { lastMissing = target.message; listener.onStatus(id, target.message) }
+                            is TargetResolution.Found -> try { NativeUsb.negotiate(target.id.vendor, target.id.product, true) }
+                            catch (e: Exception) {
+                                val message = e.message.orEmpty()
+                                if (accessRetry.isRetryable(message)) waitForUsbAccess(e)
+                                else if (!message.contains("Teléfono seleccionado no encontrado")) throw e
+                            }
                         }
                     }
                     if (System.nanoTime() > deadline) throw java.io.IOException("No se abrió AOA. Revisa el cable, el permiso Android y la asociación WinUSB del accesorio.")

@@ -3,7 +3,14 @@ package com.farolink.desktop
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import com.farolink.desktop.usb.AoaResult
+import com.farolink.desktop.usb.AssistantState
+import com.farolink.desktop.usb.CheckStatus
+import com.farolink.desktop.usb.CompatibilityProfiles
+import com.farolink.desktop.usb.ConnectionAssistant
+import com.farolink.desktop.usb.LocalAdbMonitor
 import com.farolink.desktop.usb.NativeUsbHost
+import com.farolink.desktop.usb.NativeUsbScanner
 import com.farolink.desktop.usb.WindowsVirtualCameraOutput
 import java.nio.ByteBuffer
 import androidx.compose.foundation.layout.Arrangement
@@ -56,17 +63,19 @@ import com.farolink.protocol.ConnectionMode
 import com.farolink.protocol.BuildInfo
 
 fun main() = application {
-    val model = remember { DesktopViewModel(NativeUsbHost(), DesktopSecureStores.forCurrentPlatform(), virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture()).also { it.start(); it.enableVirtualCamera() } }
+    val assistant = remember { ConnectionAssistant(NativeUsbScanner, LocalAdbMonitor()).also { it.refresh() } }
+    val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
+    var assistantState by remember { mutableStateOf(assistant.state()) }
     DisposableEffect(model) {
-        val timer = javax.swing.Timer(33) { state = model.state() }.apply { start() }
+        val timer = javax.swing.Timer(33) { state = model.state(); assistantState = assistant.state() }.apply { start() }
         onDispose { timer.stop(); model.close() }
     }
-    Window(onCloseRequest = { model.close(); exitApplication() }, title = "FaroLink Desktop ${BuildInfo.VERSION} · ${BuildInfo.ID}") { FaroDesktopTheme { DesktopScreen(state, model) } }
+    Window(onCloseRequest = { model.close(); exitApplication() }, title = "FaroLink Desktop ${BuildInfo.VERSION} · ${BuildInfo.ID}") { FaroDesktopTheme { DesktopScreen(state, model, assistantState, assistant) } }
 }
 
 @Composable
-private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel) {
+private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assistantState: AssistantState, assistant: ConnectionAssistant) {
     Column(Modifier.fillMaxSize().padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
         DesktopHeader(state, model)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -81,8 +90,8 @@ private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel) {
         when {
             state.session == com.farolink.protocol.SessionState.TRANSMITTING -> MonitorPane(state, model)
             state.selectedMode == ConnectionMode.UVC_WEBCAM -> UvcPane(state, model)
-            state.qrPayload.isNotEmpty() -> PairingPane(state, model)
-            else -> PairingIntro(state, model)
+            state.qrPayload.isNotEmpty() -> { PairingPane(state, model); ConnectionAssistantPane(assistantState, assistant) }
+            else -> { PairingIntro(state, model); ConnectionAssistantPane(assistantState, assistant) }
         }
     }
     state.authorization?.let { request -> AuthorizationDialog(request, model) }
@@ -117,6 +126,46 @@ private fun PairingIntro(state: DesktopUiState, model: DesktopViewModel) {
         }
     }
     DeviceList(state, model)
+}
+
+@Composable
+private fun ConnectionAssistantPane(state: AssistantState, assistant: ConnectionAssistant) {
+    ElevatedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Asistente de conexión", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text("Comprueba qué dispositivo USB se usará y por qué podría no conectar. Solo lee la lista de dispositivos; no abre ninguno hasta que pulses Comprobar teléfono.", style = MaterialTheme.typography.bodySmall)
+            val phones = state.devices.filter(CompatibilityProfiles::isPhoneCandidate)
+            val others = state.devices.filterNot(CompatibilityProfiles::isPhoneCandidate)
+            if (state.devices.isEmpty()) Text("No hay dispositivos USB en la lista. Pulsa Actualizar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            (phones + others).forEach { device ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.RadioButton(selected = device.id == state.selected, onClick = { assistant.select(device.id) })
+                    Column(Modifier.weight(1f)) {
+                        Text("${CompatibilityProfiles.label(device)} · ${device.id}", fontWeight = if (device in phones) FontWeight.SemiBold else FontWeight.Normal)
+                        Text(device.description.ifBlank { "Sin descripción" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            HorizontalDivider()
+            state.checks.forEach { check ->
+                val mark = when (check.status) { CheckStatus.OK -> "✔"; CheckStatus.INFO -> "ℹ"; CheckStatus.WARNING -> "⚠"; CheckStatus.PROBLEM -> "✖" }
+                val color = if (check.status == CheckStatus.PROBLEM) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                Column {
+                    Text("$mark ${check.title}", fontWeight = FontWeight.SemiBold, color = color)
+                    Text(check.advice, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (state.notice.isNotEmpty()) StatusNotice(state.notice)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = assistant::refresh, enabled = !state.busy) { Text("Actualizar") }
+                Button(onClick = assistant::probeSelected, enabled = !state.busy && state.selected != null) { Text("Comprobar teléfono") }
+                if (state.adbRunning) OutlinedButton(onClick = assistant::closeAdb, enabled = !state.busy) { Text("Cerrar ADB") }
+                OutlinedButton(onClick = {
+                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(assistant.report("${BuildInfo.VERSION} · ${BuildInfo.ID}")), null)
+                }) { Text("Copiar informe") }
+            }
+        }
+    }
 }
 
 @Composable

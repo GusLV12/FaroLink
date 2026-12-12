@@ -28,6 +28,7 @@ object NativeLibraries {
 }
 object NativeUsb {
     external fun negotiate(vendor: Int, product: Int, start: Boolean): Int
+    external fun list(): String
     external fun open(): Long
     external fun read(handle: Long, buffer: ByteArray): Int
     external fun write(handle: Long, bytes: ByteArray)
