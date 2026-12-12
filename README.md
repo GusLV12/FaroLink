@@ -68,6 +68,22 @@ Se añadió un control de zoom para la captura CameraX de hasta 30 FPS, limitado
 
 Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --no-daemon --console=plain` terminó correctamente, y las pruebas instrumentadas se ejecutaron en el Motorola One Fusion con Android 11 sin fallos. El usuario confirmó en el teléfono y en Desktop que el zoom funciona. No se midieron el encuadre ni la latencia, y las pruebas del zoom no forman parte de este cambio.
 
+### Reconexión tras pérdida USB
+
+Android cierra el canal anterior antes de abrir uno nuevo; Desktop vuelve a intentar la transición a accesorio a intervalos y descarta mensajes de la sesión perdida. Se modificaron `AndroidConnection.kt`, `NativeUsbHost.kt`, `UsbSwitchRetry.kt` y `DesktopViewModel.kt`. `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --console=plain` terminó correctamente. Queda pendiente comprobar físicamente el retiro y la reconexión del cable y la recuperación de vídeo; para reconectar debe existir previamente un vínculo completado y seleccionarse la reconexión en ambos dispositivos.
+
+### Iconos de acciones en Android
+
+Los controles de conexión, reconexión, cámara, zoom, grabación, micrófono y ajustes usan iconos vectoriales con sus etiquetas de texto. Se modificaron `FaroLinkAndroidApp.kt` y los recursos `app/src/main/res/drawable/ic_action_*.xml` La apariencia en dispositivo y los controles de Desktop quedan pendientes de revisión.
+
+Se ejecutó `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --console=plain`, con resultado satisfactorio; tras el último ajuste se repitieron las tareas de Android, también satisfactoriamente.
+
+### Grabación local y audio
+
+Android graba un MP4 en `Películas/FaroLink` solo cuando el usuario pulsa **Grabar en el teléfono**; sin esa acción no se guarda audio ni video. La grabación usa CameraX `VideoCapture` (hasta 30 FPS), muestra duración, estado y errores aparte de la transmisión, y se detiene y guarda si termina la sesión o se cambia a un modo sin soporte. El audio puede venir del micrófono del teléfono (pide `RECORD_AUDIO` al elegirlo) o de una entrada de Windows elegida en el teléfono; solo hay una fuente a la vez y se puede silenciar. El audio de la PC viaja por el canal TLS con el protocolo versión 4, se alinea por marcas de tiempo, se rellena con silencio en los huecos y se une al MP4 al detener. Si la fuente remota se pierde, la grabación continúa en silencio y se avisa. Android y Desktop deben actualizarse juntos.
+
+Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --console=plain` terminó correctamente. El usuario confirmó en el Motorola One Fusion que la grabación y el audio del micrófono del teléfono funcionan. Pendiente: probar el audio de la PC con altavoces, audífonos con cable e inalámbricos; medir sincronización, niveles, ruido y eco; comprobar el cambio de cámara durante la grabación y la pérdida de la fuente. Un cierre brusco del proceso puede dejar un MP4 sin finalizar.
+
 ## Instalación de laboratorio
 
 La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instrucciones para asistentes y para instalación manual en Android y Windows.
