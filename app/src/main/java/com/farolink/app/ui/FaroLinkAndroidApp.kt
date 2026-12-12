@@ -27,6 +27,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -181,17 +182,18 @@ private fun StreamingScreen(
     profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
     profilePending: Boolean = false, profileStatus: String = "", sentFps: Double = 0.0,
 ) {
+    val zoomState by model.uiState.collectAsState()
     BoxWithConstraints(modifier.fillMaxSize().padding(12.dp)) {
         val horizontal = maxWidth > maxHeight && maxWidth >= 480.dp
         if (horizontal) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StreamingCamera(model, facing, sessionId, Modifier.weight(1.5f).fillMaxHeight(), selectedProfile)
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight(), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps)
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight(), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps, zoomState.zoomRatio, zoomState.zoomMin, zoomState.zoomMax, model::setZoom)
             }
         } else {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StreamingCamera(model, facing, sessionId, Modifier.fillMaxWidth().weight(1f), selectedProfile)
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps)
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps, zoomState.zoomRatio, zoomState.zoomMin, zoomState.zoomMax, model::setZoom)
             }
         }
     }
@@ -203,6 +205,7 @@ internal fun StreamingControls(
     onStop: () -> Unit, modifier: Modifier = Modifier, capturedFps: Double = 0.0, encodedFps: Double = 0.0,
     profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
     profilePending: Boolean = false, profileStatus: String = "", onSelectProfile: (VideoProfile) -> Unit = {}, onRefreshProfiles: () -> Unit = {}, sentFps: Double = 0.0,
+    zoomRatio: Float = 1f, zoomMin: Float = 1f, zoomMax: Float = 1f, onZoom: (Float) -> Unit = {},
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -215,6 +218,10 @@ internal fun StreamingControls(
             OutlinedButton(onClick = onChangeCamera, enabled = !profilePending, modifier = Modifier.fillMaxWidth()) {
                 Text(if (facing == CameraFacing.BACK) "Cambiar a cámara frontal" else "Cambiar a cámara trasera")
             }
+            if (zoomMax > zoomMin) {
+                Text("Zoom: ${"%.1f".format(java.util.Locale.ROOT, zoomRatio)}×")
+                Slider(value = zoomRatio.coerceIn(zoomMin, zoomMax), onValueChange = onZoom, valueRange = zoomMin..zoomMax, enabled = !profilePending)
+            } else Text("Zoom no disponible en este modo.", style = MaterialTheme.typography.bodySmall)
             ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, onSelectProfile, onRefreshProfiles)
             Text("Captura: ${"%.1f".format(java.util.Locale.ROOT, capturedFps)} fps · Codificados: ${"%.1f".format(java.util.Locale.ROOT, encodedFps)} fps · Enviados: ${"%.1f".format(java.util.Locale.ROOT, sentFps)} fps", style = MaterialTheme.typography.bodySmall)
             Text("Audio, capturas y grabación: próximamente", style = MaterialTheme.typography.bodySmall)

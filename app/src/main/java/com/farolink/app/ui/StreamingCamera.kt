@@ -50,11 +50,16 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
     if (!permission) { Text("Concede el permiso de cámara de Android."); return }
     val previousClose = remember { arrayOf(CompletableFuture.completedFuture(Unit)) }
     if (facing == CameraFacing.BACK && profile.fps == 60) {
+        LaunchedEffect(sessionId, profile) { model.setZoomRange(1f, 1f) }
         SurfaceStreamingCamera(model, sessionId, profile, previousClose, modifier)
         return
     }
     val view = remember { PreviewView(context).apply { scaleType = PreviewView.ScaleType.FIT_CENTER } }
+    var camera by remember { mutableStateOf<androidx.camera.core.Camera?>(null) }
+    val cameraState by model.uiState.collectAsState()
+    LaunchedEffect(camera, cameraState.zoomRatio) { camera?.cameraControl?.setZoomRatio(cameraState.zoomRatio) }
     DisposableEffect(facing, owner, sessionId, profile) {
+        model.setZoomRange(1f, 1f)
         val previous = previousClose[0]
         val cameraClosed = CompletableFuture<Unit>()
         val encoderClosed = CompletableFuture<Unit>()
@@ -116,6 +121,7 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                     provider!!.unbindAll()
                     val selector = if (facing == CameraFacing.FRONT) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
                     if (profile.fps > 30) {
+                        model.setZoomRange(1f, 1f)
                         val builder = SessionConfig.Builder(preview, analysis)
                         val ranges = provider!!.getCameraInfo(selector).getSupportedFrameRateRanges(builder.build())
                         val range = ranges.filter { it.upper == profile.fps }.maxByOrNull { it.lower }
@@ -123,11 +129,14 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                         val session = builder.setFrameRateRange(range).build()
                         provider!!.bindToLifecycle(owner, selector, session)
                         boundSession = session
-                    } else provider!!.bindToLifecycle(owner, selector, preview, analysis)
+                    } else {
+                        camera = provider!!.bindToLifecycle(owner, selector, preview, analysis)
+                        camera?.cameraInfo?.zoomState?.value?.let { model.setZoomRange(it.minZoomRatio, it.maxZoomRatio) }
+                    }
                 }
             } catch (e: Exception) { if (!closed.get()) { close(); model.withCapturePermission(sessionId) { model.captureProfileFailed(profile, e.message ?: "No se pudo abrir la cámara.") } } }
         }, ContextCompat.getMainExecutor(context)) }
-        onDispose { close(); if (model.closeCapture === close) model.closeCapture = null }
+        onDispose { camera = null; close(); if (model.closeCapture === close) model.closeCapture = null }
     }
     AndroidView(factory = { view }, modifier = modifier)
 }

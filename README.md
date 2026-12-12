@@ -49,6 +49,25 @@ En 0.2.12, el usuario confirmó que la vista previa del teléfono funciona corre
 
 El MSI de prueba incluye el bridge, libusb y bibliotecas de ejecución C++; el instalador no instala un controlador AOA. El código del host actual reconoce el Motorola de laboratorio. No se ha verificado el funcionamiento con otros modelos ni con equipos Windows limpios.
 
+## Pendientes de desarrollo
+
+Las siguientes funciones son propuestas, no capacidades terminadas:
+
+1. **Compatibilidad con más teléfonos Android:** detectar dispositivos candidatos y comprobar AOA, revisar la instalación acotada del controlador y validar distintos fabricantes y versiones.
+2. **Cámaras USB UVC:** enumerar las webcams reconocidas por Windows y permitir seleccionar una fuente, conservando su controlador UVC. El selector actual es solo una guía; falta implementar la detección y captura.
+3. **Grabación:** diseñar el inicio y la detención de una grabación opcional, con indicador visible, elección de destino y aviso de errores. Debe guardarse únicamente por acción explícita del usuario; falta decidir formato, ubicación y tratamiento del audio.
+4. **Controles de cámara y audio:** validar la parada existente y definir pausa o silenciamiento de vídeo y micrófono. El audio está desactivado actualmente; su captura, permisos y controles aún no están implementados.
+5. **Fondo virtual:** permitir elegir una imagen de fondo y evaluar segmentación, rendimiento, calidad y comportamiento cuando no se detecte correctamente a la persona.
+6. **Reconocimiento de rostros, a futuro:** definir primero su propósito y diferenciar detección de presencia de identificación de personas. Evaluar consentimiento, procesamiento local, almacenamiento y alternativas antes de implementarlo.
+
+Antes de ampliar funciones se mantienen como prioritarias las pruebas de estabilidad, desconexión y reconexión, privacidad, cámara virtual e instalación en un equipo limpio.
+
+### Avance de controles de cámara
+
+Se añadió un control de zoom para la captura CameraX de hasta 30 FPS, limitado al rango informado por la cámara; al cambiar de cámara se restablece. El código afectado está en `FaroLinkViewModel.kt`, `ZoomLimits.kt`, `StreamingCamera.kt` y `FaroLinkAndroidApp.kt`. La ruta experimental de 60 FPS aún no permite zoom. Grabación y audio siguen pendientes.
+
+Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --no-daemon --console=plain` terminó correctamente, y las pruebas instrumentadas se ejecutaron en el Motorola One Fusion con Android 11 sin fallos. El usuario confirmó en el teléfono y en Desktop que el zoom funciona. No se midieron el encuadre ni la latencia, y las pruebas del zoom no forman parte de este cambio.
+
 ## Instalación de laboratorio
 
 La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instrucciones para asistentes y para instalación manual en Android y Windows.

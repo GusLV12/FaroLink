@@ -26,6 +26,7 @@ data class AndroidUiState(
     val pairedFingerprint: String? = null, val encodedFrames: Long = 0, val capturedFps: Double = 0.0, val encodedFps: Double = 0.0, val sentFps: Double = 0.0, val sessionId: Long = 0,
     val profiles: List<VideoProfile> = emptyList(), val selectedProfile: VideoProfile = VideoProfile.DEFAULT,
     val profilePending: Boolean = false, val profileStatus: String = "Consultando capacidades…",
+    val zoomRatio: Float = 1f, val zoomMin: Float = 1f, val zoomMax: Float = 1f,
 )
 class FaroLinkViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("farolink-pairs", 0)
@@ -79,7 +80,14 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     fun confirmUvcNotice() = update { it.copy(uvcNoticeVisible = false, uvcGuideVisible = true) }
     fun closeUvcGuide() = update { it.copy(uvcGuideVisible = false) }
     fun showSettings(show: Boolean) = update { it.copy(settingsVisible = show) }
-    fun setFacing(facing: CameraFacing) { update { it.copy(cameraFacing = facing) }; refreshProfiles() }
+    fun setFacing(facing: CameraFacing) { update { it.copy(cameraFacing = facing, zoomRatio = 1f, zoomMin = 1f, zoomMax = 1f) }; refreshProfiles() }
+    fun setZoomRange(min: Float, max: Float) {
+        if (!isValidZoomRange(min, max)) return
+        update { it.copy(zoomMin = min, zoomMax = max, zoomRatio = clampZoom(it.zoomRatio, min, max) ?: min) }
+    }
+    fun setZoom(value: Float) {
+        update { state -> clampZoom(value, state.zoomMin, state.zoomMax)?.let { state.copy(zoomRatio = it) } ?: state }
+    }
     fun refreshProfiles() {
         val facing = state.value.cameraFacing
         viewModelScope.launch(Dispatchers.IO) {
