@@ -90,6 +90,12 @@ Desktop ya no busca solo el Motorola. Lee la lista de dispositivos USB de Window
 
 Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:connectedDebugAndroidTest --no-daemon --console=plain` terminó correctamente, y `farolink-usb-diagnostic --list` listó los dispositivos reales de la PC. Pendiente: conectar un Samsung y un Oppo y comprobar si admiten AOA; la vinculación con el Motorola a través del asistente y los perfiles de los demás fabricantes no se han verificado en hardware.
 
+### Grabación a 60 FPS
+
+A 60 FPS la cámara trasera usa una ruta propia (Camera2) sin el grabador de CameraX, por lo que la grabación estaba desactivada. Ahora `StreamRecorder` guarda en un MP4 de `Películas/FaroLink` el mismo H.264 que se transmite, solo cuando el usuario pulsa **Grabar**, con el micrófono del teléfono (AAC) o el audio de la PC unido al terminar. El formato del codificador se conserva porque el codificador lo informa una sola vez, al arrancar; antes la grabación nunca lo recibía y se quedaba en "Iniciando…" sin poder detenerse. Ahora se pide un fotograma clave al empezar, el botón de detener se muestra desde "Iniciando…", y una grabación sin imagen se cancela a los 6 segundos sin dejar archivo. Se modificaron `FaroLinkViewModel.kt`, `SurfaceStreamingCamera.kt` y `FaroLinkAndroidApp.kt`, y se añadió `StreamRecorder.kt`.
+
+Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:connectedDebugAndroidTest --no-daemon --console=plain` terminó correctamente con 13 pruebas instrumentadas en el Motorola One Fusion, incluidas cuatro que alimentan la grabación con un codificador H.264 real: guarda al detener, añade pista de audio con el micrófono, detener antes de recibir imagen no deja archivo y se cancela sola. Con el arreglo del formato quitado, la prueba principal falló con el mismo síntoma. Pendiente: grabar con la cámara real a 60 FPS; la sincronía entre audio y video no está medida; la orientación queda fija al empezar y un cierre brusco puede dejar un MP4 sin finalizar.
+
 ## Instalación de laboratorio
 
 La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instrucciones para asistentes y para instalación manual en Android y Windows.

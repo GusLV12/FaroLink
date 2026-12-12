@@ -136,6 +136,7 @@ private class SurfaceCapture(
                     codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
                     encoderSurface = codec.createInputSurface()
                     codec.start()
+                    model.requestKeyFrame = { runCatching { codec.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) } }
                     texture.setDefaultBufferSize(profile.width, profile.height)
                     previewSurface = Surface(texture)
                     view.post { if (!stopped.get()) transform(view.width, view.height) }
@@ -166,6 +167,7 @@ private class SurfaceCapture(
                                                     }
                                                 }, handler)
                                                 worker = Thread({ drain(codec) }, "farolink-surface-encoder").apply { start() }
+                                                model.setRecordingSupported(true, encoder = true)
                                             }
                                         } catch (e: Exception) { fail(e.message ?: "No se pudo iniciar la captura.") }
                                     }
@@ -191,6 +193,7 @@ private class SurfaceCapture(
                     val format = codec.outputFormat
                     val parts = listOfNotNull(format.getByteBuffer("csd-0"), format.getByteBuffer("csd-1"))
                     config = parts.fold(byteArrayOf()) { data, source -> data + ByteArray(source.remaining()).also { source.duplicate().get(it) } }
+                    model.recordFormat(format)
                     continue
                 }
                 if (index < 0) continue
@@ -198,6 +201,7 @@ private class SurfaceCapture(
                     if (info.size <= 0) continue
                     val buffer = codec.getOutputBuffer(index) ?: continue
                     buffer.position(info.offset); buffer.limit(info.offset + info.size)
+                    model.recordFrame(buffer, info)
                     val bytes = ByteArray(info.size).also { buffer.get(it) }
                     if (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) config = bytes
                     val key = info.flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
@@ -235,6 +239,7 @@ private class SurfaceCapture(
         if (!stopped.get() || !cleanupStarted.compareAndSet(false, true)) return
         Thread({
             worker?.join(1500)
+            model.requestKeyFrame = null
             runCatching { encoder?.stop() }; runCatching { encoder?.release() }
             encoderSurface?.release(); previewSurface?.release()
             thread.quitSafely(); finished.complete(Unit)

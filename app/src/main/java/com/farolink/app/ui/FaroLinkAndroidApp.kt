@@ -265,8 +265,8 @@ internal fun RecordingSection(recording: RecordingControls) {
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) recording.onChooseAudio(AudioMode.PHONE, null) else recording.onMicrophoneDenied() }
     var menuOpen by remember { mutableStateOf(false) }
     Text(if (active) "● Grabando · ${formatDuration(recording.millis)}" else "Grabación local", fontWeight = FontWeight.SemiBold)
-    if (recording.phase == RecordingPhase.RECORDING || recording.phase == RecordingPhase.STOPPING) {
-        Button(onClick = recording.onStop, enabled = active, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_stop); Text("Detener grabación") }
+    if (recording.phase != RecordingPhase.IDLE) {
+        Button(onClick = recording.onStop, enabled = recording.phase != RecordingPhase.STOPPING, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_stop); Text("Detener grabación") }
     } else {
         OutlinedButton(onClick = recording.onStart, enabled = recording.supported && recording.phase == RecordingPhase.IDLE, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_record); Text("Grabar en el teléfono") }
     }

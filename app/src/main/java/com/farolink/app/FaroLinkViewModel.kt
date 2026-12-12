@@ -41,6 +41,9 @@ data class AndroidUiState(
     val recordingSupported: Boolean = false, val recordingAudio: RecordingAudio = RecordingAudio.OFF,
     val audioMode: AudioMode = AudioMode.NONE, val pcAudio: AudioDevice? = null, val audioDevices: List<AudioDevice> = emptyList(),
 )
+/** A recording that never receives a frame is cancelled after this long. */
+private const val START_TIMEOUT_MS = 6_000L
+
 class FaroLinkViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("farolink-pairs", 0)
     private val state = MutableStateFlow(AndroidUiState(pairedFingerprint = preferences.getString("pc-pin", null), deviceName = preferences.getString("name", Build.MODEL) ?: Build.MODEL))
@@ -84,10 +87,24 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     }
     private var activeRecording: Recording? = null
     private var recordingStopReason: String? = null
-    @Synchronized fun setRecordingSupported(supported: Boolean) {
+    /** The 60 fps route has no CameraX recorder: its encoder output is saved by [StreamRecorder] instead. */
+    @Volatile private var streamRecorder: Any? = null
+    @Volatile private var encoderMode = false
+    @Volatile private var videoRotation = 0
+    /** The encoder reports its format once, when it starts, so keep it for a recording that begins later. */
+    @Volatile private var latestVideoFormat: android.media.MediaFormat? = null
+    /** Set by the camera route so a recording can begin on a fresh key frame instead of waiting up to a second. */
+    @Volatile var requestKeyFrame: (() -> Unit)? = null
+    @Synchronized fun setRecordingSupported(supported: Boolean, encoder: Boolean = false) {
+        val modeChanged = encoder != encoderMode
+        encoderMode = encoder
         update { it.copy(recordingSupported = supported && Build.VERSION.SDK_INT >= 29) }
+        if (!supported) latestVideoFormat = null
         if (!supported) stopRecording("Se detuvo la grabación: este modo de cámara no la admite.")
+        else if (modeChanged) stopRecording("Se detuvo la grabación: cambió el modo de cámara.")
     }
+    fun recordFormat(format: android.media.MediaFormat) { latestVideoFormat = format; if (Build.VERSION.SDK_INT >= 29) (streamRecorder as? StreamRecorder)?.onVideoFormat(format) }
+    fun recordFrame(buffer: java.nio.ByteBuffer, info: android.media.MediaCodec.BufferInfo) { if (Build.VERSION.SDK_INT >= 29) (streamRecorder as? StreamRecorder)?.onVideoFrame(buffer, info) }
     private val clockSync = ClockSync()
     private var pcSession: PcAudioSession? = null
     private var audioCounter = 0L
@@ -124,14 +141,16 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     @Synchronized fun setMuted(muted: Boolean) {
         if (state.value.recordingAudio != RecordingAudio.ACTIVE && state.value.recordingAudio != RecordingAudio.MUTED) return
         val pc = pcSession
-        if (pc != null) pc.muted = muted else (activeRecording ?: return).mute(muted)
+        if (pc != null) pc.muted = muted
+        else if (Build.VERSION.SDK_INT >= 29 && streamRecorder is StreamRecorder) (streamRecorder as StreamRecorder).muted = muted
+        else (activeRecording ?: return).mute(muted)
         update { it.copy(recordingAudio = if (muted) RecordingAudio.MUTED else RecordingAudio.ACTIVE) }
     }
     @android.annotation.SuppressLint("MissingPermission")
     @androidx.annotation.OptIn(androidx.camera.video.ExperimentalPersistentRecording::class)
     @Synchronized fun startRecording() {
         val current = state.value
-        if (activeRecording != null || !current.recordingSupported || current.recordingPhase != RecordingPhase.IDLE) return
+        if (activeRecording != null || streamRecorder != null || !current.recordingSupported || current.recordingPhase != RecordingPhase.IDLE) return
         val app = getApplication<Application>()
         val pcDevice = if (current.audioMode == AudioMode.PC) current.pcAudio else null
         if (current.audioMode == AudioMode.PC && (pcDevice == null || !permitted || clockSync.offsetUs == null)) {
@@ -149,6 +168,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         val session = pcDevice?.let { PcAudioSession(++audioCounter, it, java.io.File(app.cacheDir, "farolink-pcm-${System.nanoTime()}.raw")) }
         update { it.copy(recordingPhase = RecordingPhase.STARTING, recordingMillis = 0, recordingAudio = if (withAudio || session != null) RecordingAudio.ACTIVE else RecordingAudio.OFF,
             recordingMessage = if (current.audioMode == AudioMode.PHONE && !withAudio) "Sin permiso de micrófono: se grabará sin audio." else "Iniciando grabación…") }
+        if (encoderMode && Build.VERSION.SDK_INT >= 29) { startEncoderRecording(app, withAudio, session); return }
         activeRecording = try {
             val pending = recorder.prepareRecording(app, options).asPersistentRecording()
             (if (withAudio) pending.withAudioEnabled() else pending).start(ContextCompat.getMainExecutor(app), ::onRecordingEvent)
@@ -159,7 +179,69 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         }
         if (activeRecording != null) pcSession = session
     }
+    @androidx.annotation.RequiresApi(29)
+    private fun startEncoderRecording(app: Application, withAudio: Boolean, session: PcAudioSession?) {
+        val listener = object : StreamRecorder.Listener {
+            override fun onStarted() = onEncoderStarted()
+            override fun onFinished(uri: android.net.Uri?, message: String?) = onEncoderFinished(uri, message)
+            override fun onAudioFailed(message: String) = onEncoderAudioFailed(message)
+        }
+        val recorder = StreamRecorder(app, videoRotation, withAudio, listener)
+        try {
+            recorder.open()
+            streamRecorder = recorder
+            pcSession = session
+            latestVideoFormat?.let { recorder.onVideoFormat(it) }
+            runCatching { requestKeyFrame?.invoke() }
+            viewModelScope.launch {
+                delay(START_TIMEOUT_MS)
+                synchronized(this@FaroLinkViewModel) {
+                    if (streamRecorder === recorder && state.value.recordingPhase == RecordingPhase.STARTING) stopRecording("La cámara no entregó imagen a tiempo.")
+                }
+            }
+            if (recorder.audioNote.isNotEmpty()) update { it.copy(recordingAudio = RecordingAudio.OFF, recordingMessage = recorder.audioNote) }
+        } catch (e: Exception) {
+            session?.let { runCatching { it.out.close() }; it.file.delete() }
+            update { it.copy(recordingPhase = RecordingPhase.IDLE, recordingAudio = RecordingAudio.OFF, recordingMessage = "No se pudo iniciar la grabación: ${e.message ?: "error desconocido"}") }
+        }
+    }
+    @androidx.annotation.RequiresApi(29)
+    @Synchronized private fun onEncoderStarted() {
+        val recorder = streamRecorder as? StreamRecorder ?: return
+        val startedAt = android.os.SystemClock.elapsedRealtime()
+        update { it.copy(recordingPhase = RecordingPhase.RECORDING, recordingMillis = 0, recordingMessage = recorder.audioNote.ifEmpty { "Grabando en este teléfono." }) }
+        pcSession?.let { session ->
+            session.timeline = AudioTimeline(nowUs())
+            runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect(session.device.id, session.generation))) }
+        }
+        viewModelScope.launch {
+            while (streamRecorder === recorder && state.value.recordingPhase == RecordingPhase.RECORDING) {
+                update { it.copy(recordingMillis = android.os.SystemClock.elapsedRealtime() - startedAt) }
+                delay(500)
+            }
+        }
+    }
+    @Synchronized private fun onEncoderAudioFailed(message: String) {
+        if (state.value.recordingPhase == RecordingPhase.RECORDING) update { it.copy(recordingAudio = RecordingAudio.UNAVAILABLE, recordingMessage = message) }
+    }
+    @Synchronized private fun onEncoderFinished(uri: android.net.Uri?, message: String?) {
+        streamRecorder = null
+        val reason = recordingStopReason; recordingStopReason = null
+        val result = message ?: "Grabación guardada en Películas/FaroLink."
+        val base = if (reason != null) "$reason $result" else result
+        val session = pcSession; pcSession = null
+        if (session != null) finishPcAudio(session, uri ?: android.net.Uri.EMPTY, uri == null, base)
+        else update { it.copy(recordingPhase = RecordingPhase.IDLE, recordingAudio = RecordingAudio.OFF, recordingMessage = base) }
+    }
     @Synchronized fun stopRecording(reason: String? = null) {
+        val encoder = streamRecorder
+        if (encoder != null && Build.VERSION.SDK_INT >= 29) {
+            recordingStopReason = reason
+            pcSession?.let { runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect("", it.generation))) } }
+            update { it.copy(recordingPhase = RecordingPhase.STOPPING, recordingMessage = "Guardando grabación…") }
+            (encoder as StreamRecorder).stop()
+            return
+        }
         val active = activeRecording ?: return
         recordingStopReason = reason
         pcSession?.let { runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect("", it.generation))) } }
@@ -183,14 +265,13 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         if (session.generation != generation) return
         update { it.copy(recordingAudio = RecordingAudio.UNAVAILABLE, recordingMessage = "Se perdió la fuente de audio de la PC. La grabación continúa en silencio; elige otra fuente al iniciar la siguiente.") }
     }
-    private fun finishPcAudio(session: PcAudioSession, event: VideoRecordEvent.Finalize, base: String) {
-        val uri = event.outputResults.outputUri
+    private fun finishPcAudio(session: PcAudioSession, uri: android.net.Uri, noValidData: Boolean, base: String) {
         val samples = session.timeline?.let { timeline ->
             runCatching { timeline.padTo(nowUs()) { bytes, offset, length -> session.out.write(bytes, offset, length) } }
             timeline.writtenSamples
         } ?: 0L
         runCatching { session.out.close() }
-        if (session.failed || samples == 0L || uri == android.net.Uri.EMPTY || event.error == VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA) {
+        if (session.failed || samples == 0L || uri == android.net.Uri.EMPTY || noValidData) {
             session.file.delete()
             update { it.copy(recordingPhase = RecordingPhase.IDLE, recordingAudio = RecordingAudio.OFF, recordingMessage = "$base No se agregó el audio de la PC.") }
             return
@@ -228,7 +309,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
                 val reason = recordingStopReason; recordingStopReason = null
                 val base = if (reason != null && event.error == VideoRecordEvent.Finalize.ERROR_NONE) "$reason $result" else result
                 val session = pcSession; pcSession = null
-                if (session != null) finishPcAudio(session, event, base)
+                if (session != null) finishPcAudio(session, event.outputResults.outputUri, event.error == VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA, base)
                 else update { it.copy(recordingPhase = RecordingPhase.IDLE, recordingAudio = RecordingAudio.OFF, recordingMessage = base) }
             }
             else -> Unit
@@ -370,6 +451,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     }
     @Synchronized fun beginVideo(profile: VideoProfile, rotation: Int) {
         check(permitted)
+        videoRotation = rotation
         val configuration = VideoConfiguration(profile, rotation, ++configurationGeneration)
         pendingConfiguration = configuration
         connection.send(ProtocolFrame(FrameType.VIDEO_CONFIG, configuration.encode()))
@@ -419,5 +501,5 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         update { it.copy(session = SessionState.DISCONNECTED, message = "Transmisión detenida.", scannerVisible = false, confirmFingerprint = false, connectionMode = null, capturedFps = 0.0, encodedFps = 0.0, sentFps = 0.0, profilePending = false, recordingSupported = false,
             audioDevices = emptyList(), audioMode = if (it.audioMode == AudioMode.PC) AudioMode.NONE else it.audioMode, pcAudio = null) }
     }
-    override fun onCleared() { permitted = false; activeRecording?.stop(); closeCapture?.invoke(); connection.close() }
+    override fun onCleared() { permitted = false; activeRecording?.stop(); if (Build.VERSION.SDK_INT >= 29) (streamRecorder as? StreamRecorder)?.stop(); closeCapture?.invoke(); connection.close() }
 }
