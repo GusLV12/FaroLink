@@ -17,6 +17,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.core.SessionConfig
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.video.VideoCapture
 import androidx.camera.view.PreviewView
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -50,7 +51,7 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
     if (!permission) { Text("Concede el permiso de cámara de Android."); return }
     val previousClose = remember { arrayOf(CompletableFuture.completedFuture(Unit)) }
     if (facing == CameraFacing.BACK && profile.fps == 60) {
-        LaunchedEffect(sessionId, profile) { model.setZoomRange(1f, 1f) }
+        LaunchedEffect(sessionId, profile) { model.setZoomRange(1f, 1f); model.setRecordingSupported(false) }
         SurfaceStreamingCamera(model, sessionId, profile, previousClose, modifier)
         return
     }
@@ -72,13 +73,14 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
         var boundPreview: Preview? = null
         var boundAnalysis: ImageAnalysis? = null
         var boundSession: SessionConfig? = null
+        var boundVideo: VideoCapture<androidx.camera.video.Recorder>? = null
         var orientationListener: OrientationEventListener? = null
         val close = {
             if (closed.compareAndSet(false, true)) {
                 orientationListener?.disable()
                 ContextCompat.getMainExecutor(context).execute {
                     try {
-                        val uses = listOfNotNull(boundPreview, boundAnalysis).toTypedArray()
+                        val uses = listOfNotNull(boundPreview, boundAnalysis, boundVideo).toTypedArray()
                         val session = boundSession
                         if (session != null) provider?.unbind(session) else if (uses.isNotEmpty()) provider?.unbind(*uses)
                     } finally { cameraClosed.complete(Unit) }
@@ -121,7 +123,7 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                     provider!!.unbindAll()
                     val selector = if (facing == CameraFacing.FRONT) CameraSelector.DEFAULT_FRONT_CAMERA else CameraSelector.DEFAULT_BACK_CAMERA
                     if (profile.fps > 30) {
-                        model.setZoomRange(1f, 1f)
+                        model.setZoomRange(1f, 1f); model.setRecordingSupported(false)
                         val builder = SessionConfig.Builder(preview, analysis)
                         val ranges = provider!!.getCameraInfo(selector).getSupportedFrameRateRanges(builder.build())
                         val range = ranges.filter { it.upper == profile.fps }.maxByOrNull { it.lower }
@@ -130,7 +132,14 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                         provider!!.bindToLifecycle(owner, selector, session)
                         boundSession = session
                     } else {
-                        camera = provider!!.bindToLifecycle(owner, selector, preview, analysis)
+                        val video = VideoCapture.withOutput(model.recorder)
+                        camera = try {
+                            provider!!.bindToLifecycle(owner, selector, preview, analysis, video).also { boundVideo = video; model.setRecordingSupported(true) }
+                        } catch (_: IllegalArgumentException) {
+                            // This camera cannot combine preview, analysis and recording; keep streaming without recording.
+                            provider!!.unbindAll(); boundVideo = null; model.setRecordingSupported(false)
+                            provider!!.bindToLifecycle(owner, selector, preview, analysis)
+                        }
                         camera?.cameraInfo?.zoomState?.value?.let { model.setZoomRange(it.minZoomRatio, it.maxZoomRatio) }
                     }
                 }

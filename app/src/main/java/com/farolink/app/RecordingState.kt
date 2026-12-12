@@ -1,0 +1,47 @@
+package com.farolink.app
+
+import androidx.camera.video.AudioStats
+import androidx.camera.video.VideoRecordEvent
+
+enum class RecordingPhase { IDLE, STARTING, RECORDING, STOPPING }
+
+internal fun formatDuration(millis: Long): String {
+    val total = millis.coerceAtLeast(0) / 1000
+    val hours = total / 3600
+    val minutes = total % 3600 / 60
+    val seconds = total % 60
+    return if (hours > 0) "%d:%02d:%02d".format(java.util.Locale.ROOT, hours, minutes, seconds)
+    else "%02d:%02d".format(java.util.Locale.ROOT, minutes, seconds)
+}
+
+/** Maps CameraX `VideoRecordEvent.Finalize` error codes to a user message. */
+internal fun recordingResultMessage(error: Int): String = when (error) {
+    VideoRecordEvent.Finalize.ERROR_NONE -> "Grabación guardada en Películas/FaroLink."
+    VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE -> "Se agotó el espacio de almacenamiento. Se conservó lo grabado hasta ese momento."
+    VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE -> "La cámara dejó de enviar imagen. Se conservó lo grabado hasta ese momento."
+    VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED -> "Se alcanzó el límite de duración. Se conservó la grabación."
+    VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED -> "Se alcanzó el límite de tamaño. Se conservó la grabación."
+    VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA -> "La grabación terminó antes de recibir imagen; no se guardó ningún archivo."
+    VideoRecordEvent.Finalize.ERROR_INVALID_OUTPUT_OPTIONS, VideoRecordEvent.Finalize.ERROR_ENCODING_FAILED, VideoRecordEvent.Finalize.ERROR_RECORDER_ERROR ->
+        "No se pudo grabar el vídeo. Revisa el almacenamiento e inténtalo de nuevo."
+    else -> "La grabación terminó con un error (código $error). Puede haberse guardado parcialmente."
+}
+
+/** What the recording is doing with audio, derived from CameraX `AudioStats.audioState`. */
+enum class RecordingAudio { OFF, ACTIVE, MUTED, UNAVAILABLE }
+
+internal fun recordingAudioOf(audioState: Int): RecordingAudio = when (audioState) {
+    AudioStats.AUDIO_STATE_ACTIVE -> RecordingAudio.ACTIVE
+    AudioStats.AUDIO_STATE_MUTED -> RecordingAudio.MUTED
+    AudioStats.AUDIO_STATE_DISABLED -> RecordingAudio.OFF
+    else -> RecordingAudio.UNAVAILABLE
+}
+
+internal fun recordingAudioLabel(audio: RecordingAudio): String = when (audio) {
+    RecordingAudio.OFF -> "Sin audio"
+    RecordingAudio.ACTIVE -> "Micrófono activo"
+    RecordingAudio.MUTED -> "Micrófono silenciado"
+    RecordingAudio.UNAVAILABLE -> "El micrófono no está disponible; el vídeo continúa sin audio."
+}
+
+enum class AudioMode { NONE, PHONE, PC }

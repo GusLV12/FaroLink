@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,6 +24,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -40,12 +44,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.annotation.DrawableRes
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.farolink.app.CameraFacing
+import com.farolink.app.R
+import com.farolink.app.AudioMode
+import com.farolink.app.RecordingAudio
+import com.farolink.app.RecordingPhase
+import com.farolink.app.recordingAudioLabel
+import com.farolink.app.formatDuration
 import com.farolink.app.FaroLinkViewModel
+import com.farolink.protocol.AudioDevice
 import com.farolink.protocol.SessionReducer
 import com.farolink.protocol.SessionState
 import com.farolink.protocol.UvcCompatibility
@@ -68,7 +82,7 @@ fun FaroLinkAndroidApp(viewModel: FaroLinkViewModel = viewModel()) {
             topBar = {
                 TopAppBar(
                     title = { Column { Text("FaroLink ${com.farolink.protocol.BuildInfo.VERSION}", fontWeight = FontWeight.SemiBold); Text(com.farolink.protocol.BuildInfo.ID, style = MaterialTheme.typography.labelSmall) } },
-                    actions = { OutlinedButton(onClick = { viewModel.showSettings(true) }) { Text("Ajustes") } },
+                    actions = { OutlinedButton(onClick = { viewModel.showSettings(true) }) { ActionIcon(R.drawable.ic_action_settings); Text("Ajustes") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 )
             },
@@ -164,13 +178,13 @@ private fun HomeOverview(session: SessionState, message: String, fingerprint: St
 @Composable
 private fun HomeActions(session: SessionState, pairedFingerprint: String?, model: FaroLinkViewModel, onConnect: () -> Unit, onStop: () -> Unit, profiles: List<VideoProfile>, selectedProfile: VideoProfile, profilePending: Boolean, profileStatus: String) {
     ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles)
-    Button(onClick = onConnect, enabled = session in listOf(SessionState.UNPAIRED, SessionState.DISCONNECTED, SessionState.REJECTED, SessionState.FAILED), modifier = Modifier.fillMaxWidth()) { Text("Elegir modo de conexión") }
+    Button(onClick = onConnect, enabled = session in listOf(SessionState.UNPAIRED, SessionState.DISCONNECTED, SessionState.REJECTED, SessionState.FAILED), modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_usb); Text("Elegir modo de conexión") }
     if (pairedFingerprint != null) {
-        OutlinedButton(onClick = model::reconnect, modifier = Modifier.fillMaxWidth()) { Text("Reconectar con PC vinculada") }
+        OutlinedButton(onClick = model::reconnect, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_reconnect); Text("Reconectar con PC vinculada") }
         TextButton(onClick = model::forgetPc) { Text("Olvidar PC") }
     }
     if (session != SessionState.UNPAIRED && session != SessionState.DISCONNECTED) {
-        OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Detener transmisión") }
+        OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_stop); Text("Detener transmisión") }
     }
 }
 
@@ -183,17 +197,19 @@ private fun StreamingScreen(
     profilePending: Boolean = false, profileStatus: String = "", sentFps: Double = 0.0,
 ) {
     val zoomState by model.uiState.collectAsState()
+    val recording = RecordingControls(zoomState.recordingPhase, zoomState.recordingMillis, zoomState.recordingMessage, zoomState.recordingSupported, { model.startRecording() }, { model.stopRecording() },
+        zoomState.audioMode, zoomState.pcAudio, zoomState.audioDevices, zoomState.recordingAudio, model::chooseAudio, model::refreshAudioDevices, model::microphoneDenied, model::setMuted)
     BoxWithConstraints(modifier.fillMaxSize().padding(12.dp)) {
         val horizontal = maxWidth > maxHeight && maxWidth >= 480.dp
         if (horizontal) {
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StreamingCamera(model, facing, sessionId, Modifier.weight(1.5f).fillMaxHeight(), selectedProfile)
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight(), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps, zoomState.zoomRatio, zoomState.zoomMin, zoomState.zoomMax, model::setZoom)
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight(), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps, zoomState.zoomRatio, zoomState.zoomMin, zoomState.zoomMax, model::setZoom, recording)
             }
         } else {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 StreamingCamera(model, facing, sessionId, Modifier.fillMaxWidth().weight(1f), selectedProfile)
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps, zoomState.zoomRatio, zoomState.zoomMin, zoomState.zoomMax, model::setZoom)
+                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps, zoomState.zoomRatio, zoomState.zoomMin, zoomState.zoomMax, model::setZoom, recording)
             }
         }
     }
@@ -206,6 +222,7 @@ internal fun StreamingControls(
     profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
     profilePending: Boolean = false, profileStatus: String = "", onSelectProfile: (VideoProfile) -> Unit = {}, onRefreshProfiles: () -> Unit = {}, sentFps: Double = 0.0,
     zoomRatio: Float = 1f, zoomMin: Float = 1f, zoomMax: Float = 1f, onZoom: (Float) -> Unit = {},
+    recording: RecordingControls = RecordingControls(),
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -216,18 +233,82 @@ internal fun StreamingControls(
             }
             Text(message, style = MaterialTheme.typography.bodyMedium)
             OutlinedButton(onClick = onChangeCamera, enabled = !profilePending, modifier = Modifier.fillMaxWidth()) {
+                ActionIcon(R.drawable.ic_action_switch_camera)
                 Text(if (facing == CameraFacing.BACK) "Cambiar a cámara frontal" else "Cambiar a cámara trasera")
             }
             if (zoomMax > zoomMin) {
-                Text("Zoom: ${"%.1f".format(java.util.Locale.ROOT, zoomRatio)}×")
+                Row(verticalAlignment = Alignment.CenterVertically) { ActionIcon(R.drawable.ic_action_zoom); Text("Zoom: ${"%.1f".format(java.util.Locale.ROOT, zoomRatio)}×") }
                 Slider(value = zoomRatio.coerceIn(zoomMin, zoomMax), onValueChange = onZoom, valueRange = zoomMin..zoomMax, enabled = !profilePending)
             } else Text("Zoom no disponible en este modo.", style = MaterialTheme.typography.bodySmall)
+            RecordingSection(recording)
             ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, onSelectProfile, onRefreshProfiles)
             Text("Captura: ${"%.1f".format(java.util.Locale.ROOT, capturedFps)} fps · Codificados: ${"%.1f".format(java.util.Locale.ROOT, encodedFps)} fps · Enviados: ${"%.1f".format(java.util.Locale.ROOT, sentFps)} fps", style = MaterialTheme.typography.bodySmall)
-            Text("Audio, capturas y grabación: próximamente", style = MaterialTheme.typography.bodySmall)
+            Text("Capturas: próximamente", style = MaterialTheme.typography.bodySmall)
         }
-        Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { Text("Detener transmisión") }
+        Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_stop); Text("Detener transmisión") }
     }
+}
+
+internal data class RecordingControls(
+    val phase: RecordingPhase = RecordingPhase.IDLE, val millis: Long = 0, val message: String = "", val supported: Boolean = false,
+    val onStart: () -> Unit = {}, val onStop: () -> Unit = {},
+    val mode: AudioMode = AudioMode.NONE, val pcDevice: AudioDevice? = null, val devices: List<AudioDevice> = emptyList(),
+    val audio: RecordingAudio = RecordingAudio.OFF,
+    val onChooseAudio: (AudioMode, AudioDevice?) -> Unit = { _, _ -> }, val onRefreshDevices: () -> Unit = {},
+    val onMicrophoneDenied: () -> Unit = {}, val onMute: (Boolean) -> Unit = {},
+)
+
+@Composable
+internal fun RecordingSection(recording: RecordingControls) {
+    val active = recording.phase == RecordingPhase.RECORDING
+    val context = LocalContext.current
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) recording.onChooseAudio(AudioMode.PHONE, null) else recording.onMicrophoneDenied() }
+    var menuOpen by remember { mutableStateOf(false) }
+    Text(if (active) "● Grabando · ${formatDuration(recording.millis)}" else "Grabación local", fontWeight = FontWeight.SemiBold)
+    if (recording.phase == RecordingPhase.RECORDING || recording.phase == RecordingPhase.STOPPING) {
+        Button(onClick = recording.onStop, enabled = active, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_stop); Text("Detener grabación") }
+    } else {
+        OutlinedButton(onClick = recording.onStart, enabled = recording.supported && recording.phase == RecordingPhase.IDLE, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_record); Text("Grabar en el teléfono") }
+    }
+    val idle = recording.phase == RecordingPhase.IDLE
+    Box {
+        OutlinedButton(onClick = { menuOpen = true; recording.onRefreshDevices() }, enabled = idle, modifier = Modifier.fillMaxWidth()) {
+            Text("Audio: " + when (recording.mode) {
+                AudioMode.NONE -> "sin audio"
+                AudioMode.PHONE -> "micrófono del teléfono"
+                AudioMode.PC -> "PC · ${recording.pcDevice?.name.orEmpty()}"
+            } + " ▾")
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            DropdownMenuItem(text = { Text("Sin audio") }, onClick = { menuOpen = false; recording.onChooseAudio(AudioMode.NONE, null) })
+            DropdownMenuItem(text = { Text("Micrófono del teléfono") }, onClick = {
+                menuOpen = false
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recording.onChooseAudio(AudioMode.PHONE, null)
+                else permission.launch(Manifest.permission.RECORD_AUDIO)
+            })
+            if (recording.devices.isEmpty()) DropdownMenuItem(text = { Text("PC: sin dispositivos de audio") }, enabled = false, onClick = {})
+            recording.devices.forEach { device ->
+                DropdownMenuItem(text = { Text("PC · ${device.name}") }, onClick = { menuOpen = false; recording.onChooseAudio(AudioMode.PC, device) })
+            }
+        }
+    }
+    if (recording.phase == RecordingPhase.RECORDING || recording.phase == RecordingPhase.STOPPING) {
+        Text(recordingAudioLabel(recording.audio), style = MaterialTheme.typography.bodySmall)
+        if (recording.audio == RecordingAudio.ACTIVE || recording.audio == RecordingAudio.MUTED) {
+            OutlinedButton(onClick = { recording.onMute(recording.audio == RecordingAudio.ACTIVE) }, enabled = active, modifier = Modifier.fillMaxWidth()) {
+                ActionIcon(if (recording.audio == RecordingAudio.MUTED) R.drawable.ic_action_mic else R.drawable.ic_action_mic_off)
+                Text(if (recording.audio == RecordingAudio.MUTED) "Activar micrófono" else "Silenciar micrófono")
+            }
+        }
+    }
+    val note = recording.message.ifEmpty { if (recording.supported) "" else "La grabación no está disponible en este modo." }
+    if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall)
+}
+
+@Composable
+private fun ActionIcon(@DrawableRes icon: Int) {
+    Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
+    Spacer(Modifier.width(8.dp))
 }
 
 @Composable
