@@ -27,7 +27,7 @@ class NativeUsbHost : UsbAccessoryHost {
                 NativeLibraries.load()
                 listener.onStatus(id, "Conecta el Motorola por USB y acepta el permiso en Android.")
                 val deadline = System.nanoTime() + 300_000_000_000L
-                var switched = false
+                val switchRetry = UsbSwitchRetry()
                 var handle = 0L
                 val accessRetry = UsbAccessRetry()
                 var reportedBusy = false
@@ -46,8 +46,8 @@ class NativeUsbHost : UsbAccessoryHost {
                             else -> throw e
                         }
                     }
-                    if (handle == 0L && !switched) {
-                        try { NativeUsb.negotiate(0x22b8, 0x2e81, true); switched = true }
+                    if (handle == 0L && switchRetry.ready(System.nanoTime())) {
+                        try { NativeUsb.negotiate(0x22b8, 0x2e81, true) }
                         catch (e: Exception) {
                             val message = e.message.orEmpty()
                             if (accessRetry.isRetryable(message)) waitForUsbAccess(e)

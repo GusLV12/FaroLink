@@ -13,6 +13,7 @@ class AndroidConnection(private val context: Context) : AutoCloseable {
     private val manager = context.getSystemService(UsbManager::class.java)
     private val generation = AtomicLong()
     @Volatile private var channel: SecureChannel? = null
+    private var pendingClose: SecureChannel? = null
     @Volatile private var denied = false
     private val closer = java.util.concurrent.Executors.newSingleThreadScheduledExecutor { Thread(it, "farolink-usb-close").apply { isDaemon = true } }
     private val action = "com.farolink.app.USB_PERMISSION"
@@ -82,8 +83,12 @@ class AndroidConnection(private val context: Context) : AutoCloseable {
         val active = channel
         channel = null
         active?.stop()
-        if (active != null) closer.schedule({ active.close() }, 150, java.util.concurrent.TimeUnit.MILLISECONDS)
+        if (active != null) {
+            pendingClose?.close()
+            pendingClose = active
+            closer.schedule({ synchronized(this) { active.close(); if (pendingClose === active) pendingClose = null } }, 150, java.util.concurrent.TimeUnit.MILLISECONDS)
+        }
     }
-    @Synchronized fun cancel() { generation.incrementAndGet(); channel?.close(); channel = null }
+    @Synchronized fun cancel() { generation.incrementAndGet(); pendingClose?.close(); pendingClose = null; channel?.close(); channel = null }
     override fun close() { cancel(); closer.shutdown(); context.unregisterReceiver(receiver) }
 }
