@@ -4,6 +4,7 @@
 - Do not add `Co-authored-by` trailers, AI attribution, or generated author metadata to commits.
 - Stage files deliberately; never use blanket staging. Review `git diff --cached` before every commit.
 - Do not commit captured media, test images, generated output, build directories, logs, or temporary assets. Test source files required by a functional change are allowed.
+- Do not commit local agent skills or tooling folders (for example `.codex/`); keep them untracked or ignored.
 - Do not add activity journals or unnecessary Markdown files. Keep documentation limited to durable user, architecture, security, release, or required change-evidence information.
 
 ## Commits, pruebas y documentación
