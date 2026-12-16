@@ -7,6 +7,14 @@ import java.nio.file.Files
 import com.sun.jna.platform.win32.Advapi32Util
 import com.sun.jna.platform.win32.WinReg
 
+/** The installed COM server can also serve a development build when its binary is identical. */
+internal fun compatibleCameraServer(expected: Path, registeredPath: String): Boolean = runCatching {
+    val registered = Path.of(registeredPath).toAbsolutePath().normalize()
+    val local = expected.toAbsolutePath().normalize()
+    Files.isRegularFile(local) && Files.isRegularFile(registered) &&
+        (Files.isSameFile(local, registered) || Files.mismatch(local, registered) == -1L)
+}.getOrDefault(false)
+
 object NativeLibraries {
     fun directory(): Path {
         val resources = System.getProperty("compose.application.resources.dir")
@@ -48,8 +56,7 @@ object NativeVirtualCamera {
 class WindowsVirtualCameraOutput : VirtualCameraOutput {
     private fun registered(dll: Path): Boolean = runCatching {
         val key = "SOFTWARE\\Classes\\CLSID\\{AD92D0A1-8ED8-4EBA-9D79-442A656843F1}\\InprocServer32"
-        Path.of(Advapi32Util.registryGetStringValue(WinReg.HKEY_LOCAL_MACHINE, key, "")).toAbsolutePath().normalize()
-            .toString().equals(dll.toString(), ignoreCase = true)
+        compatibleCameraServer(dll, Advapi32Util.registryGetStringValue(WinReg.HKEY_LOCAL_MACHINE, key, ""))
     }.getOrDefault(false)
     override fun start() {
         NativeLibraries.load()
