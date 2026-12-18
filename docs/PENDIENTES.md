@@ -1,6 +1,6 @@
 # FaroLink: pendientes y plan de validación
 
-Actualizado el 15 de diciembre de 2026. Referencia: código y documentación locales, último commit `adff56a`, con cambios de pruebas sin confirmar. Este documento es una fotografía del estado, no un resultado de pruebas nuevas. Las prioridades propuestas no son fechas ni asignaciones de personas.
+Actualizado el 18 de diciembre de 2026. Referencia: código y documentación locales, commit `60a1620` y resultados posteriores de laboratorio. Las prioridades propuestas no son fechas ni asignaciones a personas.
 
 ## Estado actual
 
@@ -13,6 +13,8 @@ Actualizado el 15 de diciembre de 2026. Referencia: código y documentación loc
 ## Prioridad 1: seguridad y funcionamiento básico
 
 - [ ] **Vinculación y privacidad.** Probar vinculación inicial, huella incorrecta, QR vencido, rechazo, vencimiento de autorización y revocación. Resultado esperado: la cámara y el audio no se inician sin autorización; un vínculo revocado no reconecta.
+- [ ] **Diagnóstico y reparación de AOA en Windows.** Mejorar la detección de procesos ADB de otros usuarios o servicios, agrupar interfaces del mismo dispositivo y diseñar una reparación WinUSB limitada, reversible y que conserve los GUID existentes. Validar la conexión, reconexión y controladores coexistentes en distintos teléfonos. Ver [diagnóstico del 18 de diciembre](DIAGNOSTICO-USB-2026-12-18.md). Responsables sugeridos: desarrollo Desktop/USB y validación de hardware; sin personas asignadas.
+- [ ] **Validación de las correcciones USB.** La compilación `5cc4be5650d2` transmitió durante más de diez minutos y recuperó vídeo después de retirar el cable usando Restablecer y Reconectar. Un intento prolongado anterior terminó con error USB 31 y un primer intento de reconexión falló; faltan investigar esos fallos y probar otras configuraciones. Consultar la [auditoría de pruebas](AUDITORIA-CONEXION-USB.md) para la cobertura y sus límites.
 - [ ] **Pérdida y reconexión USB.** Retirar y reconectar el cable durante una sesión, probar el botón de reconexión en ambos dispositivos y repetir con y sin autorización recordada. Resultado esperado: se detiene la captura, desaparece el último fotograma y se solicita permiso cuando corresponde; el vídeo vuelve solo tras una conexión autorizada.
 - [ ] **Parada y almacenamiento.** Probar detener, bloquear el teléfono y cerrar Desktop; medir tiempos de parada. Inspeccionar almacenamiento antes y después de una sesión sin grabar y tras iniciar y detener una grabación. Resultado esperado: no se guardan medios sin pulsar Grabar y la grabación solicitada se conserva según lo indicado en pantalla.
 - [ ] **Instalación y retirada.** En una PC Windows de prueba, verificar instalación, actualización y desinstalación del MSI, registro y retirada de la cámara virtual y funcionamiento de otros dispositivos USB. Confirmar el procedimiento WinUSB de AOA sin sustituir controladores ajenos.
@@ -34,11 +36,13 @@ Actualizado el 15 de diciembre de 2026. Referencia: código y documentación loc
 - [ ] **Reconocimiento de rostros.** Mantener en fase de definición: decidir si se busca detección de presencia o identificación de personas y evaluar consentimiento, procesamiento y almacenamiento antes de implementar.
 - [ ] **Micrófono virtual de Windows.** Permanece pausado por decisión del usuario. Hasta que se retome, el audio del celular no aparece como entrada de micrófono en aplicaciones de videollamadas.
 - [ ] **Documentación y distribución.** Actualizar el README y la guía de instalación para distinguir funciones implementadas, experimentales y verificadas; definir firmado, versión de publicación y compatibilidad antes de distribuir como producto terminado.
+- [ ] **Firma y actualizaciones Android.** Recuperar de forma segura la clave de firma usada para la aplicación instalada y emplearla para las actualizaciones compatibles, sin incluir claves ni contraseñas en el repositorio o en los artefactos. El 18 de diciembre de 2026, una compilación de depuración local no pudo actualizar el Motorola porque su firma era distinta; se conservó la aplicación instalada y sus datos. La firma por sí sola no garantiza compatibilidad de conexión con otros teléfonos: esa compatibilidad requiere pruebas de hardware y controladores.
 
 ## Registro de cada prueba
 
 ### Inicio de validación: reconexión y privacidad
 
+- **18 de diciembre de 2026, conexión en otro entorno Windows:** se compiló e instaló Desktop 0.2.12. Se identificaron un servidor ADB de SuperDisplay que bloqueaba el USB y la falta del GUID de FaroLink en la función AOA con WinUSB. Tras cerrar ese servidor y añadir el GUID a la interfaz concreta, conservando el existente, se observó vídeo en Desktop. La lista del asistente mostró tres entradas del mismo teléfono; quedan pendientes la validación prolongada, la reconexión y otros dispositivos. El diagnóstico de cámara virtual abrió su fuente; tras cerrar una segunda instancia de Desktop, la interfaz informó que la cámara virtual estaba activa. Detalles y tareas en [diagnóstico USB](DIAGNOSTICO-USB-2026-12-18.md).
 - **15 de diciembre de 2026:** se ejecutó `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest --rerun-tasks --no-daemon --console=plain` con resultado satisfactorio: 71 pruebas, sin fallos ni omisiones. Incluyen rechazo de cámara, QR vencido, identidad incorrecta, revocación, mensajes de sesiones anteriores y reconexión simulada. Se compiló además el APK con `gradlew.bat :app:assembleDebug --no-daemon --console=plain`.
 - **Alcance:** esas pruebas no confirman la reconexión física, los tiempos de parada ni la ausencia de archivos tras una sesión real. El Motorola One Fusion fue detectado y se actualizó el APK conservando sus datos; ADB se detuvo para liberar el USB. Las casillas de prioridad 1 siguen abiertas hasta registrar los resultados físicos.
 - **Permitir, prueba física:** el usuario informó que pulsó Permitir y que la cámara funciona. La PC mostró la compilación `f8252b53c6e9` y Windows detectó el teléfono en modo accesorio AOA. Esta observación no valida todavía Rechazar ni la reconexión después de retirar el cable.
