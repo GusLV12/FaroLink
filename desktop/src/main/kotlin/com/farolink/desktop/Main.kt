@@ -107,6 +107,13 @@ private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assist
                     Text("● Audio de la PC en uso por la grabación del teléfono: ${state.audioInUse}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                     OutlinedButton(onClick = model::stopAudio) { Text("Detener audio de la PC") }
                 }
+                if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) {
+                    FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                        OutlinedButton(onClick = { model.resetConnection(); assistant.recover() }, enabled = !assistantState.busy) { Text("Restablecer conexión") }
+                        Text("Cierra la sesión y puede detener ADB de otras aplicaciones; conserva los dispositivos vinculados.", style = MaterialTheme.typography.bodySmall)
+                    }
+                    if (assistantState.notice.isNotEmpty()) StatusNotice(assistantState.notice)
+                }
                 when {
                     state.session == com.farolink.protocol.SessionState.TRANSMITTING -> MonitorPane(state, model)
                     state.selectedMode == ConnectionMode.UVC_WEBCAM -> UvcPane(state, model)

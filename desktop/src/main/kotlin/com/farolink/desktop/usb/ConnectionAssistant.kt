@@ -2,10 +2,8 @@ package com.farolink.desktop.usb
 
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.nio.file.Path
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 
 enum class CheckStatus { OK, INFO, WARNING, PROBLEM }
 data class ConnectionCheck(val title: String, val status: CheckStatus, val advice: String)
@@ -35,20 +33,28 @@ fun interface UsbTargetResolver { fun resolve(): TargetResolution }
 
 interface AdbMonitor {
     fun serverRunning(): Boolean
-    /** Asks the user's own adb to stop its server. Returns false if adb cannot be found. */
+    /** Asks the local ADB server to stop. Returns false if it cannot be verified or stopped. */
     fun closeServer(): Boolean
 }
 
-class LocalAdbMonitor : AdbMonitor {
-    override fun serverRunning() = runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", 5037), 200); true } }.getOrDefault(false)
+class LocalAdbMonitor(private val port: Int = 5037) : AdbMonitor {
+    override fun serverRunning() = runCatching { Socket().use { it.connect(InetSocketAddress("127.0.0.1", port), 200); true } }.getOrDefault(false)
     override fun closeServer(): Boolean {
-        val executable = ProcessHandle.allProcesses()
-            .map { it.info().command().orElse("") }
-            .filter { it.isNotEmpty() && Path.of(it).fileName.toString().equals("adb.exe", ignoreCase = true) }
-            .findFirst().orElse(null) ?: return false
-        val process = ProcessBuilder(executable, "kill-server").redirectErrorStream(true).start()
-        if (!process.waitFor(5, TimeUnit.SECONDS)) { process.destroy(); return false }
-        return process.exitValue() == 0
+        return runCatching {
+            fun request(command: String, readVersion: Boolean): Boolean = Socket().use { socket ->
+                socket.connect(InetSocketAddress("127.0.0.1", port), 500)
+                socket.soTimeout = 1000
+                val payload = command.toByteArray(Charsets.US_ASCII)
+                socket.getOutputStream().write("%04x".format(payload.size).toByteArray(Charsets.US_ASCII) + payload)
+                if (!readVersion) return@use true
+                val response = socket.getInputStream().readNBytes(12).toString(Charsets.US_ASCII)
+                response.matches(Regex("OKAY0004[0-9a-fA-F]{4}"))
+            }
+            if (!request("host:version", true)) return false
+            request("host:kill", false)
+            repeat(10) { if (!serverRunning()) return true; Thread.sleep(100) }
+            false
+        }.getOrDefault(false)
     }
 }
 
@@ -71,7 +77,7 @@ object ConnectionDiagnosis {
             checks += ConnectionCheck("Controlador de Windows", CheckStatus.INFO,
                 if (device.driver.isBlank()) "Windows no informa el controlador de este dispositivo." else "Windows lo gestiona con ${device.driver}.")
             checks += when {
-                CompatibilityProfiles.isAccessory(device.id) -> ConnectionCheck("Modo accesorio (AOA)", CheckStatus.OK, "El teléfono ya está en modo accesorio.")
+                CompatibilityProfiles.isAccessory(device.id) -> ConnectionCheck("Modo accesorio (AOA)", CheckStatus.INFO, "Se detectó un accesorio AOA. La conexión debe comprobarse al iniciar la sesión.")
                 aoa is AoaResult.NotChecked -> ConnectionCheck("Modo accesorio (AOA)", CheckStatus.INFO, "Pulsa Comprobar teléfono para consultar si admite AOA.")
                 aoa is AoaResult.Checking -> ConnectionCheck("Modo accesorio (AOA)", CheckStatus.INFO, "Comprobando…")
                 aoa is AoaResult.Supported -> ConnectionCheck("Modo accesorio (AOA)", CheckStatus.OK, "El teléfono admite AOA versión ${aoa.version}.")
@@ -79,14 +85,14 @@ object ConnectionDiagnosis {
                 else -> error("unreachable")
             }
         }
-        checks += if (adbRunning) ConnectionCheck("Servidor ADB", CheckStatus.WARNING,
-            "ADB está abierto y puede bloquear el USB (error de acceso). Ciérralo antes de conectar; cerrarlo también detiene la depuración en Android Studio.")
-        else ConnectionCheck("Servidor ADB", CheckStatus.OK, "No hay un servidor ADB abierto.")
+        checks += if (adbRunning) ConnectionCheck("Puerto ADB", CheckStatus.WARNING,
+            "El puerto local 5037 está ocupado; podría ser ADB y bloquear el USB. Cerrarlo puede detener la depuración en otras aplicaciones.")
+        else ConnectionCheck("Puerto ADB", CheckStatus.OK, "El puerto local 5037 está libre.")
         return checks
     }
     fun adviceFor(message: String, adbRunning: Boolean): String = when {
         message.contains("LIBUSB_ERROR_ACCESS") || message.contains("Acceso USB") ->
-            if (adbRunning) "Windows no deja abrir el teléfono porque ADB lo está usando. Cierra ADB y vuelve a comprobar."
+            if (adbRunning) "Windows no deja abrir el teléfono. ADB podría estar usando el USB; ciérralo y vuelve a comprobar el controlador."
             else "Windows no deja abrir el teléfono. Comprueba el controlador (WinUSB) y que ninguna otra aplicación lo use."
         message.contains("Versión AOA") || message.contains("Consulta AOA") ->
             "El teléfono no responde al modo accesorio. Puede no admitirlo, o el USB está en modo solo carga."
@@ -102,6 +108,7 @@ class ConnectionAssistant(
     private val executor: Executor = Executors.newSingleThreadExecutor { Thread(it, "farolink-usb-assistant").apply { isDaemon = true } },
 ) : UsbTargetResolver {
     @Volatile private var current = AssistantState()
+    private var selectionRevision = 0L
     fun state() = current
 
     @Synchronized private fun update(change: (AssistantState) -> AssistantState) {
@@ -116,8 +123,9 @@ class ConnectionAssistant(
             val running = adb.serverRunning()
             update { old ->
                 val candidates = devices.filter(CompatibilityProfiles::isPhoneCandidate)
-                val keep = old.selected?.takeIf { id -> devices.any { it.id == id } }
+                val keep = old.selected?.takeIf { id -> devices.count { it.id == id } == 1 }
                 val selected = keep ?: candidates.singleOrNull()?.id
+                if (selected != old.selected) selectionRevision++
                 old.copy(devices = devices, adbRunning = running, selected = selected, busy = false, notice = "",
                     aoa = if (selected == old.selected) old.aoa else AoaResult.NotChecked)
             }
@@ -126,27 +134,60 @@ class ConnectionAssistant(
         }
     }
 
-    fun select(id: UsbId?) = update { it.copy(selected = id, aoa = AoaResult.NotChecked) }
+    @Synchronized fun select(id: UsbId?) {
+        selectionRevision++
+        update { it.copy(selected = id, aoa = AoaResult.NotChecked) }
+    }
 
     fun probeSelected() = executor.execute {
-        val id = current.selected ?: return@execute
-        update { it.copy(aoa = AoaResult.Checking, busy = true) }
+        val (id, revision) = synchronized(this) {
+            val id = current.selected ?: return@execute
+            val revision = selectionRevision
+            update { it.copy(aoa = AoaResult.Checking, busy = true) }
+            id to revision
+        }
         val result = try { AoaResult.Supported(probe(id)) } catch (e: Exception) { AoaResult.Failed(e.message.orEmpty()) }
         val running = adb.serverRunning()
-        update { it.copy(aoa = result, adbRunning = running, busy = false) }
+        update { it.copy(aoa = if (it.selected == id && selectionRevision == revision) result else it.aoa, adbRunning = running, busy = false) }
     }
 
     fun closeAdb() = executor.execute {
         update { it.copy(busy = true) }
-        val closed = adb.closeServer()
-        val running = adb.serverRunning()
+        val closed = runCatching { adb.closeServer() }.getOrDefault(false)
+        val running = runCatching { adb.serverRunning() }.getOrDefault(true)
         update { it.copy(adbRunning = running, busy = false,
-            notice = if (closed) "Servidor ADB cerrado." else if (running) "No se encontró adb.exe en ejecución; ciérralo desde su herramienta." else "") }
+            notice = if (!running) "Servidor ADB cerrado." else if (closed) "El puerto ADB sigue ocupado; revisa la aplicación que lo utiliza." else "No se pudo cerrar el servidor ADB; ciérralo desde su aplicación y vuelve a comprobar.") }
+    }
+
+    /** Refreshes detection and, on explicit request, attempts to stop a local ADB server. */
+    fun recover() = executor.execute {
+        update { it.copy(busy = true, notice = "Restableciendo la conexión…") }
+        val wasRunning = runCatching { adb.serverRunning() }.getOrDefault(true)
+        if (wasRunning) runCatching { adb.closeServer() }
+        val running = runCatching { adb.serverRunning() }.getOrDefault(true)
+        try {
+            val devices = scanner.scan()
+            update { old ->
+                val keep = old.selected?.takeIf { id -> devices.count { it.id == id } == 1 }
+                val selected = keep ?: devices.filter(CompatibilityProfiles::isPhoneCandidate).singleOrNull()?.id
+                if (selected != old.selected) selectionRevision++
+                old.copy(devices = devices, selected = selected, adbRunning = running, aoa = AoaResult.NotChecked, busy = false,
+                    notice = when {
+                        running -> "No se pudo liberar el puerto ADB. Cierra la aplicación que lo usa y vuelve a intentarlo."
+                        wasRunning -> "Detección actualizada y servidor ADB cerrado."
+                        else -> "Detección USB actualizada; el puerto ADB está libre."
+                    })
+            }
+        } catch (_: Exception) {
+            update { it.copy(adbRunning = running, busy = false, notice = "No se pudo actualizar la lista USB. Vuelve a intentarlo.") }
+        }
     }
 
     override fun resolve(): TargetResolution {
         val devices = scanner.scan()
         val selected = current.selected
+        if (selected != null && devices.count { it.id == selected } > 1)
+            return TargetResolution.Missing("Hay varios dispositivos con el mismo identificador USB. Desconecta los demás y vuelve a intentarlo.")
         if (selected != null && devices.any { it.id == selected }) return TargetResolution.Found(selected)
         val phones = devices.filter { CompatibilityProfiles.isPhoneCandidate(it) && !CompatibilityProfiles.isAccessory(it.id) }
         return when (phones.size) {
@@ -161,7 +202,7 @@ class ConnectionAssistant(
         val s = current
         return buildString {
             appendLine("FaroLink $version · ${System.getProperty("os.name")}")
-            appendLine("Servidor ADB abierto: ${if (s.adbRunning) "sí" else "no"}")
+            appendLine("Puerto local 5037 ocupado: ${if (s.adbRunning) "sí" else "no"}")
             appendLine("Resultado AOA: ${when (val r = s.aoa) { AoaResult.NotChecked -> "sin comprobar"; AoaResult.Checking -> "comprobando"; is AoaResult.Supported -> "versión ${r.version}"; is AoaResult.Failed -> "falló: ${r.message}" }}")
             s.devices.filter(CompatibilityProfiles::isPhoneCandidate).forEach {
                 appendLine("${if (it.id == s.selected) "*" else "-"} ${CompatibilityProfiles.label(it)} ${it.id} controlador=${it.driver.ifBlank { "?" }}")

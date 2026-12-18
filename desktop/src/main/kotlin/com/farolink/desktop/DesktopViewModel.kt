@@ -75,11 +75,26 @@ class DesktopViewModel(
         state = state.copy(status = "Esperando teléfono vinculado. En Android pulsa Reconectar con PC vinculada.")
         usbHost.connect(generation, key.tls, this); publish()
     }
+    /** Ends the current attempt without deleting identity or remembered devices. */
+    @Synchronized fun resetConnection() {
+        tickets.invalidate()
+        try {
+            reset()
+            state = state.copy(status = "Conexión restablecida. Genera un QR nuevo o reconecta un teléfono vinculado.")
+        } catch (_: Exception) {
+            state = state.copy(session = SessionState.FAILED, authorization = null, qrPayload = "", rgba = null,
+                status = "No se pudo cerrar la conexión de FaroLink. Cierra y vuelve a abrir la aplicación.")
+        }
+        publish()
+    }
     private fun reset() {
-        generation++; stopAudio(); usbHost.close(); peer = null; enrolled = false; permitted = false
+        generation++; stopAudio()
+        val closeFailure = runCatching { usbHost.close() }.exceptionOrNull()
+        peer = null; enrolled = false; permitted = false
         receivedRate.reset(); receivedStatistics.reset()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0)
+        if (closeFailure != null) throw closeFailure
     }
     @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { state = state.copy(status = message); publish() } }
     @Synchronized override fun onAuthenticated(id: Long, peer: VerifiedUsbPeer) {

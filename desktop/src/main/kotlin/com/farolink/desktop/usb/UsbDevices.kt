@@ -5,7 +5,7 @@ data class UsbId(val vendor: Int, val product: Int) {
 }
 data class UsbDevice(val id: UsbId, val description: String, val manufacturer: String, val driver: String)
 
-interface UsbScanner { fun scan(): List<UsbDevice> }
+fun interface UsbScanner { fun scan(): List<UsbDevice> }
 
 /** Lists present USB devices through Windows setup data; it never opens or claims a device. */
 object NativeUsbScanner : UsbScanner {

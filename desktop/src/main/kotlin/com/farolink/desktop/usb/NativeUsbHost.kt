@@ -62,8 +62,13 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
                     if (handle == 0L) Thread.sleep(100)
                 }
                 if (generation.get() != attempt) { if (handle != 0L) NativeUsb.close(handle); return@Thread }
-                local = SecureChannel(NativeUsbTransport(handle), TlsEngines.create(identity, false, null), handshakeTimeoutMillis = 300_000)
-                channel = local
+                local = try {
+                    SecureChannel(NativeUsbTransport(handle), TlsEngines.create(identity, false, null), handshakeTimeoutMillis = 300_000)
+                } catch (e: Exception) { NativeUsb.close(handle); throw e }
+                synchronized(this) {
+                    if (generation.get() != attempt) return@Thread
+                    channel = local
+                }
                 val active = local
                 var assembler = VideoAssembler()
                 active.run({ cert -> listener.onAuthenticated(id, VerifiedUsbPeer.afterTls(cert)) }) { frame ->
@@ -114,12 +119,15 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
             finally {
                 local?.close()
                 if (decoder != 0L) NativeVideo.destroy(decoder)
-                if (generation.get() == attempt) { channel = null; allowed = false; listener.onClosed(id, reason) }
+                val notify = synchronized(this) {
+                    if (generation.get() == attempt) { channel = null; allowed = false; true } else false
+                }
+                if (notify) listener.onClosed(id, reason)
             }
         }, "farolink-usb").apply { isDaemon = true; start() }
     }
     override fun send(frame: ProtocolFrame) = (channel ?: throw java.io.IOException("USB sin sesión")).send(frame)
     override fun sendAudio(frame: ProtocolFrame): Boolean = channel?.offerAudio(frame) == true
     override fun authorizeVideo(allowed: Boolean) { stopping = !allowed; this.allowed = allowed }
-    override fun close() { generation.incrementAndGet(); stopping = true; allowed = false; channel?.close(); channel = null }
+    @Synchronized override fun close() { generation.incrementAndGet(); stopping = true; allowed = false; channel?.close(); channel = null }
 }

@@ -1,9 +1,11 @@
 #include "aoa.hpp"
+#include "usb_topology.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cwchar>
 #include <cwctype>
 #include <setupapi.h>
+#include <cfgmgr32.h>
 
 namespace farolink {
 static std::string utf8(const std::wstring& text) {
@@ -39,6 +41,11 @@ std::string listUsbDevices() {
             for (wchar_t& c : id) c = static_cast<wchar_t>(std::towupper(c));
             // Skip interface children (MI_xx): the parent entry already describes the device.
             if (id.rfind(L"USB\\VID_", 0) != 0 || id.find(L"&MI_") != std::wstring::npos) continue;
+            DEVINST parent{};
+            wchar_t parentId[512]{};
+            if (CM_Get_Parent(&parent, device.DevInst, 0) == CR_SUCCESS &&
+                CM_Get_Device_IDW(parent, parentId, 512, 0) == CR_SUCCESS &&
+                sameUsbProduct(id, parentId)) continue;
             auto pid = id.find(L"&PID_");
             if (pid == std::wstring::npos) continue;
             unsigned long vendor = std::wcstoul(id.c_str() + 8, nullptr, 16);

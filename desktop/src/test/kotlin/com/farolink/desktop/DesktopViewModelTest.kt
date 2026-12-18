@@ -10,10 +10,12 @@ class DesktopViewModelTest {
         var listener: UsbHostListener? = null
         val sent = mutableListOf<ProtocolFrame>()
         var permitted = false
+        var closes = 0
+        var failClose = false
         override fun connect(id: Long, identity: TlsIdentity, listener: UsbHostListener) { this.id = id; this.listener = listener }
         override fun send(frame: ProtocolFrame) { sent += frame }
         override fun authorizeVideo(allowed: Boolean) { permitted = allowed }
-        override fun close() { permitted = false }
+        override fun close() { permitted = false; closes++; if (failClose) throw IllegalStateException("close failed") }
     }
     private class Store : DesktopSecureStore {
         val identity = IdentityCertificates.create()
@@ -132,6 +134,66 @@ class DesktopViewModelTest {
             assertTrue(model.state().qrPayload.isEmpty())
             assertEquals(SessionState.DISCONNECTED, model.state().session)
             assertEquals("Windows no permite abrir el accesorio AOA", model.state().status)
+        }
+    }
+
+    @Test fun `reset closes session clears video and keeps paired devices`() {
+        val host = Host(); val store = Store(); val camera = Camera()
+        DesktopViewModel(host, store, virtualCamera = camera).use { model ->
+            val active = java.util.concurrent.CountDownLatch(1)
+            model.observe { if (it.virtualCameraEnabled) active.countDown() }.use {
+                model.enableVirtualCamera()
+                assertTrue(active.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                model.generateQr(); request(model, host, (PairingQr.decode(model.state().qrPayload) as QrValidation.Valid).ticket)
+                model.decideAuthorization(true, false)
+                model.onVideo(host.id, byteArrayOf(1))
+                val stale = host.id
+                val closes = host.closes
+                val clears = camera.clears
+                model.resetConnection()
+                assertTrue(host.closes > closes)
+                assertFalse(host.permitted)
+                assertNull(model.state().rgba)
+                assertEquals(0, model.state().framesReceived)
+                assertTrue(camera.clears > clears)
+                assertEquals(1, model.state().devices.size)
+                assertEquals(1, store.devices.size)
+                model.onVideo(stale, byteArrayOf(2))
+                assertEquals(0, model.state().framesReceived)
+            }
+        }
+    }
+
+    @Test fun `reset invalidates a pending qr`() {
+        val host = Host()
+        DesktopViewModel(host, Store()).use { model ->
+            model.generateQr()
+            val old = (PairingQr.decode(model.state().qrPayload) as QrValidation.Valid).ticket
+            model.resetConnection()
+            assertTrue(model.state().qrPayload.isEmpty())
+            model.reconnect(); request(model, host, old)
+            assertEquals(SessionState.FAILED, model.state().session)
+        }
+    }
+
+    @Test fun `reset still clears video if host close fails`() {
+        val host = Host(); val camera = Camera()
+        DesktopViewModel(host, Store(), virtualCamera = camera).use { model ->
+            val active = java.util.concurrent.CountDownLatch(1)
+            model.observe { if (it.virtualCameraEnabled) active.countDown() }.use {
+                model.enableVirtualCamera()
+                assertTrue(active.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                model.generateQr(); request(model, host, (PairingQr.decode(model.state().qrPayload) as QrValidation.Valid).ticket)
+                model.decideAuthorization(true, false); model.onVideo(host.id, byteArrayOf(1))
+                val clears = camera.clears
+                host.failClose = true
+                model.resetConnection()
+                host.failClose = false
+                assertTrue(camera.clears > clears)
+                assertNull(model.state().rgba)
+                assertEquals(SessionState.FAILED, model.state().session)
+                assertTrue(model.state().status.contains("No se pudo cerrar"))
+            }
         }
     }
 
