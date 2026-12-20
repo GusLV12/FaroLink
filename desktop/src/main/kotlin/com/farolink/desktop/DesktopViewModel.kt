@@ -210,7 +210,7 @@ class DesktopViewModel(
         permitted = false; peer = null; stopAudio()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
-        state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else reason, authorization = null, qrPayload = "", rgba = null); publish()
+        state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else usbErrorMessage(reason), authorization = null, qrPayload = "", rgba = null); publish()
     }
     private fun fail(reason: String) {
         generation++; permitted = false; peer = null; stopAudio(); usbHost.close(); tickets.invalidate()

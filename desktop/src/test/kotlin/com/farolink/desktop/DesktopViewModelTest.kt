@@ -137,6 +137,22 @@ class DesktopViewModelTest {
         }
     }
 
+    @Test fun `usb read error 31 explains interruption without asserting cause`() {
+        val host = Host()
+        DesktopViewModel(host, Store()).use { model ->
+            model.generateQr()
+            host.listener!!.onClosed(host.id, "Lectura USB falló: error 31")
+            assertEquals(SessionState.DISCONNECTED, model.state().session)
+            assertTrue(model.state().status.contains("comunicación USB"))
+            assertTrue(model.state().status.contains("error 31"))
+            assertTrue(model.state().status.contains("Restablecer conexión"))
+        }
+        assertTrue(usbErrorMessage("Escritura USB falló: error 1167").contains("ya no está conectado"))
+        assertTrue(usbErrorMessage("Lectura USB falló: error 121").contains("tiempo de espera"))
+        assertEquals("Lectura USB falló: error 310", usbErrorMessage("Lectura USB falló: error 310"))
+        assertEquals("Otro fallo", usbErrorMessage("Otro fallo"))
+    }
+
     @Test fun `reset closes session clears video and keeps paired devices`() {
         val host = Host(); val store = Store(); val camera = Camera()
         DesktopViewModel(host, store, virtualCamera = camera).use { model ->
