@@ -252,7 +252,7 @@ class DesktopViewModel(
             synchronized(this) {
                 if (disposed || id != virtualGeneration) { if (result.isSuccess) runCatching { virtualCamera.close() }; return@synchronized }
                 state = state.copy(virtualCameraBusy = false, virtualCameraEnabled = result.isSuccess,
-                    virtualCameraStatus = if (result.isSuccess) "Cámara virtual activa. Selecciona FaroLink en la otra aplicación." else (result.exceptionOrNull()?.message ?: "No se pudo activar la cámara virtual."))
+                    virtualCameraStatus = if (result.isSuccess) "Cámara virtual activa. Selecciona FaroLink en la otra aplicación. Si no puede abrirla, cierra antes la que ya la esté usando." else (result.exceptionOrNull()?.message ?: "No se pudo activar la cámara virtual."))
                 publish()
             }
         }, "farolink-virtual-camera").apply { isDaemon = true; start() }

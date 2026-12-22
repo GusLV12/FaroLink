@@ -64,6 +64,7 @@ class DesktopViewModelTest {
             model.observe { if (it.virtualCameraEnabled) active.countDown() }.use {
                 model.enableVirtualCamera()
                 assertTrue(active.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                assertTrue(model.state().virtualCameraStatus.contains("cierra antes la que ya la esté usando"))
                 model.generateQr(); request(model, host, (PairingQr.decode(model.state().qrPayload) as QrValidation.Valid).ticket)
                 model.onVideo(host.id, byteArrayOf(1)); assertEquals(0, camera.frames)
                 model.decideAuthorization(true, false)
