@@ -6,7 +6,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 - **Conexión y vídeo:** transmisión USB cifrada y autorización por sesión implementadas. El Motorola One Fusion con Android 11 ha mostrado vídeo en Windows; la estabilidad y reconexión de las últimas modificaciones requieren pruebas físicas.
 - **Cámara virtual:** se observó vídeo en Cámara de Windows y en Brave por separado. Windows impide abrirla desde dos aplicaciones en modo normal. Falta probarla en videollamadas.
-- **Controles y grabación:** existen cambio de cámara, zoom en la ruta CameraX y grabación MP4 local por acción explícita. El micrófono del teléfono fue confirmado por el usuario; se implementaron audio desde Windows y grabación en la ruta experimental de 60 FPS, todavía pendientes de las pruebas físicas indicadas abajo.
+- **Controles y grabación:** existen cambio de cámara, zoom y grabación MP4 local por acción explícita. El micrófono del teléfono fue confirmado por el usuario; se implementaron audio desde Windows y grabación en la ruta experimental de 60 FPS, todavía pendientes de las pruebas físicas indicadas abajo.
 - **Compatibilidad:** hay asistente de conexión y detección de candidatos Android; Motorola es el único equipo documentado como probado. La compatibilidad depende de AOA, controladores y hardware.
 - **Documentación:** el README ya distingue la grabación y el audio implementados de lo que falta validar, y conserva los resultados históricos. La guía de instalación está revisada; falta seguirla en una PC limpia.
 
@@ -24,7 +24,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 - [ ] **Grabación y cambio de cámara.** Comprobar que cambiar entre frontal y trasera durante una grabación mantenga un solo MP4, como se solicitó. Hasta 30 FPS el código ya reutiliza la misma captura; falta confirmarlo en el teléfono. Grabando a 60 FPS, el cambio se rechaza con un aviso: la continuidad exigiría volver a codificar el vídeo. La recuperación ante fallo y sin espacio está implementada sin probar en el teléfono. Un cierre inesperado a 60 FPS puede perder la grabación en curso, porque el MP4 solo es válido al cerrarse.
 - [ ] **Grabación a 60 FPS.** Probar cámara real, inicio, parada, audio, orientación y reproducción del MP4. Repetir durante al menos diez minutos y medir FPS, interrupciones y sincronía; la grabación con codificador de prueba no sustituye esta comprobación.
 - [ ] **Audio de Windows.** Grabar usando micrófono integrado y audífonos disponibles, con cable e inalámbricos. Probar selección, silencio, desconexión de fuente y recuperación; medir desfase audio/vídeo, saturación, nivel de ruido y eco. Registrar condiciones y resultados antes de establecer límites aceptables.
-- [ ] **Rendimiento y zoom.** Medir captura, envío y recepción en perfiles 720p y 1080p disponibles; probar zoom y cambio de cámara en orientación vertical y horizontal. El zoom de la ruta experimental de 60 FPS está pendiente.
+- [ ] **Rendimiento y zoom.** Medir captura, envío y recepción en perfiles 720p y 1080p disponibles; probar zoom y cambio de cámara en orientación vertical y horizontal. El zoom a 60 FPS está implementado sin probar en un teléfono; comprobar que no reduce los FPS.
 - [ ] **Cámara virtual en aplicaciones.** Probar al menos una aplicación de videollamadas, imagen negra al detener y apertura desde dos aplicaciones con la opción de Windows que lo permite. El error de apertura simultánea ya está explicado: es una restricción de Windows, no de la fuente de FaroLink.
 - [ ] **Interfaz y accesibilidad.** Revisar los iconos y controles en el Motorola, texto ampliado, teclado y orientación; ejecutar la prueba instrumentada de los botones de grabación y silencio. Los iconos de Desktop y el del lanzador de Android están hechos; falta ver este último en un teléfono.
 
@@ -42,6 +42,11 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, zoom a 60 FPS:** la cámara trasera a 60 FPS usa el mismo control de zoom que las demás calidades, con el rango que informe el teléfono.
+  - **Implementación:** desde Android 11 se usa la proporción de zoom de Camera2; en versiones anteriores, o si la cámara no la ofrece, se recorta el centro del sensor. El zoom afecta a la vista previa, la transmisión y la grabación.
+  - **Archivos:** `SurfaceStreamingCamera.kt` y `ZoomLimits.kt`; pruebas en `ZoomCropTest.kt`.
+  - **Validación:** el comando de Gradle del registro del diagnóstico, más `:app:assembleDebugAndroidTest`, aprobó 114 pruebas, tres de ellas nuevas; lint terminó con 0 errores y 37 advertencias, y los APK compilaron.
+  - **Límites:** las pruebas cubren el cálculo del recorte, no la cámara. No se ejecutó en un teléfono ni se midió su efecto en los FPS.
 - **22 de diciembre de 2026, fallos al grabar en el teléfono:** revisión del código y correcciones en Android.
   - **Error a mitad de una grabación a 60 FPS:** se borraba todo el archivo. Ahora se conserva lo grabado si el MP4 puede cerrarse, y un aviso lo explica.
   - **Poco espacio:** no se empieza a grabar con menos de 100 MB libres. A 60 FPS, además, la grabación se detiene y se guarda al llegar a ese límite; hasta 30 FPS, el espacio agotado lo gestiona CameraX.

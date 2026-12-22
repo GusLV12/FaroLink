@@ -64,7 +64,7 @@ Antes de ampliar funciones se mantienen como prioritarias las pruebas de estabil
 
 ### Avance de controles de cámara
 
-Se añadió un control de zoom para la captura CameraX de hasta 30 FPS, limitado al rango informado por la cámara; al cambiar de cámara se restablece. El código afectado está en `FaroLinkViewModel.kt`, `ZoomLimits.kt`, `StreamingCamera.kt` y `FaroLinkAndroidApp.kt`. La ruta experimental de 60 FPS aún no permite zoom.
+Se añadió un control de zoom para la captura CameraX de hasta 30 FPS, limitado al rango informado por la cámara; al cambiar de cámara se restablece. El código afectado está en `FaroLinkViewModel.kt`, `ZoomLimits.kt`, `StreamingCamera.kt` y `FaroLinkAndroidApp.kt`. La ruta experimental de 60 FPS también permite zoom desde el 22 de diciembre de 2026, sin probar todavía en un teléfono.
 
 Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --no-daemon --console=plain` terminó correctamente, y las pruebas instrumentadas se ejecutaron en el Motorola One Fusion con Android 11 sin fallos. El usuario confirmó en el teléfono y en Desktop que el zoom funciona. No se midieron el encuadre ni la latencia, y las pruebas del zoom no forman parte de este cambio.
 
