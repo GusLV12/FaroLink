@@ -5,7 +5,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 ## Estado actual
 
 - **Conexión y vídeo:** transmisión USB cifrada y autorización por sesión implementadas. El Motorola One Fusion con Android 11 ha mostrado vídeo en Windows; la estabilidad y reconexión de las últimas modificaciones requieren pruebas físicas.
-- **Cámara virtual:** se observó vídeo en Cámara de Windows y en Brave por separado. La apertura simultánea produjo un error y aún no está resuelta o validada en videollamadas.
+- **Cámara virtual:** se observó vídeo en Cámara de Windows y en Brave por separado. Windows impide abrirla desde dos aplicaciones en modo normal. Falta probarla en videollamadas.
 - **Controles y grabación:** existen cambio de cámara, zoom en la ruta CameraX y grabación MP4 local por acción explícita. El micrófono del teléfono fue confirmado por el usuario; se implementaron audio desde Windows y grabación en la ruta experimental de 60 FPS, todavía pendientes de las pruebas físicas indicadas abajo.
 - **Compatibilidad:** hay asistente de conexión y detección de candidatos Android; Motorola es el único equipo documentado como probado. La compatibilidad depende de AOA, controladores y hardware.
 - **Documentación:** el README ya distingue la grabación y el audio implementados de lo que falta validar, y conserva los resultados históricos. Falta revisar la guía de instalación.
@@ -25,7 +25,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 - [ ] **Grabación a 60 FPS.** Probar cámara real, inicio, parada, audio, orientación y reproducción del MP4. Repetir durante al menos diez minutos y medir FPS, interrupciones y sincronía; la grabación con codificador de prueba no sustituye esta comprobación.
 - [ ] **Audio de Windows.** Grabar usando micrófono integrado y audífonos disponibles, con cable e inalámbricos. Probar selección, silencio, desconexión de fuente y recuperación; medir desfase audio/vídeo, saturación, nivel de ruido y eco. Registrar condiciones y resultados antes de establecer límites aceptables.
 - [ ] **Rendimiento y zoom.** Medir captura, envío y recepción en perfiles 720p y 1080p disponibles; probar zoom y cambio de cámara en orientación vertical y horizontal. El zoom de la ruta experimental de 60 FPS está pendiente.
-- [ ] **Cámara virtual en aplicaciones.** Probar al menos una aplicación de videollamadas, imagen negra al detener y apertura desde dos aplicaciones. Investigar el error de apertura simultánea antes de afirmar que se admite.
+- [ ] **Cámara virtual en aplicaciones.** Probar al menos una aplicación de videollamadas, imagen negra al detener y apertura desde dos aplicaciones con la opción de Windows que lo permite. El error de apertura simultánea ya está explicado: es una restricción de Windows, no de la fuente de FaroLink.
 - [ ] **Interfaz y accesibilidad.** Revisar los iconos y controles en el Motorola, texto ampliado, teclado y orientación; ejecutar la prueba instrumentada de los botones de grabación y silencio. Los iconos de Desktop siguen pendientes.
 
 ## Prioridad 3: ampliar compatibilidad y funciones
@@ -42,6 +42,11 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, cámara virtual desde dos aplicaciones:** en Windows 11 26H2 (26300), con Desktop 0.2.13 instalado y sin teléfono, se abrió la cámara desde dos procesos con `farolink-camera-diagnostic`, que ahora admite `--read` y `--read-shared` y solo cuenta fotogramas durante seis segundos.
+  - **Resultado:** con dos lectores en modo normal, uno falló siempre con `0xC00D3704`; en las tres repeticiones con tres segundos de separación falló el segundo. Con un lector normal y otro compartido, y con dos compartidos, ambos recibieron entre 142 y 151 fotogramas negros. La fuente admite varios lectores; Windows reserva el modo normal para uno, según la [documentación de Microsoft](https://learn.microsoft.com/en-us/windows/win32/medfound/mf-devsource-attribute-frameserver-share-mode).
+  - **Cambio:** el estado de la cámara virtual en Desktop indica que se cierre antes la aplicación que ya la use. La prueba correspondiente está en `DesktopViewModelTest.kt`.
+  - **Validación:** el mismo comando de Gradle del registro siguiente aprobó 86 pruebas y lint terminó sin errores; `ctest --test-dir build/native -C Release` aprobó cinco pruebas nativas.
+  - **Límites:** no se probó con aplicaciones reales, vídeo del teléfono ni la opción de Windows para varias aplicaciones.
 - **22 de diciembre de 2026, vinculación y privacidad:** revisión del código y pruebas automáticas, sin teléfono. Las pruebas nuevas reprodujeron dos fallos en `DesktopViewModel.kt`, ya corregidos:
   - **Revocación sin guardar:** si no se podía guardar la revocación, la cámara seguía transmitiendo. Ahora se detiene primero y se avisa de que el teléfono sigue vinculado.
   - **Mensajes durante la parada:** el canal sigue abierto 150 ms para entregar la parada. En ese intervalo, un saludo tardío de un teléfono con autorización recordada la reactivaba hasta el cierre, y otros mensajes sustituían «Desconectado» por un error. Ahora se ignoran.

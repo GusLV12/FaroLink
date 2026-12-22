@@ -54,6 +54,8 @@ También puedes transferir el APK al teléfono e instalarlo manualmente siguiend
 3. En Desktop, selecciona **Permitir** o **Rechazar**. La cámara de transmisión solo debe iniciarse después de permitir. Para una PC ya vinculada, usa los botones de reconexión y vuelve a autorizar salvo que hayas activado explícitamente la autorización recordada.
 4. Comprueba la vista previa y el vídeo en Desktop. Si se utiliza la cámara virtual, selecciona **FaroLink** en la aplicación de Windows o en el navegador. Prueba **Detener transmisión** y verifica que el vídeo desaparece.
 
+   Windows permite por defecto una sola aplicación por cámara. Si la segunda no puede abrir FaroLink, cierra la primera. Las versiones recientes de Windows 11 tienen la opción **Permitir que varias aplicaciones usen la cámara al mismo tiempo**, en **Configuración > Bluetooth y dispositivos > Cámaras > opciones avanzadas**; no se ha comprobado con la cámara virtual de FaroLink.
+
 Si aparece un error de acceso USB, cierra las aplicaciones que puedan usar el dispositivo y revisa el controlador y la conexión. FaroLink reintenta el acceso durante un tiempo limitado; no se deben cerrar procesos ajenos ni modificar controladores de forma automática. Las opciones de 60 FPS son experimentales: se deben comparar los FPS de captura, codificación, envío y recepción; las pruebas prolongadas y la recuperación tras desconectar el cable aún están pendientes.
 
 ## 5. Pruebas instrumentadas opcionales
