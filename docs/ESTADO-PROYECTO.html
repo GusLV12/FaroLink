@@ -87,7 +87,7 @@ a { color: var(--accent); }
       <tr><th scope="row">Autorización y parada</th><td class="part">Parcial</td><td>Permitir, rechazar, detener, bloquear el teléfono y cerrar Desktop funcionaron en pruebas físicas.</td><td>Revocación física y tiempos de parada.</td></tr>
       <tr><th scope="row">Reconexión del cable</th><td class="part">Parcial</td><td>El vídeo volvió con Restablecer conexión y Reconectar, en 4,9 segundos en la última prueba.</td><td>Es manual. Falta repetirla varias veces y probar otros equipos.</td></tr>
       <tr><th scope="row">Cámara virtual</th><td class="part">Parcial</td><td>Vídeo visto en Cámara de Windows y en Brave, por separado.</td><td>Videollamadas. Windows permite una aplicación a la vez; falta probar su opción para usar varias.</td></tr>
-      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local y micrófono del teléfono confirmados. Audio de Windows implementado.</td><td>Cambio de cámara al grabar, 60 FPS con cámara real, audio de Windows y sincronía.</td></tr>
+      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local y micrófono del teléfono confirmados. Audio de Windows implementado.</td><td>Confirmar en el teléfono el cambio de cámara al grabar, 60 FPS con cámara real, audio de Windows y sincronía.</td></tr>
       <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Se midieron unos 59 FPS de captura y 38,5 recibidos en 1080p.</td><td>Prueba de diez minutos, estabilidad y zoom.</td></tr>
       <tr><th scope="row">Otros teléfonos</th><td class="open">Pendiente</td><td>Asistente que detecta teléfonos Android candidatos.</td><td>Solo se ha probado el Motorola One Fusion.</td></tr>
       <tr><th scope="row">Webcams USB (UVC)</th><td class="open">Pendiente</td><td>Desktop muestra las webcams que Windows reconoce, sin encenderlas.</td><td>Selección y captura.</td></tr>
@@ -115,7 +115,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 22 de diciembre: 102 pruebas aprobadas (22 del protocolo, 73 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 21, las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI 0.2.13 con todos los arreglos del día. Reemplazó a la 0.2.12 en el equipo de laboratorio y Desktop abrió correctamente. El usuario confirmó que el vídeo del teléfono se ve con la versión instalada.</p>
+  <p>Ejecutada el 22 de diciembre: 107 pruebas aprobadas (22 del protocolo, 73 de Desktop y 12 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 21, las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI 0.2.13 con todos los arreglos del día. Reemplazó a la 0.2.12 en el equipo de laboratorio y Desktop abrió correctamente. El usuario confirmó que el vídeo del teléfono se ve con la versión instalada.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cuatro casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen y cancelar si no llega ninguna. Las cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 10.</p>
@@ -159,7 +159,7 @@ Pendiente
 - Grabación con la cámara real a 60 FPS
 
 Verificación automática
-102 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias, APK y MSI generados. 10 pruebas instrumentadas aprobadas en el Motorola. MSI 0.2.14 generado y sin instalar; la PC de laboratorio tiene la 0.2.13. Sin probar: instalación en una PC limpia.</pre>
+107 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias, APK y MSI generados. 10 pruebas instrumentadas aprobadas en el Motorola. MSI 0.2.14 generado y sin instalar; la PC de laboratorio tiene la 0.2.13. Sin probar: instalación en una PC limpia.</pre>
 </section>
 
 <section>

@@ -21,7 +21,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ## Prioridad 2: terminar y validar cámara y audio
 
-- [ ] **Grabación y cambio de cámara.** Comprobar que cambiar entre frontal y trasera durante una grabación mantenga un solo MP4, como se solicitó. Si actualmente se detiene al cambiar de modo o dispositivo, completar la continuidad y probar recuperación ante fallo, sin espacio y cierre inesperado.
+- [ ] **Grabación y cambio de cámara.** Comprobar que cambiar entre frontal y trasera durante una grabación mantenga un solo MP4, como se solicitó. Hasta 30 FPS el código ya reutiliza la misma captura; falta confirmarlo en el teléfono. Grabando a 60 FPS, el cambio se rechaza con un aviso: la continuidad exigiría volver a codificar el vídeo. Probar también la recuperación ante fallo, sin espacio y cierre inesperado.
 - [ ] **Grabación a 60 FPS.** Probar cámara real, inicio, parada, audio, orientación y reproducción del MP4. Repetir durante al menos diez minutos y medir FPS, interrupciones y sincronía; la grabación con codificador de prueba no sustituye esta comprobación.
 - [ ] **Audio de Windows.** Grabar usando micrófono integrado y audífonos disponibles, con cable e inalámbricos. Probar selección, silencio, desconexión de fuente y recuperación; medir desfase audio/vídeo, saturación, nivel de ruido y eco. Registrar condiciones y resultados antes de establecer límites aceptables.
 - [ ] **Rendimiento y zoom.** Medir captura, envío y recepción en perfiles 720p y 1080p disponibles; probar zoom y cambio de cámara en orientación vertical y horizontal. El zoom de la ruta experimental de 60 FPS está pendiente.
@@ -42,6 +42,13 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, cambio de cámara al grabar:** revisión del código y tres correcciones en Android.
+  - **Hasta 30 FPS:** cada cambio creaba otro `VideoCapture`; ahora se vuelve a usar el mismo, como indica la documentación de CameraX para continuar una grabación.
+  - **A 60 FPS:** cambiar de cámara o de calidad cortaba la grabación. Ahora no se aplica y se pide detenerla antes. Tampoco se puede pasar a 60 FPS mientras se graba.
+  - **Calidad no admitida:** si la otra cámara no ofrecía la calidad elegida, la transmisión podía terminar. Ahora se elige antes la más parecida que sí ofrezca, sin aumentarla cuando es posible.
+  - **Archivos:** `CameraSwitch.kt`, `FaroLinkViewModel.kt` y `StreamingCamera.kt`; pruebas en `CameraSwitchTest.kt` y `EncoderRecordingTest.kt`.
+  - **Validación:** el comando de Gradle del registro del diagnóstico, más `:app:assembleDebugAndroidTest`, aprobó 107 pruebas, cinco de ellas nuevas; lint terminó con 0 errores y 37 advertencias, y los APK compilaron.
+  - **Límites:** no se ejecutó en un teléfono, incluida la nueva prueba instrumentada del rechazo a 60 FPS. No se ha comprobado que el MP4 continúe con las dos cámaras reales.
 - **22 de diciembre de 2026, guía de instalación:** se reescribió `INSTALACION.md` según el flujo actual y se corrigieron las instrucciones equivalentes del README.
   - **Cambios:** avisa desde el inicio de que el MSI no incluye el controlador USB, y añade CMake, la firma del APK, la reconexión, cómo olvidar un vínculo y una tabla de problemas.
   - **Validación:** los nombres de los botones coinciden con el código; los enlaces y las rutas existen; el comando que añade CMake funcionó, y Gradle aceptó el de compilación con `--dry-run`. No cambió código, por lo que no se repitieron las pruebas.
