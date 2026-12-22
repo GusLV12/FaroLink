@@ -42,6 +42,13 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, sincronía al grabar a 60 FPS:** revisión del código de Android pendiente de probar.
+  - **Audio adelantado:** el inicio se contaba cuando el primer fotograma salía del codificador, no cuando se captó, y el audio quedaba adelantado ese tiempo. Ahora se usa la hora de captura, tanto con el micrófono del teléfono como con el audio de la PC. Si la marca no es creíble (más de 0,5 segundos de diferencia), se usa la hora de llegada, como antes.
+  - **Micrófono perdido al iniciar:** la pantalla seguía mostrando el audio como activo. Ahora avisa de que se graba sin audio.
+  - **Detener durante el inicio:** un primer fotograma tardío ya no puede volver a mostrar la grabación como activa.
+  - **Archivos:** `RecordingState.kt`, `StreamRecorder.kt` y `FaroLinkViewModel.kt`; pruebas en `RecordingOutcomeTest.kt`.
+  - **Validación:** el comando de Gradle del registro del diagnóstico, más `:app:assembleDebugAndroidTest`, aprobó 126 pruebas, dos de ellas nuevas; lint terminó con 0 errores y 37 advertencias, y los APK compilaron.
+  - **Límites:** las pruebas cubren el cálculo de la hora de inicio, no la sincronía real ni los otros dos arreglos. No se midió el desfase en un teléfono. Hasta 30 FPS graba CameraX y no se cambió nada.
 - **22 de diciembre de 2026, accesibilidad de Desktop:** revisión del código y de las pantallas.
   - **Lector de pantalla:** el programa empaquetado no incluía `jdk.accessibility`, el puente que usan los lectores de pantalla en Windows. Ahora se incluye.
   - **Tamaño de texto:** se aplica el valor elegido en Windows, del 100 al 225 %. Se lee al abrir la ventana. Los paneles se apilan antes con texto grande y los diálogos se pueden desplazar.
