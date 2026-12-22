@@ -41,6 +41,7 @@ class PortOwnerTest {
     @Test fun `program comes from known folders without exposing the user`() {
         assertEquals("Android SDK", WindowsPortOwners.programFromPath("C:\\Users\\someone\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe"))
         assertEquals("SuperDisplay", WindowsPortOwners.programFromPath("C:\\Program Files\\SuperDisplay\\adb.exe"))
+        assertEquals("SuperDisplay", WindowsPortOwners.programFromPath("\\Device\\HarddiskVolume3\\Program Files\\SuperDisplay\\adb\\adb.exe"))
         assertNull(WindowsPortOwners.programFromPath("C:\\Program Files\\adb.exe"))
         assertNull(WindowsPortOwners.programFromPath("C:\\Users\\someone\\adb.exe"))
     }

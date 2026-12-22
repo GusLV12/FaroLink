@@ -1,6 +1,8 @@
 package com.farolink.desktop.usb
 
 import com.sun.jna.Memory
+import com.sun.jna.Native
+import com.sun.jna.Pointer
 import com.sun.jna.platform.win32.IPHlpAPI
 import com.sun.jna.platform.win32.Kernel32
 import com.sun.jna.platform.win32.Kernel32Util
@@ -14,6 +16,7 @@ import com.sun.jna.platform.win32.Winsvc
 import com.sun.jna.platform.win32.Wtsapi32
 import com.sun.jna.ptr.IntByReference
 import com.sun.jna.ptr.PointerByReference
+import com.sun.jna.win32.StdCallLibrary
 
 enum class OwnerScope { THIS_SESSION, SERVICE, OTHER_SESSION, UNKNOWN }
 
@@ -30,6 +33,7 @@ internal object WindowsPortOwners {
     private const val AF_INET6 = 23
     private const val TCP_TABLE_OWNER_PID_LISTENER = 3
     private const val MAX_ANCESTORS = 8
+    private const val SYSTEM_PROCESS_ID_INFORMATION = 88
 
     fun find(port: Int): PortOwner? {
         if (!System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) return null
@@ -106,7 +110,7 @@ internal object WindowsPortOwners {
             return buildMap {
                 var more = Kernel32.INSTANCE.Process32First(snapshot, entry)
                 while (more) {
-                    put(entry.th32ProcessID.toInt(), ProcessEntry(com.sun.jna.Native.toString(entry.szExeFile), entry.th32ParentProcessID.toInt()))
+                    put(entry.th32ProcessID.toInt(), ProcessEntry(Native.toString(entry.szExeFile), entry.th32ParentProcessID.toInt()))
                     more = Kernel32.INSTANCE.Process32Next(snapshot, entry)
                 }
             }
@@ -137,7 +141,25 @@ internal object WindowsPortOwners {
     }
 
     private fun imagePath(pid: Int): String? {
-        val handle = Kernel32.INSTANCE.OpenProcess(WinNT.PROCESS_QUERY_LIMITED_INFORMATION, false, pid) ?: return null
+        val handle = Kernel32.INSTANCE.OpenProcess(WinNT.PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+            ?: return runCatching { restrictedImagePath(pid) }.getOrNull()
         return try { Kernel32Util.QueryFullProcessImageName(handle, 0) } catch (_: Exception) { null } finally { Kernel32Util.closeHandle(handle) }
+    }
+
+    private interface SystemInformation : StdCallLibrary {
+        fun NtQuerySystemInformation(type: Int, data: Pointer, size: Int, returned: Pointer?): Int
+    }
+
+    /**
+     * Windows does not let a normal user open service processes, but still reports their image by identifier.
+     * SYSTEM_PROCESS_ID_INFORMATION holds the identifier followed by a UNICODE_STRING; the layout is for 64-bit Windows.
+     */
+    private fun restrictedImagePath(pid: Int): String? {
+        if (Native.POINTER_SIZE != 8) return null
+        val text = Memory(2_048)
+        val request = Memory(24).apply { clear(); setLong(0, pid.toLong()); setShort(10, text.size().toShort()); setPointer(16, text) }
+        val status = Native.load("ntdll", SystemInformation::class.java).NtQuerySystemInformation(SYSTEM_PROCESS_ID_INFORMATION, request, request.size().toInt(), null)
+        val length = request.getShort(8).toInt() and 0xffff
+        return if (status == 0 && length in 2..text.size().toInt()) String(text.getCharArray(0, length / 2)) else null
     }
 }
