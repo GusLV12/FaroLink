@@ -125,7 +125,7 @@ Los perfiles de 60 FPS son experimentales.
 
 ## Si no conecta
 
-En la PC, abre **Asistente de conexión** y pulsa **Actualizar**. Explica el estado de ADB y del controlador sin cambiar nada en Windows, y **Copiar informe** reúne los datos para pedir ayuda.
+En la PC, abre **Asistente de conexión** y pulsa **Actualizar**. Explica el estado de ADB y del controlador sin cambiar nada en Windows, y **Copiar informe** reúne los datos para pedir ayuda, con el historial de conexión desde que abriste FaroLink. Si el vídeo se congela, pulsa **Desconectar** y copia el informe antes de cerrar la ventana: el historial no se guarda en disco.
 
 | Qué ocurre | Qué hacer |
 | --- | --- |

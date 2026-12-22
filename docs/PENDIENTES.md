@@ -42,6 +42,12 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, historial de conexión en Desktop:** permite investigar una congelación o un corte después de que ocurra.
+  - **Contenido:** hora, acciones, cambios de sesión, causa del cierre USB y resumen del vídeo. Se copia con **Copiar informe**. No incluye imágenes, audio, claves, huellas ni el nombre del teléfono.
+  - **Imagen detenida:** tras unos 3 segundos sin fotogramas con la conexión abierta, Desktop lo avisa en lugar de seguir indicando que recibe vídeo. No corta la sesión.
+  - **Archivos:** `ConnectionLog.kt`, `DesktopViewModel.kt` y `Main.kt`; pruebas en `ConnectionLogTest.kt`.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --parallel --continue --console=plain` aprobó 118 pruebas, cuatro de ellas nuevas; lint terminó con 0 errores y 37 advertencias.
+  - **Límites:** guarda los últimos 200 eventos, solo en memoria, y se pierde al cerrar la ventana. No se probó con un teléfono ni se revisó el aviso en la ventana. La causa de la congelación del 21 de diciembre sigue sin conocerse.
 - **22 de diciembre de 2026, zoom a 60 FPS:** la cámara trasera a 60 FPS usa el mismo control de zoom que las demás calidades, con el rango que informe el teléfono.
   - **Implementación:** desde Android 11 se usa la proporción de zoom de Camera2; en versiones anteriores, o si la cámara no la ofrece, se recorta el centro del sensor. El zoom afecta a la vista previa, la transmisión y la grabación.
   - **Archivos:** `SurfaceStreamingCamera.kt` y `ZoomLimits.kt`; pruebas en `ZoomCropTest.kt`.
