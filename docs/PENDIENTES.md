@@ -26,7 +26,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 - [ ] **Audio de Windows.** Grabar usando micrófono integrado y audífonos disponibles, con cable e inalámbricos. Probar selección, silencio, desconexión de fuente y recuperación; medir desfase audio/vídeo, saturación, nivel de ruido y eco. Registrar condiciones y resultados antes de establecer límites aceptables.
 - [ ] **Rendimiento y zoom.** Medir captura, envío y recepción en perfiles 720p y 1080p disponibles; probar zoom y cambio de cámara en orientación vertical y horizontal. El zoom de la ruta experimental de 60 FPS está pendiente.
 - [ ] **Cámara virtual en aplicaciones.** Probar al menos una aplicación de videollamadas, imagen negra al detener y apertura desde dos aplicaciones con la opción de Windows que lo permite. El error de apertura simultánea ya está explicado: es una restricción de Windows, no de la fuente de FaroLink.
-- [ ] **Interfaz y accesibilidad.** Revisar los iconos y controles en el Motorola, texto ampliado, teclado y orientación; ejecutar la prueba instrumentada de los botones de grabación y silencio. Los iconos de Desktop siguen pendientes.
+- [ ] **Interfaz y accesibilidad.** Revisar los iconos y controles en el Motorola, texto ampliado, teclado y orientación; ejecutar la prueba instrumentada de los botones de grabación y silencio. Los iconos de Desktop están hechos; falta sustituir en Android el icono de lanzador de la plantilla.
 
 ## Prioridad 3: ampliar compatibilidad y funciones
 
@@ -42,6 +42,11 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, interfaz de Desktop:** la ventana y el instalador tienen icono propio y los botones principales usan los trazos de Android. La lista de vinculados se muestra también durante la transmisión, donde antes no se podía olvidar el teléfono, y **Olvidar** pide confirmación. El panel de sesión ya no dice que el audio está desactivado cuando la PC lo está usando.
+  - **Archivos:** `Main.kt`, `AppIcon.kt`, `DesktopIcons.kt` y `desktop/build.gradle.kts`.
+  - **Pruebas:** `AppIconTest.kt` comprueba cada tamaño del icono y que los trazos coincidan con los de Android; `DesktopScreenTest.kt`, que se pueda olvidar durante la transmisión tras confirmar, que cancelar conserve el vínculo y el estado del audio.
+  - **Validación:** el comando de Gradle del registro del diagnóstico, más `:desktop:packageMsi`, aprobó 96 pruebas y cinco nativas; lint terminó con 0 errores y 37 advertencias. El MSI 0.2.14 se generó de nuevo: una copia extraída mostró el icono, abrió la ventana y respondió. Se revisaron visualmente las pantallas de inicio y transmisión a 420 y 1000 puntos de ancho, sin vídeo.
+  - **Límites:** no se instaló ni se probó con un teléfono.
 - **22 de diciembre de 2026, instalador 0.2.14:** se subió la versión de Android y Desktop para que el MSI pueda reemplazar la 0.2.13. Reúne las correcciones de privacidad, el aviso de la cámara virtual y el diagnóstico del controlador.
   - **Validación:** el comando de Gradle del registro siguiente, más `:desktop:packageMsi`, aprobó 91 pruebas y cinco nativas; lint terminó con 0 errores y 37 advertencias. El MSI declara la 0.2.14, un código de producto nuevo y el mismo código de actualización. Una copia extraída, sin instalar, abrió la ventana y respondió.
   - **Límites:** no se instaló ni se probó la actualización desde la 0.2.13.

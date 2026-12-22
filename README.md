@@ -72,9 +72,9 @@ Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :a
 
 Android cierra el canal anterior antes de abrir uno nuevo; Desktop vuelve a intentar la transición a accesorio a intervalos y descarta mensajes de la sesión perdida. Se modificaron `AndroidConnection.kt`, `NativeUsbHost.kt`, `UsbSwitchRetry.kt` y `DesktopViewModel.kt`. `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --console=plain` terminó correctamente. Queda pendiente comprobar físicamente el retiro y la reconexión del cable y la recuperación de vídeo; para reconectar debe existir previamente un vínculo completado y seleccionarse la reconexión en ambos dispositivos.
 
-### Iconos de acciones en Android
+### Iconos de acciones
 
-Los controles de conexión, reconexión, cámara, zoom, grabación, micrófono y ajustes usan iconos vectoriales con sus etiquetas de texto. Se modificaron `FaroLinkAndroidApp.kt` y los recursos `app/src/main/res/drawable/ic_action_*.xml` La apariencia en dispositivo y los controles de Desktop quedan pendientes de revisión.
+Los controles de conexión, reconexión, cámara, zoom, grabación, micrófono y ajustes usan iconos vectoriales con sus etiquetas de texto. Se modificaron `FaroLinkAndroidApp.kt` y los recursos `app/src/main/res/drawable/ic_action_*.xml` La apariencia en dispositivo queda pendiente de revisión. Los botones principales de Desktop usan los mismos trazos (`DesktopIcons.kt`). El icono de la aplicación y del instalador se dibuja en `AppIcon.kt` y Gradle genera el `.ico` al empaquetar, sin guardar imágenes en el repositorio.
 
 Se ejecutó `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --console=plain`, con resultado satisfactorio; tras el último ajuste se repitieron las tareas de Android, también satisfactoriamente.
 
