@@ -19,6 +19,7 @@ import com.farolink.desktop.usb.NativeAccessoryInspector
 import com.farolink.desktop.usb.LocalAdbMonitor
 import com.farolink.desktop.usb.NativeUsbHost
 import com.farolink.desktop.usb.NativeUsbScanner
+import com.farolink.desktop.usb.WindowsUvcCameras
 import com.farolink.desktop.usb.WindowsVirtualCameraOutput
 import java.nio.ByteBuffer
 import androidx.compose.foundation.layout.Arrangement
@@ -103,7 +104,7 @@ private fun AlreadyOpenWindow(onRetry: () -> Unit, onClose: () -> Unit) {
 @Composable
 private fun DesktopWindow(onClose: () -> Unit) {
     val assistant = remember { ConnectionAssistant(NativeUsbScanner, LocalAdbMonitor(), accessory = NativeAccessoryInspector).also { it.refresh() } }
-    val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture()).also { it.start(); it.enableVirtualCamera() } }
+    val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), uvcProvider = WindowsUvcCameras, virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
     var assistantState by remember { mutableStateOf(assistant.state()) }
     DisposableEffect(model) {
@@ -195,6 +196,7 @@ private fun PairingIntro(state: DesktopUiState, model: DesktopViewModel) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(onClick = { model.selectMode(ConnectionMode.SECURE_FAROLINK); model.generateQr() }, modifier = Modifier.heightIn(min = 48.dp)) { IconLabel(DesktopIcons.Usb, "Modo seguro FaroLink") }
                 OutlinedButton(onClick = model::reconnect, modifier = Modifier.heightIn(min = 48.dp)) { IconLabel(DesktopIcons.Reconnect, "Reconectar teléfono vinculado") }
+                OutlinedButton(onClick = { model.selectMode(ConnectionMode.UVC_WEBCAM) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ver webcams USB") }
             }
         }
     }
@@ -252,12 +254,12 @@ private fun ConnectionAssistantPane(state: AssistantState, assistant: Connection
 private fun UvcPane(state: DesktopUiState, model: DesktopViewModel) {
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Webcam UVC", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Text("Este modo usa la webcam estándar expuesta por Android. No hay QR ni autorización FaroLink: cualquier aplicación con permiso de cámara puede seleccionarla.")
+            Text("Webcams USB (UVC)", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
+            Text("Estas son las webcams que Windows ya reconoce, integradas o conectadas por USB. Puedes elegirlas directamente en otras aplicaciones; FaroLink solo las muestra, no las enciende ni recibe su imagen.")
             StatusNotice(state.uvcStatus)
-            if (state.uvcCameras.isEmpty()) {
+            if (state.uvcCameras.isEmpty() && !state.uvcBusy) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
-                    Text("Conecta el cable de datos, abre Preferencias USB en el teléfono y selecciona Webcam. Después actualiza la detección.", modifier = Modifier.padding(18.dp))
+                    Text("Conecta una webcam USB y pulsa Actualizar detección. Con Android 14 o posterior, algunos teléfonos también pueden aparecer aquí si eliges Webcam en sus Preferencias USB.", modifier = Modifier.padding(18.dp))
                 }
             } else {
                 state.uvcCameras.forEach { camera ->
@@ -265,7 +267,7 @@ private fun UvcPane(state: DesktopUiState, model: DesktopViewModel) {
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = model::refreshUvc) { Text("Actualizar detección") }
+                Button(onClick = model::refreshUvc, enabled = !state.uvcBusy) { Text("Actualizar detección") }
                 OutlinedButton(onClick = { model.selectMode(ConnectionMode.SECURE_FAROLINK) }) { Text("Volver al modo seguro") }
             }
         }

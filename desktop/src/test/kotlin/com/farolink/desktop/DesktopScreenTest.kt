@@ -31,13 +31,14 @@ class DesktopScreenTest {
         override fun close() = Unit
     }
 
-    private fun show(change: (DesktopUiState) -> DesktopUiState = { it }) {
+    private fun show(change: (DesktopUiState) -> DesktopUiState = { it }): DesktopViewModel {
         val model = DesktopViewModel(host, store).also { it.start() }
         val assistant = ConnectionAssistant(UsbScanner { emptyList() }, object : AdbMonitor {
             override fun serverRunning() = false
             override fun closeServer() = true
         })
         compose.setContent { FaroDesktopTheme { DesktopScreen(change(model.state()), model, assistant.state(), assistant) } }
+        return model
     }
 
     @Test fun `a phone can be forgotten while it transmits, after confirming`() {
@@ -56,6 +57,18 @@ class DesktopScreenTest {
         compose.onNodeWithText("Cancelar").performClick()
         compose.onNodeWithText("¿Olvidar Motorola?").assertDoesNotExist()
         assertEquals(listOf(phone), store.devices)
+    }
+
+    @Test fun `the start screen opens webcam detection`() {
+        val model = show()
+        compose.onNodeWithText("Ver webcams USB").performScrollTo().performClick()
+        assertEquals(ConnectionMode.UVC_WEBCAM, model.state().selectedMode)
+    }
+
+    @Test fun `webcam screen lists cameras and returns`() {
+        show { it.copy(selectedMode = ConnectionMode.UVC_WEBCAM, uvcCameras = listOf(UvcCamera("id", "Webcam integrada"))) }
+        compose.onNodeWithText("Webcam integrada").assertExists()
+        compose.onNodeWithText("Volver al modo seguro").assertExists()
     }
 
     @Test fun `session panel tells when PC audio is in use`() {

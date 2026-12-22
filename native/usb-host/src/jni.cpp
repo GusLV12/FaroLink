@@ -1,4 +1,5 @@
 #include "aoa.hpp"
+#include "webcams.hpp"
 #include <jni.h>
 #include <map>
 #include <mutex>
@@ -21,6 +22,10 @@ JNIEXPORT jint JNICALL Java_com_farolink_desktop_usb_NativeUsb_negotiate(JNIEnv*
 }
 JNIEXPORT jstring JNICALL Java_com_farolink_desktop_usb_NativeUsb_list(JNIEnv* env, jobject) {
     try { return env->NewStringUTF(farolink::listUsbDevices().c_str()); }
+    catch (const std::exception& e) { fail(env, e); return nullptr; }
+}
+JNIEXPORT jstring JNICALL Java_com_farolink_desktop_usb_NativeUsb_webcams(JNIEnv* env, jobject) {
+    try { return env->NewStringUTF(farolink::listWebcams().c_str()); }
     catch (const std::exception& e) { fail(env, e); return nullptr; }
 }
 JNIEXPORT jstring JNICALL Java_com_farolink_desktop_usb_NativeUsb_accessoryStatus(JNIEnv* env, jobject) {

@@ -5,6 +5,7 @@
 #include <wrl/client.h>
 #include <iostream>
 #include <string>
+#include "webcams.hpp"
 
 namespace {
 constexpr DWORD readMillis = 6000;
@@ -27,10 +28,22 @@ HRESULT readFrames(IMFMediaSource* source, unsigned int& frames) {
 
 int main(int argc, char** argv) {
     const std::string mode = argc == 2 ? argv[1] : "";
+    if (mode == "--webcams") {
+        // Names only: a symbolic link may hold a serial number.
+        try {
+            const std::string list = farolink::listWebcams();
+            for (size_t at = 0; at < list.size(); ) {
+                const size_t tab = list.find('\t', at), end = list.find('\n', at);
+                std::cout << list.substr(tab + 1, end - tab - 1) << '\n';
+                at = end + 1;
+            }
+            return 0;
+        } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
+    }
     const bool shared = mode == "--read-shared";
     const bool read = shared || mode == "--read";
     const bool openSource = read || mode == "--open";
-    if (argc > 2 || (argc == 2 && !openSource)) { std::cerr << "Uso: farolink-camera-diagnostic [--open | --read | --read-shared]\n"; return 1; }
+    if (argc > 2 || (argc == 2 && !openSource)) { std::cerr << "Uso: farolink-camera-diagnostic [--open | --read | --read-shared | --webcams]\n"; return 1; }
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (FAILED(com)) { std::cerr << "No se pudo iniciar COM.\n"; return 1; }
     const HRESULT started = MFStartup(MF_VERSION);

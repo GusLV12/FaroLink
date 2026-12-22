@@ -322,4 +322,36 @@ class DesktopViewModelTest {
             }
         }
     }
+
+    private fun waitForWebcams(model: DesktopViewModel) {
+        val end = System.nanoTime() + 3_000_000_000L
+        while (model.state().uvcBusy && System.nanoTime() < end) Thread.sleep(10)
+        assertFalse(model.state().uvcBusy)
+    }
+    @Test fun `webcams are listed and a failed read clears them with an explanation`() {
+        var fail = false
+        val webcam = UvcCamera("id", "Webcam")
+        DesktopViewModel(Host(), Store(), uvcProvider = { if (fail) throw java.io.IOException("denied") else listOf(webcam) }).use { model ->
+            model.selectMode(ConnectionMode.UVC_WEBCAM); waitForWebcams(model)
+            assertEquals(listOf(webcam), model.state().uvcCameras)
+            fail = true
+            model.refreshUvc(); waitForWebcams(model)
+            assertTrue(model.state().uvcCameras.isEmpty())
+            assertTrue(model.state().uvcStatus.contains("No se pudieron leer"))
+        }
+    }
+    @Test fun `a slow webcam read does not replace a newer one`() {
+        val release = java.util.concurrent.CountDownLatch(1)
+        val done = java.util.concurrent.CountDownLatch(1)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val started = java.util.concurrent.CountDownLatch(1)
+        DesktopViewModel(Host(), Store(), uvcProvider = {
+            if (calls.getAndIncrement() == 0) { started.countDown(); release.await(); done.countDown(); listOf(UvcCamera("old", "Old")) } else listOf(UvcCamera("new", "New"))
+        }).use { model ->
+            model.refreshUvc(); assertTrue(started.await(3, java.util.concurrent.TimeUnit.SECONDS))
+            model.refreshUvc(); waitForWebcams(model)
+            release.countDown(); assertTrue(done.await(3, java.util.concurrent.TimeUnit.SECONDS)); Thread.sleep(50)
+            assertEquals("New", model.state().uvcCameras.single().displayName)
+        }
+    }
 }

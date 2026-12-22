@@ -47,8 +47,5 @@ object UnavailableSecureStore : DesktopSecureStore {
     override fun savePairedDevices(devices: List<PairedDevice>) = throw SecurityException("Almacenamiento seguro no disponible")
 }
 data class UvcCamera(val id: String, val displayName: String)
-interface UvcCameraProvider { val availabilityMessage: String; fun cameras(): List<UvcCamera> }
-class UnavailableUvcCameraProvider : UvcCameraProvider {
-    override val availabilityMessage = "UVC no forma parte de la entrega 0.2.0."
-    override fun cameras() = emptyList<UvcCamera>()
-}
+/** May block while Windows answers, and throws when the cameras cannot be read. */
+fun interface UvcCameraProvider { fun cameras(): List<UvcCamera> }

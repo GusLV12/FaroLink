@@ -11,7 +11,7 @@ data class DesktopUiState(
     val session: SessionState = SessionState.UNPAIRED, val devices: List<PairedDevice> = emptyList(),
     val authorization: AuthorizationRequest? = null, val status: String = "Genera un QR o reconecta un teléfono vinculado.",
     val settingsVisible: Boolean = false, val selectedMode: ConnectionMode = ConnectionMode.SECURE_FAROLINK,
-    val uvcCameras: List<UvcCamera> = emptyList(), val uvcStatus: String = "", val rgba: ByteArray? = null,
+    val uvcCameras: List<UvcCamera> = emptyList(), val uvcStatus: String = "", val uvcBusy: Boolean = false, val rgba: ByteArray? = null,
     val framesReceived: Long = 0, val receivedFps: Double = 0.0, val averageReceivedFps: Double = 0.0,
     val freezes: Long = 0, val longestGapMillis: Long = 0, val videoRotation: Int = 0,
     val virtualCameraEnabled: Boolean = false, val virtualCameraBusy: Boolean = false,
@@ -21,7 +21,7 @@ data class DesktopUiState(
 class DesktopViewModel(
     private val usbHost: UsbAccessoryHost,
     private val secureStore: DesktopSecureStore = UnavailableSecureStore,
-    private val uvcProvider: UvcCameraProvider = UnavailableUvcCameraProvider(),
+    private val uvcProvider: UvcCameraProvider = UvcCameraProvider { throw UnsupportedOperationException("Detección de webcams no disponible") },
     private val authorizationTimeoutMillis: Long = 60_000,
     private val virtualCamera: VirtualCameraOutput = UnavailableVirtualCameraOutput,
     private val audio: AudioCaptureProvider = UnavailableAudioCapture,
@@ -39,6 +39,7 @@ class DesktopViewModel(
     private var disposed = false
     private var audioCapture: AutoCloseable? = null
     private var audioGeneration = 0L
+    private var uvcGeneration = 0L
     private val observers = mutableSetOf<(DesktopUiState) -> Unit>()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "farolink-deadlines").apply { isDaemon = true } }
     @Synchronized fun observe(observer: (DesktopUiState) -> Unit): AutoCloseable {
@@ -240,7 +241,24 @@ class DesktopViewModel(
         publish()
     }
     @Synchronized fun selectMode(mode: ConnectionMode) { disconnect(); state = state.copy(selectedMode = mode); if (mode == ConnectionMode.UVC_WEBCAM) refreshUvc() else publish() }
-    @Synchronized fun refreshUvc() { state = state.copy(uvcStatus = uvcProvider.availabilityMessage, uvcCameras = emptyList()); publish() }
+    @Synchronized fun refreshUvc() {
+        if (disposed) return
+        val id = ++uvcGeneration
+        state = state.copy(uvcBusy = true, uvcStatus = "Buscando webcams…"); publish()
+        Thread({
+            val result = runCatching { uvcProvider.cameras() }
+            synchronized(this) {
+                if (disposed || id != uvcGeneration) return@synchronized
+                val cameras = result.getOrDefault(emptyList())
+                state = state.copy(uvcBusy = false, uvcCameras = cameras, uvcStatus = when {
+                    result.isFailure -> "No se pudieron leer las cámaras de Windows. Pulsa Actualizar detección para volver a intentarlo."
+                    cameras.isEmpty() -> "Windows no reconoce ninguna webcam USB."
+                    cameras.size == 1 -> "Windows reconoce una webcam USB."
+                    else -> "Windows reconoce ${cameras.size} webcams USB."
+                }); publish()
+            }
+        }, "farolink-webcams").apply { isDaemon = true }.start()
+    }
     @Synchronized fun showSettings(show: Boolean) { state = state.copy(settingsVisible = show); publish() }
     @Synchronized fun setPcName(value: String) { state = state.copy(pcName = value.take(48)); publish() }
     @Synchronized fun enableVirtualCamera() {
