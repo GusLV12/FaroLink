@@ -105,6 +105,23 @@ class EncoderRecordingTest {
         assertEquals(existing, recordings())
     }
 
+    /** This route cannot continue one file on another camera, so the switch waits instead of cutting the video. */
+    @Test fun refusesToSwitchCameraWhileRecording() {
+        startEncoder()
+        onMain { model.startRecording() }
+        awaitPhase(RecordingPhase.RECORDING)
+        onMain { model.setFacing(CameraFacing.FRONT) }
+        val deadline = SystemClock.elapsedRealtime() + 5_000
+        while (!message().startsWith("Detén la grabación") && SystemClock.elapsedRealtime() < deadline) SystemClock.sleep(20)
+
+        assertTrue(message(), message().startsWith("Detén la grabación para cambiar de cámara"))
+        assertEquals(CameraFacing.BACK, model.uiState.value.cameraFacing)
+        assertEquals(RecordingPhase.RECORDING, model.uiState.value.recordingPhase)
+        onMain { model.stopRecording() }
+        awaitPhase(RecordingPhase.IDLE)
+        assertVideo(readTracks(savedRecording()).single())
+    }
+
     private fun startEncoder() {
         encoder = SyntheticEncoder(model).also {
             it.start()

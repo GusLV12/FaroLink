@@ -10,6 +10,7 @@ import androidx.camera.video.Quality
 import androidx.camera.video.QualitySelector
 import androidx.camera.video.Recorder
 import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -62,6 +63,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     private var lastCaptureArrival = 0L
     private var captureGeneration = 0L
     private var configurationGeneration = 0L
+    private var facingRequest = 0L
     init {
         getApplication<Application>().cacheDir.listFiles { file -> file.name.startsWith("farolink-") }?.forEach { it.delete() }
         refreshProfiles()
@@ -82,9 +84,11 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         }
     }
     /** One recorder for the whole session so a recording can continue when the camera is rebound. */
-    val recorder: Recorder by lazy {
+    private val recorder: Recorder by lazy {
         Recorder.Builder().setQualitySelector(QualitySelector.fromOrderedList(listOf(Quality.HD, Quality.SD), FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))).build()
     }
+    /** CameraX documents rebinding this same VideoCapture to continue a persistent recording on another camera. */
+    val videoCapture: VideoCapture<Recorder> by lazy { VideoCapture.withOutput(recorder) }
     private var activeRecording: Recording? = null
     private var recordingStopReason: String? = null
     /** The 60 fps route has no CameraX recorder: its encoder output is saved by [StreamRecorder] instead. */
@@ -331,7 +335,34 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     fun confirmUvcNotice() = update { it.copy(uvcNoticeVisible = false, uvcGuideVisible = true) }
     fun closeUvcGuide() = update { it.copy(uvcGuideVisible = false) }
     fun showSettings(show: Boolean) = update { it.copy(settingsVisible = show) }
-    fun setFacing(facing: CameraFacing) { update { it.copy(cameraFacing = facing, zoomRatio = 1f, zoomMin = 1f, zoomMax = 1f) }; refreshProfiles() }
+    private fun recordingWouldSplit(targetFps: Int) =
+        state.value.recordingPhase in listOf(RecordingPhase.STARTING, RecordingPhase.RECORDING) && !recordingSurvivesChange(encoderMode, targetFps)
+    /** Reads what the other camera offers first, so that an unsupported quality does not end the session. */
+    @Synchronized fun setFacing(facing: CameraFacing) {
+        val request = ++facingRequest
+        if (facing == state.value.cameraFacing) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val profiles = runCatching { CameraProfileDiscovery.candidates(getApplication(), facing) }.getOrDefault(emptyList())
+            synchronized(this@FaroLinkViewModel) {
+                if (request != facingRequest) return@synchronized
+                val selected = state.value.selectedProfile
+                val profile = profileForCamera(selected, profiles)
+                if (recordingWouldSplit(profile.fps)) {
+                    update { it.copy(recordingMessage = "Detén la grabación para cambiar de cámara: a 60 FPS no puede continuar en el mismo vídeo.") }
+                    return@synchronized
+                }
+                val changed = profile != selected
+                if (changed) { fallbackProfile = null; stableFallbackProfile = null }
+                update { it.copy(cameraFacing = facing, zoomRatio = 1f, zoomMin = 1f, zoomMax = 1f, profiles = profiles, selectedProfile = profile,
+                    profilePending = if (changed) permitted else it.profilePending,
+                    profileStatus = when {
+                        profiles.isEmpty() -> "Sin perfiles detectados; revisa el permiso de cámara."
+                        changed -> "Esta cámara no ofrece la calidad anterior; se usará ${profile.width} × ${profile.height} a ${profile.fps} fps."
+                        else -> "Perfiles detectados; la compatibilidad se confirma al iniciar."
+                    }) }
+            }
+        }
+    }
     fun setZoomRange(min: Float, max: Float) {
         if (!isValidZoomRange(min, max)) return
         update { it.copy(zoomMin = min, zoomMax = max, zoomRatio = clampZoom(it.zoomRatio, min, max) ?: min) }
@@ -352,6 +383,10 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     }
     @Synchronized fun selectProfile(profile: VideoProfile) {
         if (state.value.profilePending || profile !in state.value.profiles || profile == state.value.selectedProfile) return
+        if (recordingWouldSplit(profile.fps)) {
+            update { it.copy(recordingMessage = "Detén la grabación para cambiar a esta calidad: no puede continuar en el mismo vídeo.") }
+            return
+        }
         fallbackProfile = if (permitted) lastWorkingProfile else null
         stableFallbackProfile = null
         update { it.copy(selectedProfile = profile, profilePending = permitted, profileStatus = if (permitted) "Aplicando calidad…" else "Calidad seleccionada; se confirmará al iniciar.") }

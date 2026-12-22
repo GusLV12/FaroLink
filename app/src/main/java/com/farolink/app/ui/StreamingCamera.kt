@@ -132,7 +132,7 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                         provider!!.bindToLifecycle(owner, selector, session)
                         boundSession = session
                     } else {
-                        val video = VideoCapture.withOutput(model.recorder)
+                        val video = model.videoCapture
                         camera = try {
                             provider!!.bindToLifecycle(owner, selector, preview, analysis, video).also { boundVideo = video; model.setRecordingSupported(true) }
                         } catch (_: IllegalArgumentException) {
