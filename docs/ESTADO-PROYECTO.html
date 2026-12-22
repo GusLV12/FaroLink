@@ -62,8 +62,11 @@ a { color: var(--accent); }
   <ul>
     <li>Comprobado el 21 de diciembre: Desktop pidió autorización, mostró vídeo al permitir y quedó sin vídeo al detener. El indicador de cámara del teléfono se apagó.</li>
     <li>Añadido el 21 de diciembre: si Desktop ya está abierto, una segunda ventana lo explica en lugar de fallar con un error de canal de la cámara virtual.</li>
-    <li>Añadido el 21 de diciembre: el asistente dice si ADB lo abrió un servicio de Windows, otro usuario o un programa de tu sesión, y qué hacer en cada caso. Falta comprobarlo con SuperDisplay usando el teléfono.</li>
-    <li>Sin medir: cuánto tarda en detenerse la cámara.</li>
+    <li>Añadido el 21 de diciembre: el asistente dice si ADB lo abrió un servicio de Windows, otro usuario o un programa de tu sesión, y qué hacer en cada caso. Ya reconoce a SuperDisplay por su nombre.</li>
+    <li>SuperDisplay y FaroLink: con el ADB de SuperDisplay abierto, FaroLink no accede al teléfono. Funciona tras pulsar Restablecer conexión, pero SuperDisplay vuelve a abrir ADB a los pocos segundos de conectar el teléfono.</li>
+    <li>Retirada del cable tras 8,6 minutos de vídeo: Desktop quitó la imagen con un aviso de error USB 121 alrededor de un segundo después del último fotograma. La reconexión posterior no llegó a probarse.</li>
+    <li>Sin explicar: una sesión dejó de recibir imagen a los siete segundos con el cable conectado.</li>
+    <li>Sin medir: cuánto tarda en apagarse la cámara del teléfono.</li>
     <li>Sin explicar: el error USB 31 que cortó la primera prueba prolongada. El registro <code>System</code> de Windows no tenía eventos en ese intervalo.</li>
   </ul>
 </section>
@@ -107,7 +110,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 21 de diciembre: 77 pruebas aprobadas (21 del protocolo, 49 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. Las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI, que no se ha instalado.</p>
+  <p>Ejecutada el 21 de diciembre: 80 pruebas aprobadas (21 del protocolo, 52 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. Las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI, que no se ha instalado y es anterior a los dos últimos arreglos USB.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cuatro casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen y cancelar si no llega ninguna. Las cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 10.</p>
@@ -116,12 +119,12 @@ a { color: var(--accent); }
 <section>
   <h2>Siguientes pasos propuestos</h2>
   <ol class="next">
-    <li>Repetir la retirada del cable y registrar horas, tiempos de parada y tiempos de recuperación.</li>
+    <li>Medir la reconexión tras retirar el cable, con SuperDisplay instalado.</li>
+    <li>Reproducir la congelación de los siete segundos y leer el registro del teléfono.</li>
     <li>Grabar con la cámara real a 60 FPS durante diez minutos y medir la sincronía del audio.</li>
     <li>Probar la revocación del vínculo en el teléfono.</li>
     <li>Probar la cámara virtual en una aplicación de videollamadas.</li>
     <li>Instalar y desinstalar el MSI en una PC limpia.</li>
-    <li>Conectar el teléfono con SuperDisplay activo y comprobar que el asistente lo nombra.</li>
   </ol>
 </section>
 
@@ -147,12 +150,12 @@ Parcial
 
 Pendiente
 - 19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3
-- Causa del error USB 31 y tiempos de parada
+- Causa del error USB 31, congelación a los siete segundos y tiempo de reconexión
 - Otros teléfonos, webcams UVC, videollamadas, PC limpia y firma de Android
 - Grabación con la cámara real a 60 FPS
 
 Verificación automática
-77 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias, APK y MSI generados. 10 pruebas instrumentadas aprobadas en el Motorola. Sin probar: instalación del MSI.</pre>
+80 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias, APK y MSI generados. 10 pruebas instrumentadas aprobadas en el Motorola. Sin probar: instalación del MSI.</pre>
 </section>
 
 <section>
