@@ -116,7 +116,7 @@ La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instruccione
 
 1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.14.msi`.
 2. Ejecútalo y acepta la solicitud de administrador de Windows si aparece. La actualización de una instalación por equipo puede requerir elevación.
-3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.14 y el mismo identificador de compilación que Android.
+3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.14.
 4. Para el Motorola probado se asoció manualmente WinUSB de Microsoft a la interfaz AOA `USB\VID_18D1&PID_2D01&MI_00`. El MSI no instala esa asociación. La configuración concreta se documenta a continuación y todavía no se ha validado en otro equipo.
 
 ### Asociación USB del equipo de laboratorio
@@ -125,7 +125,7 @@ La interfaz `USB\VID_18D1&PID_2D01&MI_00` pasó de no tener controlador (código
 
 El 22 de diciembre de 2026 se comprobó que la instancia actual del equipo de laboratorio ya no usa ese paquete, sino `superdisplay_aoap.inf`, instalado con SuperDisplay. Desinstalar SuperDisplay puede dejar a FaroLink sin controlador. La reversión siguiente corresponde al ajuste original. Consulta el [diseño de la reparación](docs/DISENO-REPARACION-WINUSB.md).
 
-Para revertirlo, en Administrador de dispositivos localiza solo la interfaz AOA `MI_00`, selecciona **Desinstalar dispositivo** y no retires paquetes compartidos de Microsoft. Con privilegios de administrador, elimina el valor `DeviceInterfaceGUIDs` únicamente si contiene exclusivamente el GUID indicado; no alteres otros valores ni la interfaz ADB. Revisa la instancia exacta antes de actuar. El registro de esta configuración de laboratorio está en `build/register-farolink-guid.log` mientras exista el directorio de compilación.
+Para revertirlo, en Administrador de dispositivos localiza solo la interfaz AOA `MI_00`, selecciona **Desinstalar dispositivo** y no retires paquetes compartidos de Microsoft. Con privilegios de administrador, elimina el valor `DeviceInterfaceGUIDs` únicamente si contiene exclusivamente el GUID indicado; no alteres otros valores ni la interfaz ADB. Revisa la instancia exacta antes de actuar.
 
 ### Teléfono Android
 
@@ -136,13 +136,13 @@ Para revertirlo, en Administrador de dispositivos localiza solo la interfaz AOA 
    adb install -r app\build\outputs\apk\debug\app-debug.apk
    ```
 
-3. Abre **FaroLink**, comprueba la versión e identificador y sigue el flujo de vinculación. La depuración ADB sirve para instalar y diagnosticar; la sesión FaroLink no se transporta mediante ADB. ADB puede mantener ocupado el dispositivo durante la negociación AOA y debe cerrarse temporalmente para probarla.
+3. Abre **FaroLink**, comprueba la versión y sigue el flujo de vinculación. Si ya tenías una versión firmada con otra clave, lee antes la advertencia de la guía: desinstalarla borra el vínculo. La depuración ADB sirve para instalar y diagnosticar; la sesión FaroLink no se transporta mediante ADB. ADB puede mantener ocupado el dispositivo durante la negociación AOA y debe cerrarse temporalmente para probarla.
 
 Los permisos para instalar APK y para usar la cámara se muestran en Android según la configuración del teléfono. El flujo físico completo aún está pendiente de verificación.
 
 ## Compilación y pruebas
 
-En Windows se necesitan Android SDK Platform 37, Gradle con JVM 25, un JDK 17 completo con `jpackage`, Visual Studio 2022 Build Tools con C++, CMake y acceso a las dependencias de desarrollo. `FAROLINK_JDK17` debe apuntar al JDK 17 completo. El script descarga libusb 1.0.29 si hace falta y comprueba su SHA-256.
+En Windows se necesitan Android SDK Platform 37, Gradle con JVM 25, un JDK 17 completo con `jpackage`, Visual Studio 2022 Build Tools con C++, CMake disponible en `PATH` y acceso a las dependencias de desarrollo. `FAROLINK_JDK17` debe apuntar al JDK 17 completo. El script descarga libusb 1.0.29 si hace falta y comprueba su SHA-256.
 
 ```powershell
 $env:FAROLINK_JDK17 = 'C:\ruta\al\jdk-17'

@@ -42,6 +42,10 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, guía de instalación:** se reescribió `INSTALACION.md` según el flujo actual y se corrigieron las instrucciones equivalentes del README.
+  - **Cambios:** avisa desde el inicio de que el MSI no incluye el controlador USB, y añade CMake, la firma del APK, la reconexión, cómo olvidar un vínculo y una tabla de problemas.
+  - **Validación:** los nombres de los botones coinciden con el código; los enlaces y las rutas existen; el comando que añade CMake funcionó, y Gradle aceptó el de compilación con `--dry-run`. No cambió código, por lo que no se repitieron las pruebas.
+  - **Límites:** nadie la ha seguido de principio a fin en una PC limpia.
 - **22 de diciembre de 2026, icono de Android:** el lanzador usa la lente con haz de luz de Desktop en lugar del robot de la plantilla, también como icono monocromo.
   - **Archivos:** `ic_launcher_background.xml` e `ic_launcher_foreground.xml`; la prueba está en `AppIconTest.kt`, de Desktop.
   - **Pruebas:** los colores coinciden con los de Desktop y todas las formas quedan dentro de la zona que ningún lanzador recorta.

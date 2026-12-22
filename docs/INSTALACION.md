@@ -1,70 +1,158 @@
 # Instalación de FaroLink en Android y Windows
 
-Guía para una persona o un asistente que prepara el entorno de laboratorio. El **APK se instala en Android**; en Windows se instala el **MSI**. La versión de referencia es 0.2.14. Este procedimiento no valida otros teléfonos ni una distribución pública.
+Guía para una persona o un asistente que prepara el entorno de laboratorio. El **MSI se instala en Windows** y el **APK, en Android**. La versión de referencia es 0.2.14.
+
+## Antes de empezar
+
+- **Controlador USB:** el MSI no instala el controlador que FaroLink necesita para comunicarse con el teléfono. En una PC nueva, la aplicación se abre, pero es probable que no conecte. Consulta [Controlador USB](#controlador-usb).
+- **Equipos probados:** solo una PC con Windows 11 y un Motorola One Fusion con Android 11. No se ha comprobado en una PC limpia ni con otros teléfonos.
+- **Compilaciones de laboratorio:** el MSI no está firmado y el APK es de depuración. Windows puede mostrar una advertencia de editor desconocido.
+
+Si ya tienes el MSI y el APK, pasa a [Instalar en Windows](#2-instalar-en-windows).
 
 ## Requisitos
 
-- Windows 11, un teléfono Android 8 o posterior compatible con Android Open Accessory y un cable USB de datos. Las pruebas físicas se realizaron con un Motorola One Fusion con Android 11.
-- Para compilar: Android SDK Platform 37 y Platform Tools, JVM 25 para el daemon de Gradle, JDK 17 completo con `jpackage`, Visual Studio 2022 Build Tools con C++, CMake y las dependencias del proyecto. La compilación puede necesitar conexión para descargar herramientas; la transmisión no usa red.
-- Abre PowerShell en la raíz del repositorio. Configura `FAROLINK_JDK17` con la ruta local del JDK 17; no cambies variables globales del sistema.
+Para usar FaroLink:
+
+- Windows 11 y permiso de administrador para instalar.
+- Un teléfono con Android 8 o posterior, compatible con Android Open Accessory (AOA).
+- La depuración USB activada en el teléfono. Por ahora es necesaria para conectar, no solo para instalar.
+- Un cable USB de datos. La transmisión no usa red.
+
+Para compilar:
+
+- Android SDK con Platform 37 y Platform Tools. Gradle lo localiza con `sdk.dir` en `local.properties`, que crea Android Studio, o con la variable `ANDROID_HOME`.
+- JDK 17 completo, con `jpackage`.
+- JVM 25 para el daemon de Gradle. Gradle intenta descargarla si no la encuentra.
+- Visual Studio 2022 Build Tools con C++ y CMake.
+- Conexión a internet la primera vez, para descargar dependencias.
 
 ## 1. Compilar y comprobar
 
-```powershell
-$env:FAROLINK_JDK17 = 'C:\ruta\al\jdk-17'
-.\gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --no-daemon --console=plain
-```
+Abre PowerShell en la raíz del repositorio. Las variables siguientes solo afectan a esa ventana.
 
-Comprueba que Gradle termina con `BUILD SUCCESSFUL`. La compilación de Desktop ejecuta también las pruebas nativas. Los artefactos resultantes son:
+1. Indica la ruta del JDK 17:
 
-- Android: `app\build\outputs\apk\debug\app-debug.apk`.
-- Windows: `desktop\build\compose\binaries\main\msi\FaroLink-0.2.14.msi`.
+   ```powershell
+   $env:FAROLINK_JDK17 = 'C:\ruta\al\jdk-17'
+   ```
 
-El APK de depuración y el MSI son para laboratorio; no son instaladores firmados para una distribución pública. Genera ambos desde el mismo estado del código. Para compararlos o entregarlos, consulta `Get-FileHash -Algorithm SHA256` sobre cada archivo.
+2. Si `cmake --version` no responde, añade el CMake que incluye Visual Studio:
+
+   ```powershell
+   $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -property installationPath
+   $env:PATH = "$vs\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin;$env:PATH"
+   ```
+
+3. Compila y ejecuta las pruebas:
+
+   ```powershell
+   .\gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --no-daemon --console=plain
+   ```
+
+El resultado debe terminar con `BUILD SUCCESSFUL`. La compilación de Desktop ejecuta también las pruebas nativas. Los archivos generados son:
+
+- Windows: `desktop\build\compose\binaries\main\msi\FaroLink-0.2.14.msi`
+- Android: `app\build\outputs\apk\debug\app-debug.apk`
+
+Si vas a entregarlos, genera ambos desde el mismo estado del código y anota su huella con `Get-FileHash -Algorithm SHA256`.
 
 ## 2. Instalar en Windows
 
-1. Cierra FaroLink Desktop y cualquier aplicación que esté usando la cámara virtual.
-2. Ejecuta `desktop\build\compose\binaries\main\msi\FaroLink-0.2.14.msi` y sigue el asistente. Acepta la elevación de Windows cuando corresponda.
-3. Abre **FaroLink** desde el menú Inicio y comprueba que indica la versión 0.2.14. Si se requiere iniciarlo desde PowerShell, usa `Start-Process 'C:\Program Files\FaroLink\FaroLink.exe'` cuando esa sea la ruta instalada.
-4. Si Windows Installer informa que ya existe otra compilación con la misma versión (error 1638), no desinstales ni elimines datos automáticamente. Revisa la instalación y genera una versión de actualización superior antes de reinstalar.
+1. Cierra FaroLink Desktop y cualquier aplicación que esté usando su cámara virtual.
+2. Ejecuta el MSI, sigue el asistente hasta el final y acepta el permiso de administrador. Si no ves la petición, busca un escudo parpadeando en la barra de tareas:
 
-El MSI instala la aplicación y el componente de cámara virtual, pero **no instala el controlador AOA**. En el equipo de laboratorio se asoció WinUSB de Microsoft a `USB\VID_18D1&PID_2D01&MI_00` y se configuró su identificador de interfaz; actualmente usa el controlador de accesorio que instala SuperDisplay, por lo que desinstalar ese programa puede impedir la conexión. FaroLink requiere por ahora la depuración USB activada en el teléfono. Los detalles y la reversión están en la sección «Asociación USB del equipo de laboratorio» del README. No modifiques `MI_01`, no desactives la comprobación de firmas y no supongas que otro equipo tiene la misma asociación.
+   ```powershell
+   Start-Process .\desktop\build\compose\binaries\main\msi\FaroLink-0.2.14.msi
+   ```
+
+3. Abre **FaroLink** desde Inicio. El título de la ventana debe empezar por **FaroLink Desktop 0.2.14**.
+
+**Actualizar:** instala un MSI con una versión superior; reemplaza a la anterior. Los teléfonos vinculados se guardan aparte, en `%LOCALAPPDATA%\FaroLink`. En la actualización de 0.2.12 a 0.2.13 se conservaron.
+
+**Error 1638:** ya hay otra compilación instalada con la misma versión. No desinstales ni borres datos: genera un MSI con una versión superior.
 
 ## 3. Instalar en Android
 
-1. Conecta el teléfono con el cable de datos, desbloquéalo y habilita la depuración USB si vas a usar ADB. Acepta en el teléfono la huella de la PC cuando Android la muestre.
-2. Localiza `adb.exe` en `platform-tools` del Android SDK. Si está en `PATH`, ejecuta:
+> **Si FaroLink ya está instalado en el teléfono:** un APK compilado en otra PC suele tener otra firma, y Android lo rechaza con `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Desinstalar la aplicación anterior borra su vínculo con la PC. Conserva la que tienes si funciona, o compila con la misma clave.
+
+1. En el teléfono, activa las opciones de desarrollador y la **depuración USB**. La ubicación depende del fabricante.
+2. Conecta el cable, desbloquea el teléfono y acepta la huella de la PC cuando Android la muestre.
+3. Instala el APK. Si `adb` no está en `PATH`, usa la ruta completa a `platform-tools\adb.exe` del Android SDK:
 
    ```powershell
    adb devices
    adb install -r app\build\outputs\apk\debug\app-debug.apk
    ```
 
-   `adb devices` debe mostrar el teléfono como `device` y la instalación debe responder `Success`. Si aparece `unauthorized`, confirma la depuración en el teléfono. La opción `-r` actualiza sin borrar deliberadamente los datos de la aplicación.
-3. Abre **FaroLink** en Android y comprueba la versión y el identificador de compilación frente a Desktop. Concede el permiso de cámara cuando lo solicite el flujo de la aplicación.
-4. Antes de probar AOA, si ADB mantiene ocupado el USB, detén su servidor con `adb kill-server`. Esto también finaliza otras sesiones ADB activas; coordínalo si se están utilizando. ADB sirve para instalación y diagnóstico, no transporta el vídeo de FaroLink.
+   `adb devices` debe mostrar el teléfono como `device`, y la instalación debe responder `Success`. Si aparece `unauthorized`, acepta la depuración en el teléfono.
+4. Abre **FaroLink** en Android y comprueba la versión.
 
-También puedes transferir el APK al teléfono e instalarlo manualmente siguiendo los permisos de instalación que muestre Android.
+También puedes copiar el APK al teléfono y abrirlo allí, con los permisos de instalación que pida Android.
 
-## 4. Vincular y verificar
+ADB solo sirve para instalar y diagnosticar; no transporta el vídeo. Mientras está abierto puede bloquear la conexión de FaroLink, y el paso siguiente explica cómo cerrarlo.
 
-1. Abre FaroLink Desktop y FaroLink en el teléfono. En Desktop elige **Modo seguro FaroLink**; en Android escanea el QR antes de que caduque.
-2. Compara la huella que muestra Android con la de la PC y confírmala solo si coincide. Acepta el permiso de accesorio USB si Android lo solicita.
-3. En Desktop, selecciona **Permitir** o **Rechazar**. La cámara de transmisión solo debe iniciarse después de permitir. Para una PC ya vinculada, usa los botones de reconexión y vuelve a autorizar salvo que hayas activado explícitamente la autorización recordada.
-4. Comprueba la vista previa y el vídeo en Desktop. Si se utiliza la cámara virtual, selecciona **FaroLink** en la aplicación de Windows o en el navegador. Prueba **Detener transmisión** y verifica que el vídeo desaparece.
+## 4. Vincular el teléfono
 
-   Windows permite por defecto una sola aplicación por cámara. Si la segunda no puede abrir FaroLink, cierra la primera. Las versiones recientes de Windows 11 tienen la opción **Permitir que varias aplicaciones usen la cámara al mismo tiempo**, en **Configuración > Bluetooth y dispositivos > Cámaras > opciones avanzadas**; no se ha comprobado con la cámara virtual de FaroLink.
+1. Conecta el teléfono y abre FaroLink en ambos equipos.
+2. En la PC, pulsa **Restablecer conexión**. Cierra ADB, lo que también corta otras aplicaciones que lo estén usando, y conserva los teléfonos vinculados.
+3. En la PC, pulsa **Modo seguro FaroLink** para mostrar el QR. Vence en 5 minutos.
+4. En el teléfono, pulsa **Elegir modo de conexión** y **Usar modo seguro**, concede el permiso de cámara y escanea el QR.
+5. Compara la huella completa con la de la PC. Pulsa **Coincide, conectar** solo si son iguales. Acepta el acceso al accesorio USB si Android lo pide.
+6. En la PC, pulsa **Permitir**. La transmisión no empieza antes. Si activas **Recordar este dispositivo**, las próximas conexiones de ese teléfono se autorizan sin preguntar.
 
-Si aparece un error de acceso USB, cierra las aplicaciones que puedan usar el dispositivo y revisa el controlador y la conexión. FaroLink reintenta el acceso durante un tiempo limitado; no se deben cerrar procesos ajenos ni modificar controladores de forma automática. Las opciones de 60 FPS son experimentales: se deben comparar los FPS de captura, codificación, envío y recepción; las pruebas prolongadas y la recuperación tras desconectar el cable aún están pendientes.
+**Para comprobarlo:** el vídeo debe verse en la PC. Pulsa **Detener transmisión** en el teléfono; la imagen y el indicador de cámara deben apagarse.
 
-## 5. Pruebas instrumentadas opcionales
+### Volver a conectar
 
-Con el Motorola conectado y ADB autorizado, instala el APK de pruebas y ejecuta:
+Conectar el cable no basta para recuperar el vídeo:
+
+1. En la PC, pulsa **Restablecer conexión** y después **Reconectar teléfono vinculado**.
+2. En el teléfono, pulsa **Reconectar con PC vinculada**.
+
+### Quitar un vínculo
+
+En la PC, busca el teléfono en **Dispositivos vinculados** y pulsa **Olvidar**. En el teléfono, usa **Olvidar PC**. Para volver a conectar hará falta otro QR.
+
+## 5. Usar FaroLink como cámara
+
+1. En la PC, pulsa **Activar cámara virtual** si está desactivada.
+2. En la aplicación de Windows o en el navegador, elige la cámara **FaroLink**.
+
+Windows permite por defecto una sola aplicación por cámara. Si la segunda no puede abrir FaroLink, cierra la primera. Las versiones recientes de Windows 11 tienen la opción **Permitir que varias aplicaciones usen la cámara al mismo tiempo**, en **Configuración > Bluetooth y dispositivos > Cámaras > opciones avanzadas**; no se ha comprobado con la cámara virtual de FaroLink.
+
+Los perfiles de 60 FPS son experimentales.
+
+## Si no conecta
+
+En la PC, abre **Asistente de conexión** y pulsa **Actualizar**. Explica el estado de ADB y del controlador sin cambiar nada en Windows, y **Copiar informe** reúne los datos para pedir ayuda.
+
+| Qué ocurre | Qué hacer |
+| --- | --- |
+| Acceso denegado o ADB abierto | Pulsa **Restablecer conexión** y conecta enseguida. Algunos programas, como SuperDisplay, vuelven a abrir ADB a los pocos segundos. |
+| Falta WinUSB o el controlador | Consulta [Controlador USB](#controlador-usb). |
+| El teléfono solo aparece para transferir archivos | Activa la depuración USB. |
+| Errores 31, 121, 433 o 1167 | Se cortó la comunicación. Revisa el cable y sigue [Volver a conectar](#volver-a-conectar). |
+| «FaroLink Desktop ya está abierto» | Usa la ventana que ya tienes. Si la acabas de cerrar, espera unos segundos y pulsa **Reintentar**. |
+
+No cierres procesos que no reconozcas ni cambies controladores para probar.
+
+## Controlador USB
+
+FaroLink necesita que Windows asocie un controlador compatible con WinUSB a la interfaz `USB\VID_18D1&PID_2D01&MI_00`, que aparece cuando el teléfono entra en modo accesorio.
+
+- **En la PC de laboratorio** se usa el controlador que instaló SuperDisplay. Desinstalar ese programa puede impedir la conexión.
+- **En otra PC** no hay todavía una instalación automática. El ajuste manual que se hizo originalmente y su reversión están en la sección «Asociación USB del equipo de laboratorio» del [README](../README.md). El [diseño de la reparación](DISENO-REPARACION-WINUSB.md) describe la solución prevista.
+
+No modifiques `MI_01`, que corresponde a ADB, ni desactives la comprobación de firmas de Windows.
+
+## Pruebas instrumentadas opcionales
+
+Se ejecutan en el teléfono, con ADB autorizado. Abren pantallas y usan los datos de la aplicación instalada, así que es preferible un teléfono de pruebas. El APK de la aplicación y el de pruebas deben tener la misma firma.
 
 ```powershell
 adb install -r -t app\build\outputs\apk\androidTest\debug\app-debug-androidTest.apk
 adb shell am instrument -w com.farolink.app.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Comprueba que el resultado termine en `OK` y registra por separado las pruebas físicas de conexión, rechazo, orientación y rendimiento. Las pruebas instrumentadas no demuestran por sí mismas que una transmisión de 60 FPS sea estable.
+El resultado debe terminar en `OK`. Estas pruebas no sustituyen la comprobación física de la conexión, la orientación o el rendimiento.
