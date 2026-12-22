@@ -1,5 +1,6 @@
 package com.farolink.desktop
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
@@ -41,8 +42,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -56,8 +61,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Typography
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -87,7 +94,7 @@ fun main() = application {
 @Composable
 private fun AlreadyOpenWindow(onRetry: () -> Unit, onClose: () -> Unit) {
     Window(onCloseRequest = onClose, title = "FaroLink Desktop", icon = remember { AppIcon.render(256).toPainter() }, state = rememberWindowState(width = 520.dp, height = 320.dp)) {
-        FaroDesktopTheme {
+        FaroDesktopTheme(remember { windowsTextScale() }) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("FaroLink Desktop ya está abierto", style = MaterialTheme.typography.titleLarge)
                 Text("Usa la ventana que ya tienes abierta; puedes encontrarla en la barra de tareas. Solo una ventana puede usar la cámara virtual y el teléfono.")
@@ -111,7 +118,7 @@ private fun DesktopWindow(onClose: () -> Unit) {
         val timer = javax.swing.Timer(33) { state = model.state(); assistantState = assistant.state() }.apply { start() }
         onDispose { timer.stop(); model.close() }
     }
-    Window(onCloseRequest = { model.close(); onClose() }, title = "FaroLink Desktop ${BuildInfo.VERSION} · ${BuildInfo.ID}", icon = remember { AppIcon.render(256).toPainter() }) { FaroDesktopTheme { DesktopScreen(state, model, assistantState, assistant) } }
+    Window(onCloseRequest = { model.close(); onClose() }, title = "FaroLink Desktop ${BuildInfo.VERSION} · ${BuildInfo.ID}", icon = remember { AppIcon.render(256).toPainter() }) { FaroDesktopTheme(remember { windowsTextScale() }) { DesktopScreen(state, model, assistantState, assistant) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -169,10 +176,12 @@ private fun DesktopHeader(state: DesktopUiState, model: DesktopViewModel) {
             Text("USB · Compilación ${BuildInfo.ID}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    val status: @Composable () -> Unit = { AssistChip(onClick = {}, label = { Text(if (state.session == com.farolink.protocol.SessionState.TRANSMITTING) "● Cámara activa" else "● Cámara apagada") }) }
+    val status: @Composable () -> Unit = { Surface(shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Text(if (state.session == com.farolink.protocol.SessionState.TRANSMITTING) "● Cámara activa" else "● Cámara apagada", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+    } }
     val settings: @Composable () -> Unit = { OutlinedButton(onClick = { model.showSettings(true) }) { IconLabel(DesktopIcons.Settings, "Ajustes") } }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 650.dp) {
+        if (maxWidth >= 650.dp * LocalTextScale.current) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f)) { title() }
                 status(); settings()
@@ -214,8 +223,9 @@ private fun ConnectionAssistantPane(state: AssistantState, assistant: Connection
             val groups = assistantDeviceGroups(state.devices, state.selected, showOtherDevices)
             if (state.devices.isEmpty()) Text("No hay dispositivos USB en la lista. Pulsa Actualizar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
             groups.visible.forEach { device ->
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.material3.RadioButton(selected = device.id == state.selected, onClick = { assistant.select(device.id) })
+                val selected = device.id == state.selected
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton) { assistant.select(device.id) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    androidx.compose.material3.RadioButton(selected = selected, onClick = null)
                     Column(Modifier.weight(1f)) {
                         Text("${CompatibilityProfiles.label(device)} · ${device.id}", fontWeight = if (CompatibilityProfiles.isPhoneCandidate(device)) FontWeight.SemiBold else FontWeight.Normal)
                         Text(device.description.ifBlank { "Sin descripción" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -336,7 +346,7 @@ private fun MonitorPane(state: DesktopUiState, model: DesktopViewModel) {
 @Composable
 private fun ResponsivePanels(firstWeight: Float = 1f, secondWeight: Float = 1f, first: @Composable () -> Unit, second: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth < 760.dp) {
+        if (maxWidth < 760.dp * LocalTextScale.current) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) { first(); second() }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -359,7 +369,7 @@ private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
                     Text(device.displayName)
                     Text(if (device.automaticallyApprove) "Autorización automática activada" else "Pedir permiso en cada sesión", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { forgetting = device }) { Text("Olvidar") }
+                TextButton(onClick = { forgetting = device }, modifier = Modifier.semantics { contentDescription = "Olvidar ${device.displayName}" }) { Text("Olvidar") }
             }
         }
     }
@@ -367,7 +377,7 @@ private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
         AlertDialog(
             onDismissRequest = { forgetting = null },
             title = { Text("¿Olvidar ${device.displayName}?") },
-            text = { Text("Si está transmitiendo, la cámara se detendrá. Para volver a usar este teléfono tendrás que escanear un QR nuevo.") },
+            text = { Text("Si está transmitiendo, la cámara se detendrá. Para volver a usar este teléfono tendrás que escanear un QR nuevo.", Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { Button(onClick = { forgetting = null; model.forget(device.id) }) { Text("Olvidar teléfono") } },
             dismissButton = { OutlinedButton(onClick = { forgetting = null }) { Text("Cancelar") } },
         )
@@ -377,7 +387,7 @@ private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
 /** The text already names the action, so the icon stays silent for screen readers. */
 @Composable
 private fun IconLabel(icon: ImageVector, text: String) {
-    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp * LocalTextScale.current))
     Text(text, modifier = Modifier.padding(start = 8.dp))
 }
 
@@ -394,7 +404,14 @@ private fun AuthorizationDialog(request: AuthorizationRequest, model: DesktopVie
     AlertDialog(
         onDismissRequest = { model.decideAuthorization(false, false, request.sessionId) },
         title = { Text("¿Permitir la cámara de ${request.deviceName}?") },
-        text = { Column { Text("Huella: ${request.fingerprint.take(24)}…"); Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(rememberDevice, { rememberDevice = it }); Text("Recordar este dispositivo") } } },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("Huella: ${request.fingerprint.take(24)}…")
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(rememberDevice, role = Role.Checkbox) { rememberDevice = it }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Checkbox(rememberDevice, onCheckedChange = null); Text("Recordar este dispositivo")
+                }
+            }
+        },
         confirmButton = { Button(onClick = { model.decideAuthorization(true, rememberDevice, request.sessionId) }) { Text("Permitir") } },
         dismissButton = { OutlinedButton(onClick = { model.decideAuthorization(false, false, request.sessionId) }) { Text("Rechazar") } },
     )
@@ -406,7 +423,7 @@ private fun SettingsDialog(state: DesktopUiState, model: DesktopViewModel) {
     AlertDialog(
         onDismissRequest = { model.showSettings(false) },
         title = { Text("Ajustes") },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { OutlinedTextField(value = pcName, onValueChange = { pcName = it.take(48) }, label = { Text("Nombre de la PC") }, singleLine = true); Text("Los dispositivos recordados se guardan solo en almacenamiento seguro.") } },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { OutlinedTextField(value = pcName, onValueChange = { pcName = it.take(48) }, label = { Text("Nombre de la PC") }, singleLine = true); Text("Los dispositivos recordados se guardan solo en almacenamiento seguro.") } },
         confirmButton = { Button(onClick = { model.setPcName(pcName); model.showSettings(false) }) { Text("Guardar") } },
     )
 }
@@ -414,12 +431,14 @@ private fun SettingsDialog(state: DesktopUiState, model: DesktopViewModel) {
 private val FaroDesktopLight = lightColorScheme(primary = Color(0xFF126B4D), primaryContainer = Color(0xFFD7F3E3), secondaryContainer = Color(0xFFE0EEE5), surface = Color(0xFFF8FBF8), surfaceVariant = Color(0xFFE8F0EA), error = Color(0xFFB3261E))
 
 @Composable
-internal fun FaroDesktopTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = FaroDesktopLight, content = content)
+internal fun FaroDesktopTheme(textScale: Float = 1f, content: @Composable () -> Unit) = CompositionLocalProvider(LocalTextScale provides textScale) {
+    MaterialTheme(colorScheme = FaroDesktopLight, typography = remember(textScale) { Typography().scaled(textScale) }, content = content)
+}
 
 @Composable
 private fun QrCode(value: String) {
     val matrix = remember(value) { MultiFormatWriter().encode(value, BarcodeFormat.QR_CODE, 41, 41) }
-    Canvas(Modifier.sizeIn(maxWidth = 220.dp).fillMaxWidth().aspectRatio(1f)) {
+    Canvas(Modifier.sizeIn(maxWidth = 220.dp).fillMaxWidth().aspectRatio(1f).semantics { contentDescription = "Código QR para vincular el teléfono" }) {
         drawRect(Color.White)
         val cell = size.width / matrix.width
         for (x in 0 until matrix.width) for (y in 0 until matrix.height) if (matrix[x, y]) {

@@ -61,7 +61,8 @@ compose.desktop {
             packageVersion = "0.2.14"
             vendor = "FaroLink"
             description = "Cámara privada por USB"
-            modules("jdk.crypto.ec", "jdk.unsupported")
+            // jdk.accessibility holds the bridge that Windows screen readers use.
+            modules("jdk.accessibility", "jdk.crypto.ec", "jdk.unsupported")
             windows {
                 menu = true
                 shortcut = true
