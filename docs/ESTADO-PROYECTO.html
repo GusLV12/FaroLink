@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>FaroLink: estado del proyecto</title>
+<style>
+:root {
+  --bg: #f8fbf8; --panel: #e8f0ea; --text: #15211b; --muted: #4d6357; --line: #c8d6cc;
+  --accent: #126b4d; --on-accent: #fff; --ok: #126b4d; --part: #7a5200; --open: #a3261e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101715; --panel: #1b2721; --text: #e3ebe6; --muted: #b0ccbc; --line: #354b3e;
+    --accent: #70d5ad; --on-accent: #003824; --ok: #70d5ad; --part: #f0c069; --open: #ffb4ab;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.55 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 960px; margin: 0 auto; padding: 40px 20px 64px; }
+h1 { font-size: 2rem; line-height: 1.2; margin: 0 0 8px; }
+h2 { font-size: 1.3rem; margin: 44px 0 12px; }
+h3 { font-size: 1rem; margin: 24px 0 6px; }
+p { max-width: 72ch; margin: 0 0 12px; }
+.meta { color: var(--muted); }
+.lead { font-size: 1.1rem; margin-top: 20px; }
+code { font: .88em Consolas, monospace; overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); }
+thead th { color: var(--muted); font-size: .88rem; font-weight: 600; }
+tbody th { font-weight: 600; }
+.areas { min-width: 680px; }
+.areas tbody th { width: 21%; }
+.areas td:nth-child(2) { width: 14%; white-space: nowrap; }
+.num td { font-variant-numeric: tabular-nums; }
+.ok, .part, .open { font-weight: 600; }
+.ok { color: var(--ok); } .part { color: var(--part); } .open { color: var(--open); }
+li { margin-bottom: 8px; max-width: 76ch; }
+ul, ol { padding-left: 22px; margin: 0 0 12px; }
+.next { background: var(--panel); padding: 18px 22px 10px 42px; border-radius: 8px; }
+.copybar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
+button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
+button:focus-visible, a:focus-visible, pre:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+pre { margin: 0; padding: 18px; background: var(--panel); border-radius: 8px; white-space: pre-wrap; overflow-wrap: anywhere; font: .88rem/1.55 Consolas, monospace; }
+a { color: var(--accent); }
+@media print { button { display: none; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>FaroLink: estado del proyecto</h1>
+  <p class="meta">21 de diciembre de 2026. Versión 0.2.12, código en el commit <code>d46c75a</code>.</p>
+  <p class="lead">FaroLink usa la cámara de un teléfono Android como cámara de Windows por USB. El flujo principal funciona en el equipo de laboratorio. Sigue siendo un prototipo: ninguna de las 19 tareas de la lista de pendientes está cerrada y solo se ha probado un modelo de teléfono.</p>
+</header>
+
+<section>
+  <h2>Qué se está haciendo</h2>
+  <p>El trabajo actual es validar la prioridad 1: conexión USB, privacidad y parada de la cámara. Los últimos cambios de código mejoraron la recuperación de la conexión y la explicación de los errores de Windows. El 21 de diciembre se hizo otra comprobación física y se revisó, sin encontrar la causa, una interrupción USB del día 18.</p>
+  <ul>
+    <li>Comprobado el 21 de diciembre: Desktop pidió autorización, mostró vídeo al permitir y quedó sin vídeo al detener. El indicador de cámara del teléfono se apagó.</li>
+    <li>Sin medir: cuánto tarda en detenerse la cámara.</li>
+    <li>Sin explicar: el error USB 31 que cortó la primera prueba prolongada. El registro <code>System</code> de Windows no tenía eventos en ese intervalo.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Avance por área</h2>
+  <p>«Probado» significa observado en el equipo de laboratorio, no garantizado en otros equipos.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Avance por área">
+  <table class="areas">
+    <thead><tr><th scope="col">Área</th><th scope="col">Estado</th><th scope="col">Qué hay</th><th scope="col">Qué falta</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Vídeo por USB</th><td class="ok">Probado</td><td>Canal cifrado con TLS 1.3. Más de diez minutos seguidos a 30 FPS de promedio.</td><td>Explicar la interrupción anterior y probar otros equipos.</td></tr>
+      <tr><th scope="row">Autorización y parada</th><td class="part">Parcial</td><td>Permitir, rechazar, detener, bloquear el teléfono y cerrar Desktop funcionaron en pruebas físicas.</td><td>Revocación física y tiempos de parada.</td></tr>
+      <tr><th scope="row">Reconexión del cable</th><td class="part">Parcial</td><td>El vídeo volvió con Restablecer conexión y Reconectar.</td><td>El primer intento falló. No está probada la reconexión automática.</td></tr>
+      <tr><th scope="row">Cámara virtual</th><td class="part">Parcial</td><td>Vídeo visto en Cámara de Windows y en Brave, por separado.</td><td>Videollamadas y uso desde dos aplicaciones, que produjo un error.</td></tr>
+      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local y micrófono del teléfono confirmados. Audio de Windows implementado.</td><td>Cambio de cámara al grabar, 60 FPS con cámara real, audio de Windows y sincronía.</td></tr>
+      <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Se midieron unos 59 FPS de captura y 38,5 recibidos en 1080p.</td><td>Prueba de diez minutos, estabilidad y zoom.</td></tr>
+      <tr><th scope="row">Otros teléfonos</th><td class="open">Pendiente</td><td>Asistente que detecta teléfonos Android candidatos.</td><td>Solo se ha probado el Motorola One Fusion.</td></tr>
+      <tr><th scope="row">Webcams USB (UVC)</th><td class="open">Pendiente</td><td>Guía en el selector.</td><td>Detección, selección y captura.</td></tr>
+      <tr><th scope="row">Instalación y firma</th><td class="open">Pendiente</td><td>MSI y APK de laboratorio.</td><td>PC limpia, retirada del MSI, controlador WinUSB y recuperar la clave de firma de Android.</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Pruebas prolongadas de USB</h2>
+  <p>Ambas se hicieron el 18 de diciembre con el Motorola One Fusion. Los contadores son los que muestra Desktop.</p>
+  <div class="scroll" tabindex="0" role="region" aria-label="Pruebas prolongadas de USB">
+  <table class="num">
+    <thead><tr><th scope="col">Medida</th><th scope="col">Primera, <code>384e35bd8924</code></th><th scope="col">Segunda, <code>5cc4be5650d2</code></th></tr></thead>
+    <tbody>
+      <tr><th scope="row">Resultado</th><td class="open">Interrumpida, error USB 31</td><td class="ok">Más de diez minutos</td></tr>
+      <tr><th scope="row">Último contador de fotogramas</th><td>9.798</td><td>18.686</td></tr>
+      <tr><th scope="row">FPS de promedio</th><td>30,0</td><td>30,0</td></tr>
+      <tr><th scope="row">Pausa máxima</th><td>96 ms</td><td>489 ms</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section>
+  <h2>Verificación automática</h2>
+  <p>Ejecutada desde cero el 21 de diciembre: 64 pruebas aprobadas (21 del protocolo, 36 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. Las pruebas instrumentadas compilaron, pero no se ejecutaron en el teléfono. No se generó un MSI ni se ejecutaron las pruebas nativas.</p>
+  <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --rerun-tasks --no-daemon --console=plain</code></p>
+  <h3>Faltan pruebas en el repositorio</h3>
+  <p>El README cita 13 pruebas instrumentadas, cuatro de ellas sobre la grabación a 60 FPS. En el repositorio hay seis y ninguna cubre <code>StreamRecorder</code>; el historial de Git tampoco las contiene. Hoy ese código no tiene una prueba que se pueda repetir desde el repositorio.</p>
+</section>
+
+<section>
+  <h2>Siguientes pasos propuestos</h2>
+  <ol class="next">
+    <li>Repetir la retirada del cable y registrar horas, tiempos de parada y tiempos de recuperación.</li>
+    <li>Recuperar o reescribir las pruebas de <code>StreamRecorder</code> y subirlas.</li>
+    <li>Probar la revocación del vínculo en el teléfono.</li>
+    <li>Probar la cámara virtual en una aplicación de videollamadas.</li>
+    <li>Instalar y desinstalar el MSI en una PC limpia.</li>
+    <li>Corregir el README, que todavía dice en algunas secciones que no hay grabación ni audio.</li>
+  </ol>
+</section>
+
+<section>
+  <h2>Resumen para copiar</h2>
+  <div class="copybar"><button type="button" id="copy">Copiar resumen</button><span id="status" role="status" class="meta"></span></div>
+<pre id="summary" tabindex="0">FaroLink: estado al 21 de diciembre de 2026
+Versión 0.2.12, código en el commit d46c75a
+
+En curso
+Validación de la prioridad 1: conexión USB, privacidad y parada de la cámara.
+
+Probado en laboratorio
+- Vídeo por USB cifrado, más de diez minutos a 30 FPS de promedio
+- Permitir, rechazar y detener la cámara
+- Cámara virtual en Cámara de Windows y Brave, por separado
+- Grabación local y micrófono del teléfono
+
+Parcial
+- Reconexión del cable: requiere Restablecer conexión y Reconectar
+- 60 FPS: experimental
+- Audio de Windows: implementado, sin validar
+
+Pendiente
+- 19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3
+- Causa del error USB 31 y tiempos de parada
+- Otros teléfonos, webcams UVC, videollamadas, PC limpia y firma de Android
+- Pruebas de StreamRecorder, que no están en el repositorio
+
+Verificación automática
+64 pruebas aprobadas, lint sin errores y con 37 advertencias, APK compilado. Sin ejecutar: pruebas instrumentadas, pruebas nativas y MSI.</pre>
+</section>
+
+<section>
+  <h2>Fuentes</h2>
+  <p><a href="PENDIENTES.md">Pendientes</a>, <a href="AUDITORIA-CONEXION-USB.md">auditoría USB</a>, <a href="DIAGNOSTICO-USB-2026-12-18.md">diagnóstico USB</a>, <a href="INSTALACION.md">instalación</a> y <a href="../README.md">README</a>. Esta página es una foto de la fecha indicada y no se actualiza sola.</p>
+</section>
+</main>
+<script>
+document.getElementById('copy').addEventListener('click', async () => {
+  const source = document.getElementById('summary');
+  const status = document.getElementById('status');
+  let copied = false;
+  try {
+    await navigator.clipboard.writeText(source.textContent);
+    copied = true;
+  } catch {
+    const selection = getSelection();
+    selection.selectAllChildren(source);
+    copied = document.execCommand('copy');
+    if (copied) selection.removeAllRanges();
+  }
+  status.textContent = copied ? 'Copiado' : 'Texto seleccionado: pulsa Ctrl+C';
+});
+</script>
+</body>
+</html>
