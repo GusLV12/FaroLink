@@ -29,7 +29,7 @@ El APK de depuración y el MSI son para laboratorio; no son instaladores firmado
 3. Abre **FaroLink** desde el menú Inicio y comprueba que indica la versión 0.2.13. Si se requiere iniciarlo desde PowerShell, usa `Start-Process 'C:\Program Files\FaroLink\FaroLink.exe'` cuando esa sea la ruta instalada.
 4. Si Windows Installer informa que ya existe otra compilación con la misma versión (error 1638), no desinstales ni elimines datos automáticamente. Revisa la instalación y genera una versión de actualización superior antes de reinstalar.
 
-El MSI instala la aplicación y el componente de cámara virtual, pero **no instala el controlador AOA**. En el equipo de laboratorio se asoció WinUSB de Microsoft a `USB\VID_18D1&PID_2D01&MI_00` y se configuró su identificador de interfaz. Los detalles y la reversión están en la sección «Asociación USB del equipo de laboratorio» del README. No modifiques `MI_01`, no desactives la comprobación de firmas y no supongas que otro equipo tiene la misma asociación.
+El MSI instala la aplicación y el componente de cámara virtual, pero **no instala el controlador AOA**. En el equipo de laboratorio se asoció WinUSB de Microsoft a `USB\VID_18D1&PID_2D01&MI_00` y se configuró su identificador de interfaz; actualmente usa el controlador de accesorio que instala SuperDisplay, por lo que desinstalar ese programa puede impedir la conexión. FaroLink requiere por ahora la depuración USB activada en el teléfono. Los detalles y la reversión están en la sección «Asociación USB del equipo de laboratorio» del README. No modifiques `MI_01`, no desactives la comprobación de firmas y no supongas que otro equipo tiene la misma asociación.
 
 ## 3. Instalar en Android
 

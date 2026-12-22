@@ -123,6 +123,8 @@ La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instruccione
 
 La interfaz `USB\VID_18D1&PID_2D01&MI_00` pasó de no tener controlador (código 28) a usar `winusb.inf` de Microsoft. En su clave `Device Parameters` se agregó el valor `DeviceInterfaceGUIDs` de tipo `REG_MULTI_SZ`, con el único GUID `{79D82357-D1A6-4CC3-9F32-2D8AD15E5007}`. La interfaz `MI_01` de ADB no se modificó. El ajuste está ligado a esta instancia y puede requerirse de nuevo en otro puerto.
 
+El 22 de diciembre de 2026 se comprobó que la instancia actual del equipo de laboratorio ya no usa ese paquete, sino `superdisplay_aoap.inf`, instalado con SuperDisplay. Desinstalar SuperDisplay puede dejar a FaroLink sin controlador. La reversión siguiente corresponde al ajuste original. Consulta el [diseño de la reparación](docs/DISENO-REPARACION-WINUSB.md).
+
 Para revertirlo, en Administrador de dispositivos localiza solo la interfaz AOA `MI_00`, selecciona **Desinstalar dispositivo** y no retires paquetes compartidos de Microsoft. Con privilegios de administrador, elimina el valor `DeviceInterfaceGUIDs` únicamente si contiene exclusivamente el GUID indicado; no alteres otros valores ni la interfaz ADB. Revisa la instancia exacta antes de actuar. El registro de esta configuración de laboratorio está en `build/register-farolink-guid.log` mientras exista el directorio de compilación.
 
 ### Teléfono Android
