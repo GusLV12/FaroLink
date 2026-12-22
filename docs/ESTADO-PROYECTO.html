@@ -39,6 +39,7 @@ tbody th { font-weight: 600; }
 .ok { color: var(--ok); } .part { color: var(--part); } .open { color: var(--open); }
 li { margin-bottom: 8px; max-width: 76ch; }
 ul, ol { padding-left: 22px; margin: 0 0 12px; }
+h3 + .next { margin-top: 10px; }
 .next { background: var(--panel); padding: 18px 22px 10px 42px; border-radius: 8px; }
 .copybar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 12px; }
 button { font: inherit; font-weight: 600; min-height: 44px; padding: 8px 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--on-accent); cursor: pointer; }
@@ -57,24 +58,65 @@ a { color: var(--accent); }
 </header>
 
 <section>
-  <h2>Qué se está haciendo</h2>
-  <p>El trabajo actual es validar la prioridad 1: conexión USB, privacidad y parada de la cámara. Los últimos cambios de código mejoraron la recuperación de la conexión y la explicación de los errores de Windows. El 21 de diciembre se hizo otra comprobación física y se revisó, sin encontrar la causa, una interrupción USB del día 18.</p>
+  <h2>Qué hace falta</h2>
+  <p>Lo más importante es probar con el teléfono: hay varios cambios de Android que nadie ha visto funcionar en uno. Las 19 tareas siguen abiertas; esta es la forma de agruparlas según lo que necesita cada una.</p>
+  <h3>Con el teléfono, primera sesión de unos 15 minutos</h3>
+  <ol class="next">
+    <li>Copiar a la PC los vídeos que se quieran conservar.</li>
+    <li>Actualizar la aplicación. La clave que firmó la instalada no apareció en la PC, así que lo previsible es desinstalarla y vincular con un QR nuevo.</li>
+    <li>Comprobar el vídeo con Desktop 0.2.14.</li>
+    <li>Grabar a 30 FPS y cambiar de cámara: debe quedar un solo vídeo.</li>
+    <li>Grabar a 60 FPS con el micrófono, mover el zoom y dar una palmada para comprobar la sincronía. Al intentar cambiar de cámara debe aparecer un aviso.</li>
+    <li>Pulsar Olvidar en la PC: la cámara debe apagarse y el teléfono no debe poder reconectar sin un QR.</li>
+  </ol>
+  <h3>Con el teléfono, más adelante</h3>
   <ul>
-    <li>Corregido el 22 de diciembre, aún sin instalar: revocar un teléfono detiene la cámara aunque no se pueda guardar el cambio, y los mensajes que llegan durante la parada ya no pueden reactivar la autorización.</li>
-    <li>Explicado el 22 de diciembre: el error al abrir la cámara virtual desde dos aplicaciones se debe a que Windows reserva cada cámara para una. En modo compartido, dos lectores recibieron imagen a la vez.</li>
-    <li>Añadido el 22 de diciembre: iconos en Desktop y en el instalador, y la opción de olvidar el teléfono durante la transmisión, con confirmación.</li>
-    <li>Añadido el 22 de diciembre: historial de conexión en el informe de Desktop y aviso cuando deja de llegar imagen. Falta probarlo con el teléfono.</li>
-    <li>Añadido el 22 de diciembre: Desktop respeta el tamaño de texto de Windows e incluye el soporte para lectores de pantalla. Falta probarlo con un lector.</li>
-    <li>Añadido el 22 de diciembre, sin probar con un teléfono: el asistente explica el estado del controlador WinUSB. La reparación está diseñada, sin implementar. En la PC de laboratorio FaroLink usa el controlador que instala SuperDisplay; desinstalar SuperDisplay puede impedir la conexión.</li>
-    <li>Comprobado el 21 de diciembre: Desktop pidió autorización, mostró vídeo al permitir y quedó sin vídeo al detener. El indicador de cámara del teléfono se apagó.</li>
-    <li>Añadido el 21 de diciembre: si Desktop ya está abierto, una segunda ventana lo explica en lugar de fallar con un error de canal de la cámara virtual.</li>
-    <li>Añadido el 21 de diciembre: el asistente dice si ADB lo abrió un servicio de Windows, otro usuario o un programa de tu sesión, y qué hacer en cada caso. Ya reconoce a SuperDisplay por su nombre.</li>
-    <li>SuperDisplay y FaroLink: con el ADB de SuperDisplay abierto, FaroLink no accede al teléfono. Funciona tras pulsar Restablecer conexión, pero SuperDisplay vuelve a abrir ADB a los pocos segundos de conectar el teléfono.</li>
-    <li>Retirada del cable tras 8,6 minutos de vídeo: Desktop quitó la imagen con un aviso de error USB 121 alrededor de un segundo después del último fotograma.</li>
-    <li>Reconexión con SuperDisplay instalado: tras quitar y volver a conectar el cable, el vídeo regresó 4,9 segundos después de pulsar Reconectar teléfono vinculado. Hay que pulsar antes Restablecer conexión; no se recupera solo. El aviso del corte ahora indica qué botones pulsar.</li>
-    <li>Sin explicar: una sesión dejó de recibir imagen a los siete segundos con el cable conectado. No se repitió al grabar en el teléfono con la versión 0.2.13.</li>
-    <li>Al quitar el cable se apagó el indicador de cámara del teléfono, según observó el usuario. Falta medir cuánto tarda.</li>
-    <li>Sin explicar: el error USB 31 que cortó la primera prueba prolongada. El registro <code>System</code> de Windows no tenía eventos en ese intervalo.</li>
+    <li>Videollamada usando la cámara FaroLink.</li>
+    <li>Diez minutos a 60 FPS, y grabación con el audio de la PC.</li>
+    <li>Tiempos de parada y varias repeticiones de la reconexión del cable.</li>
+    <li>Otros modelos de teléfono: solo se ha probado el Motorola One Fusion.</li>
+  </ul>
+  <h3>Con otra PC con Windows</h3>
+  <ul>
+    <li>Instalar y desinstalar FaroLink desde cero. El instalador no incluye el controlador USB.</li>
+    <li>Implementar y probar la reparación del controlador WinUSB, que ya está diseñada. En la PC de laboratorio FaroLink usa el controlador de SuperDisplay; desinstalar SuperDisplay puede impedir la conexión.</li>
+  </ul>
+  <h3>Decisiones pendientes</h3>
+  <ul>
+    <li>Pagar o no la firma del controlador y del instalador para distribuir FaroLink.</li>
+    <li>Si interesan la captura de fotos, el fondo virtual, el reconocimiento de rostros y elegir webcams USB desde FaroLink.</li>
+    <li>El micrófono virtual de Windows sigue en pausa.</li>
+  </ul>
+  <h3>Para cerrar esta etapa</h3>
+  <p>Después de la primera sesión con el teléfono: corregir lo que falle, publicar la versión 0.2.15 y abrir el pull request de <code>docs/project-status</code> hacia <code>main</code>.</p>
+</section>
+
+<section>
+  <h2>Qué se hizo el 21 y el 22 de diciembre</h2>
+  <h3>Comprobado</h3>
+  <ul>
+    <li>Desktop pide autorización, muestra vídeo al permitir y queda sin vídeo al detener. El indicador de cámara del teléfono se apaga al detener y al quitar el cable.</li>
+    <li>Tras quitar y conectar el cable, el vídeo volvió 4,9 segundos después de pulsar Reconectar teléfono vinculado. Hay que pulsar antes Restablecer conexión.</li>
+    <li>FaroLink funciona con SuperDisplay instalado, con ese mismo paso, porque SuperDisplay vuelve a abrir ADB.</li>
+    <li>Grabar en el teléfono no congela el vídeo en la 0.2.13.</li>
+    <li>Windows reserva cada cámara para una aplicación; por eso falla al abrirla desde dos. En modo compartido, dos lectores recibieron imagen a la vez.</li>
+  </ul>
+  <h3>Instalado en Desktop 0.2.14, sin probar con el teléfono</h3>
+  <ul>
+    <li>Revocar un teléfono detiene la cámara aunque no se pueda guardar el cambio.</li>
+    <li>Olvidar el teléfono durante la transmisión, con confirmación.</li>
+    <li>Diagnóstico del controlador USB, historial de conexión en el informe y aviso cuando deja de llegar imagen.</li>
+    <li>Iconos propios y lista de webcams USB.</li>
+  </ul>
+  <h3>En el código, sin instalar ni probar en un equipo real</h3>
+  <ul>
+    <li>Android: un solo vídeo al cambiar de cámara hasta 30 FPS, zoom a 60 FPS, sincronía del audio, conservar grabaciones que fallan a medias, control del espacio libre e icono nuevo.</li>
+    <li>Desktop: tamaño de texto de Windows y soporte para lectores de pantalla.</li>
+  </ul>
+  <h3>Sin explicar</h3>
+  <ul>
+    <li>Una sesión dejó de recibir imagen a los siete segundos con el cable conectado. No se ha repetido.</li>
+    <li>El error USB 31 que cortó la primera prueba prolongada, el 18 de diciembre.</li>
   </ul>
 </section>
 
@@ -117,21 +159,10 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 22 de diciembre: 130 pruebas aprobadas (22 del protocolo, 83 de Desktop y 25 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 21, las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI 0.2.13 con todos los arreglos del día. Reemplazó a la 0.2.12 en el equipo de laboratorio y Desktop abrió correctamente. El usuario confirmó que el vídeo del teléfono se ve con la versión instalada.</p>
+  <p>Ejecutada el 22 de diciembre: 130 pruebas aprobadas (22 del protocolo, 83 de Desktop y 25 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 21, las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas. El MSI 0.2.14 reemplazó a la 0.2.13 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y falta comprobarlo con la 0.2.14.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
-  <p><code>EncoderRecordingTest</code> cubre cuatro casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen y cancelar si no llega ninguna. Las cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 10.</p>
-</section>
-
-<section>
-  <h2>Siguientes pasos propuestos</h2>
-  <ol class="next">
-    <li>Si reaparece la congelación de los siete segundos, leer el registro del teléfono en ese momento.</li>
-    <li>Grabar con la cámara real a 60 FPS durante diez minutos y medir la sincronía del audio.</li>
-    <li>Probar la revocación del vínculo en el teléfono.</li>
-    <li>Probar la cámara virtual en una aplicación de videollamadas.</li>
-    <li>Instalar y desinstalar el MSI en una PC limpia.</li>
-  </ol>
+  <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Esta última no se ha ejecutado en un teléfono. Las otras cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 11.</p>
 </section>
 
 <section>
@@ -140,28 +171,46 @@ a { color: var(--accent); }
 <pre id="summary" tabindex="0">FaroLink: estado al 22 de diciembre de 2026
 Versión 0.2.14, rama docs/project-status
 
-En curso
-Validación de la prioridad 1: conexión USB, privacidad y parada de la cámara.
+Situación
+El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue siendo un prototipo.
+19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3.
+
+Hace falta con el teléfono, primera sesión de unos 15 minutos
+- Copiar los vídeos que se quieran conservar
+- Actualizar la aplicación, previsiblemente desinstalando la actual y con un QR nuevo
+- Vídeo con Desktop 0.2.14
+- Grabar a 30 FPS y cambiar de cámara: un solo vídeo
+- Grabar a 60 FPS con micrófono y zoom, y comprobar la sincronía
+- Olvidar el teléfono y comprobar que no reconecta sin QR
+
+Hace falta con el teléfono, más adelante
+- Videollamada, diez minutos a 60 FPS y audio de la PC
+- Tiempos de parada, repetir la reconexión y otros modelos
+
+Hace falta con otra PC
+- Instalar y desinstalar desde cero
+- Reparación del controlador WinUSB, ya diseñada
+
+Decisiones
+- Pagar o no la firma del controlador y del instalador
+- Fotos, fondo virtual, reconocimiento de rostros y elegir webcams USB
+
+Cierre de la etapa
+- Corregir lo que falle, versión 0.2.15 y pull request a main
 
 Probado en laboratorio
 - Vídeo por USB cifrado, más de diez minutos a 30 FPS de promedio
 - Permitir, rechazar y detener la cámara
+- Reconexión del cable con Restablecer conexión y Reconectar
 - Cámara virtual en Cámara de Windows y Brave, por separado
 - Grabación local y micrófono del teléfono
 
-Parcial
-- Reconexión del cable: requiere Restablecer conexión y Reconectar
-- 60 FPS: experimental
-- Audio de Windows: implementado, sin validar
-
-Pendiente
-- 19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3
-- Causa del error USB 31, congelación a los siete segundos
-- Otros teléfonos, webcams UVC, videollamadas, PC limpia y firma de Android
-- Grabación con la cámara real a 60 FPS
+Sin explicar
+- Error USB 31 del 18 de diciembre
+- Una congelación a los siete segundos, no repetida
 
 Verificación automática
-130 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias, APK y MSI generados. 10 pruebas instrumentadas aprobadas en el Motorola. MSI 0.2.14 instalado en la PC de laboratorio, sin probar todavía con el teléfono. Sin probar: instalación en una PC limpia.</pre>
+130 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. 10 de las 11 pruebas instrumentadas aprobadas en el Motorola; la nueva está sin ejecutar. MSI 0.2.14 instalado en la PC de laboratorio.</pre>
 </section>
 
 <section>
