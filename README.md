@@ -4,7 +4,7 @@ FaroLink transmite la cámara de un teléfono Android a una PC mediante USB. Su 
 
 ## Alcance y funcionamiento previsto
 
-La entrega 0.2.0 se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
+La versión actual, 0.2.12, se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
 
 1. Abre FaroLink Desktop y genera un QR de un solo uso, con una vigencia de cinco minutos.
 2. Abre FaroLink en Android, elige el modo seguro y escanea el QR. Compara la huella mostrada en el teléfono con la de la PC y confírmala solo si coincide.
@@ -13,9 +13,9 @@ La entrega 0.2.0 se centra en Motorola One Fusion con Android 11 y Windows 11. L
 5. Tras permitir y conceder el permiso de cámara de Android, el teléfono intenta codificar vídeo H.264 y Desktop intenta mostrarlo. El escáner de QR es un uso local de cámara independiente y se cierra al completar el escaneo.
 6. Usa **Detener transmisión** o **Desconectar** para terminar. La aplicación también intenta cerrar la sesión al salir, bloquear el teléfono o perder el cable.
 
-Un dispositivo vinculado vuelve a solicitar autorización en cada sesión salvo que se active expresamente **Recordar este dispositivo**. Se puede revocar el vínculo desde Desktop. El proyecto no pretende guardar imágenes, vídeo, audio, IP ni tokens QR; la inspección final de almacenamiento y la validación de los tiempos de cierre siguen pendientes.
+Un dispositivo vinculado vuelve a solicitar autorización en cada sesión salvo que se active expresamente **Recordar este dispositivo**. Se puede revocar el vínculo desde Desktop. FaroLink no pretende guardar imágenes, IP ni tokens QR, y solo guarda vídeo o audio cuando el usuario inicia una grabación en el teléfono; la inspección final de almacenamiento y la validación de los tiempos de cierre siguen pendientes.
 
-El prototipo incorpora una cámara virtual para que aplicaciones de Windows puedan seleccionar FaroLink. Se comprobó video en Cámara de Windows y en una página local abierta en Brave; falta probar aplicaciones de videollamadas. En la prueba, Brave solo pudo abrir la cámara después de cerrar Cámara de Windows, por lo que el uso simultáneo sigue pendiente de corrección y validación. Audio, webcam UVC funcional y Debian quedan fuera de esta entrega. USB-C identifica el conector y no garantiza soporte AOA ni transferencia de datos.
+El prototipo incorpora una cámara virtual para que aplicaciones de Windows puedan seleccionar FaroLink. Se comprobó video en Cámara de Windows y en una página local abierta en Brave; falta probar aplicaciones de videollamadas. En la prueba, Brave solo pudo abrir la cámara después de cerrar Cámara de Windows, por lo que el uso simultáneo sigue pendiente de corrección y validación. La grabación local y su audio están implementados, con las pruebas pendientes que se indican en [Grabación local y audio](#grabación-local-y-audio). El teléfono no aparece como micrófono en Windows. La captura de webcams UVC y Debian quedan fuera de esta versión. USB-C identifica el conector y no garantiza soporte AOA ni transferencia de datos.
 
 Para probar la cámara virtual, abre FaroLink Desktop: la cámara se activa automáticamente. Conecta el teléfono y autoriza la transmisión; después selecciona FaroLink como cámara en la aplicación que quieras usar. Sin una sesión autorizada, la salida debe mostrarse en negro. Windows controla los permisos de acceso de las aplicaciones a la cámara virtual. Al desactivarla o cerrar Desktop deja de estar disponible.
 
@@ -51,12 +51,12 @@ El MSI de prueba incluye el bridge, libusb y bibliotecas de ejecución C++; el i
 
 ## Pendientes de desarrollo
 
-Las siguientes funciones son propuestas, no capacidades terminadas:
+La lista distingue lo implementado que falta validar de lo que aún es una propuesta. El detalle y las prioridades están en [pendientes](docs/PENDIENTES.md).
 
-1. **Compatibilidad con más teléfonos Android:** detectar dispositivos candidatos y comprobar AOA, revisar la instalación acotada del controlador y validar distintos fabricantes y versiones.
+1. **Compatibilidad con más teléfonos Android:** el asistente ya detecta candidatos y comprueba AOA; falta revisar la instalación acotada del controlador y validar distintos fabricantes y versiones.
 2. **Cámaras USB UVC:** enumerar las webcams reconocidas por Windows y permitir seleccionar una fuente, conservando su controlador UVC. El selector actual es solo una guía; falta implementar la detección y captura.
-3. **Grabación:** diseñar el inicio y la detención de una grabación opcional, con indicador visible, elección de destino y aviso de errores. Debe guardarse únicamente por acción explícita del usuario; falta decidir formato, ubicación y tratamiento del audio.
-4. **Controles de cámara y audio:** validar la parada existente y definir pausa o silenciamiento de vídeo y micrófono. El audio está desactivado actualmente; su captura, permisos y controles aún no están implementados.
+3. **Grabación:** implementada en MP4 en `Películas/FaroLink`, solo por acción explícita del usuario. Falta validar el cambio de cámara durante la grabación, los 60 FPS con la cámara real y la recuperación ante fallos.
+4. **Controles de cámara y audio:** la grabación admite el micrófono del teléfono o una entrada de Windows, con silencio; el audio está desactivado hasta que el usuario lo elige. Falta medir los tiempos de parada y validar el audio de Windows y la sincronía.
 5. **Fondo virtual:** permitir elegir una imagen de fondo y evaluar segmentación, rendimiento, calidad y comportamiento cuando no se detecte correctamente a la persona.
 6. **Reconocimiento de rostros, a futuro:** definir primero su propósito y diferenciar detección de presencia de identificación de personas. Evaluar consentimiento, procesamiento local, almacenamiento y alternativas antes de implementarlo.
 
@@ -64,7 +64,7 @@ Antes de ampliar funciones se mantienen como prioritarias las pruebas de estabil
 
 ### Avance de controles de cámara
 
-Se añadió un control de zoom para la captura CameraX de hasta 30 FPS, limitado al rango informado por la cámara; al cambiar de cámara se restablece. El código afectado está en `FaroLinkViewModel.kt`, `ZoomLimits.kt`, `StreamingCamera.kt` y `FaroLinkAndroidApp.kt`. La ruta experimental de 60 FPS aún no permite zoom. Grabación y audio siguen pendientes.
+Se añadió un control de zoom para la captura CameraX de hasta 30 FPS, limitado al rango informado por la cámara; al cambiar de cámara se restablece. El código afectado está en `FaroLinkViewModel.kt`, `ZoomLimits.kt`, `StreamingCamera.kt` y `FaroLinkAndroidApp.kt`. La ruta experimental de 60 FPS aún no permite zoom.
 
 Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --no-daemon --console=plain` terminó correctamente, y las pruebas instrumentadas se ejecutaron en el Motorola One Fusion con Android 11 sin fallos. El usuario confirmó en el teléfono y en Desktop que el zoom funciona. No se midieron el encuadre ni la latencia, y las pruebas del zoom no forman parte de este cambio.
 
