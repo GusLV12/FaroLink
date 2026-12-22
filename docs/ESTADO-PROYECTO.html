@@ -66,7 +66,7 @@ a { color: var(--accent); }
     <li>SuperDisplay y FaroLink: con el ADB de SuperDisplay abierto, FaroLink no accede al teléfono. Funciona tras pulsar Restablecer conexión, pero SuperDisplay vuelve a abrir ADB a los pocos segundos de conectar el teléfono.</li>
     <li>Retirada del cable tras 8,6 minutos de vídeo: Desktop quitó la imagen con un aviso de error USB 121 alrededor de un segundo después del último fotograma.</li>
     <li>Reconexión con SuperDisplay instalado: tras quitar y volver a conectar el cable, el vídeo regresó 4,9 segundos después de pulsar Reconectar teléfono vinculado. Hay que pulsar antes Restablecer conexión; no se recupera solo. El aviso del corte ahora indica qué botones pulsar.</li>
-    <li>Sin explicar: una sesión dejó de recibir imagen a los siete segundos con el cable conectado.</li>
+    <li>Sin explicar: una sesión dejó de recibir imagen a los siete segundos con el cable conectado. No se repitió al grabar en el teléfono con la versión 0.2.13.</li>
     <li>Al quitar el cable se apagó el indicador de cámara del teléfono, según observó el usuario. Falta medir cuánto tarda.</li>
     <li>Sin explicar: el error USB 31 que cortó la primera prueba prolongada. El registro <code>System</code> de Windows no tenía eventos en ese intervalo.</li>
   </ul>
@@ -120,7 +120,7 @@ a { color: var(--accent); }
 <section>
   <h2>Siguientes pasos propuestos</h2>
   <ol class="next">
-    <li>Reproducir la congelación de los siete segundos y leer el registro del teléfono.</li>
+    <li>Si reaparece la congelación de los siete segundos, leer el registro del teléfono en ese momento.</li>
     <li>Grabar con la cámara real a 60 FPS durante diez minutos y medir la sincronía del audio.</li>
     <li>Probar la revocación del vínculo en el teléfono.</li>
     <li>Probar la cámara virtual en una aplicación de videollamadas.</li>
