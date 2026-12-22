@@ -26,6 +26,8 @@ struct DeviceList {
 int negotiate(uint16_t vendor, uint16_t product, bool start);
 // One line per USB device: vendor, product, description, manufacturer, driver service (tab separated).
 std::string listUsbDevices();
+// One line per accessory function: service, problem code, restart pending, INF, provider, valid interface GUIDs (tab separated).
+std::string accessoryStatus(bool includeDisconnected = false);
 class Accessory {
     HANDLE handle{INVALID_HANDLE_VALUE};
     WINUSB_INTERFACE_HANDLE usb{};

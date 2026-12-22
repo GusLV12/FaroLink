@@ -13,6 +13,7 @@ import com.farolink.desktop.usb.assistantDeviceGroups
 import com.farolink.desktop.usb.CheckStatus
 import com.farolink.desktop.usb.CompatibilityProfiles
 import com.farolink.desktop.usb.ConnectionAssistant
+import com.farolink.desktop.usb.NativeAccessoryInspector
 import com.farolink.desktop.usb.LocalAdbMonitor
 import com.farolink.desktop.usb.NativeUsbHost
 import com.farolink.desktop.usb.NativeUsbScanner
@@ -97,7 +98,7 @@ private fun AlreadyOpenWindow(onRetry: () -> Unit, onClose: () -> Unit) {
 
 @Composable
 private fun DesktopWindow(onClose: () -> Unit) {
-    val assistant = remember { ConnectionAssistant(NativeUsbScanner, LocalAdbMonitor()).also { it.refresh() } }
+    val assistant = remember { ConnectionAssistant(NativeUsbScanner, LocalAdbMonitor(), accessory = NativeAccessoryInspector).also { it.refresh() } }
     val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
     var assistantState by remember { mutableStateOf(assistant.state()) }

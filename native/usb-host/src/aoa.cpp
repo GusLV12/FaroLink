@@ -108,7 +108,7 @@ Accessory::Accessory() {
         check(static_cast<int>(devices.count), "Enumeración AOA");
         for (ssize_t i = 0; i < devices.count; ++i) {
             libusb_device_descriptor desc{};
-            if (!libusb_get_device_descriptor(devices.value[i], &desc) && desc.idVendor == 0x18d1 && desc.idProduct == 0x2d01)
+            if (!libusb_get_device_descriptor(devices.value[i], &desc) && desc.idVendor == 0x18d1 && (desc.idProduct == 0x2d00 || desc.idProduct == 0x2d01))
                 throw UsbError("Accesorio AOA detectado, pero falta WinUSB o su identificador de interfaz en Windows");
         }
         throw UsbError("Esperando accesorio AOA");

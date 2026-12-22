@@ -11,6 +11,11 @@ int main() {
     check(!accessory(ids, L"usbccgp"), "wrong service rejected");
     check(!accessory({L"USB\\VID_18D1&PID_2D01&MI_01"}, L"WinUSB"), "ADB rejected");
     check(!accessory({L"USB\\VID_18D1&PID_2D01&MI_00_EXTRA"}, L"WinUSB"), "partial hardware ID rejected");
+    check(accessory({L"USB\\VID_18D1&PID_2D00&REV_0419", L"USB\\VID_18D1&PID_2D00"}, L"WinUSB"), "AOA without debugging accepted");
+    check(!accessory({L"USB\\VID_18D1&PID_2D00&REV_0419"}, L"WinUSB"), "revision alone rejected");
+    check(!accessory({L"USB\\VID_18D1&PID_2D01"}, L"WinUSB"), "composite device rejected");
+    check(!accessoryHardware({L"USB\\VID_22B8&PID_2D00"}), "other vendor rejected");
+    check(accessoryHardware({L"USB\\VID_18D1&PID_2D01&MI_00"}), "function identified without a driver");
     const wchar_t malformed[] = {L'x', 0};
     check(!parseMulti(malformed, std::size(malformed), ids), "unterminated multi string rejected");
     constexpr GUID own{0x79d82357, 0xd1a6, 0x4cc3, {0x9f, 0x32, 0x2d, 0x8a, 0xd1, 0x5e, 0x50, 0x07}};

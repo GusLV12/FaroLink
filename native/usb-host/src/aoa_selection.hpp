@@ -20,10 +20,14 @@ inline bool parseMulti(const wchar_t* data, size_t count, std::vector<std::wstri
     for (; i < count; ++i) if (data[i]) return false;
     return true;
 }
-inline bool accessory(const std::vector<std::wstring>& ids, const wchar_t* service) {
-    return _wcsicmp(service, L"WinUSB") == 0 && std::any_of(ids.begin(), ids.end(), [](const auto& id) {
-        return _wcsicmp(id.c_str(), L"USB\\VID_18D1&PID_2D01&MI_00") == 0;
+// 2D01 also carries ADB, so only its function 0 is the accessory. 2D00 is the accessory alone, without USB debugging.
+inline bool accessoryHardware(const std::vector<std::wstring>& ids) {
+    return std::any_of(ids.begin(), ids.end(), [](const auto& id) {
+        return _wcsicmp(id.c_str(), L"USB\\VID_18D1&PID_2D01&MI_00") == 0 || _wcsicmp(id.c_str(), L"USB\\VID_18D1&PID_2D00") == 0;
     });
+}
+inline bool accessory(const std::vector<std::wstring>& ids, const wchar_t* service) {
+    return _wcsicmp(service, L"WinUSB") == 0 && accessoryHardware(ids);
 }
 inline void addGuids(std::vector<GUID>& guids, const std::vector<std::wstring>& values) {
     for (const auto& value : values) {

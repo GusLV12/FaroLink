@@ -20,6 +20,8 @@ data class AssistantState(
     val selected: UsbId? = null,
     val adbRunning: Boolean = false,
     val adbOwner: PortOwner? = null,
+    /** Accessory functions seen by Windows; null when they could not be read. */
+    val accessory: List<AccessoryFunction>? = emptyList(),
     val aoa: AoaResult = AoaResult.NotChecked,
     val checks: List<ConnectionCheck> = emptyList(),
     val busy: Boolean = false,
@@ -63,7 +65,7 @@ class LocalAdbMonitor(private val port: Int = 5037) : AdbMonitor {
 }
 
 object ConnectionDiagnosis {
-    fun evaluate(devices: List<UsbDevice>, selected: UsbId?, adbRunning: Boolean, aoa: AoaResult, adbOwner: PortOwner? = null): List<ConnectionCheck> {
+    fun evaluate(devices: List<UsbDevice>, selected: UsbId?, adbRunning: Boolean, aoa: AoaResult, adbOwner: PortOwner? = null, accessory: List<AccessoryFunction>? = emptyList()): List<ConnectionCheck> {
         val candidates = devices.filter(CompatibilityProfiles::isPhoneCandidate)
         val device = devices.firstOrNull { it.id == selected }
         val checks = mutableListOf<ConnectionCheck>()
@@ -78,8 +80,14 @@ object ConnectionDiagnosis {
             else -> ConnectionCheck("Dispositivo elegido", CheckStatus.WARNING, "Hay ${candidates.size} posibles teléfonos. Elige cuál usar.")
         }
         if (device != null) {
-            checks += ConnectionCheck("Controlador de Windows", CheckStatus.INFO,
-                if (device.driver.isBlank()) "Windows no informa el controlador de este dispositivo." else "Windows lo gestiona con ${device.driver}.")
+            checks += when {
+                CompatibilityProfiles.isAccessory(device.id) -> AccessoryDriver.check(accessory)
+                // Windows owns the phone as a file-transfer device, so libusb cannot ask it to switch modes.
+                CompatibilityProfiles.isPhoneCandidate(device) && device.driver.equals("WUDFWpdMtp", ignoreCase = true) -> ConnectionCheck("Controlador de Windows", CheckStatus.WARNING,
+                    "Windows usa el teléfono solo para transferir archivos (${device.driver}) y FaroLink no puede iniciar la conexión. Activa la depuración USB en las opciones de desarrollador del teléfono y pulsa Actualizar.")
+                device.driver.isBlank() -> ConnectionCheck("Controlador de Windows", CheckStatus.INFO, "Windows no informa el controlador de este dispositivo.")
+                else -> ConnectionCheck("Controlador de Windows", CheckStatus.INFO, "Windows lo gestiona con ${device.driver}.")
+            }
             checks += when {
                 CompatibilityProfiles.isAccessory(device.id) -> ConnectionCheck("Modo accesorio (AOA)", CheckStatus.INFO, "Se detectó un accesorio AOA. La conexión debe comprobarse al iniciar la sesión.")
                 aoa is AoaResult.NotChecked -> ConnectionCheck("Modo accesorio (AOA)", CheckStatus.INFO, "Pulsa Comprobar teléfono para consultar si admite AOA.")
@@ -121,6 +129,7 @@ class ConnectionAssistant(
     private val adb: AdbMonitor,
     private val probe: (UsbId) -> Int = { NativeUsb.negotiate(it.vendor, it.product, false) },
     private val executor: Executor = Executors.newSingleThreadExecutor { Thread(it, "farolink-usb-assistant").apply { isDaemon = true } },
+    private val accessory: AccessoryInspector = AccessoryInspector { emptyList() },
 ) : UsbTargetResolver {
     @Volatile private var current = AssistantState()
     private var selectionRevision = 0L
@@ -128,15 +137,19 @@ class ConnectionAssistant(
 
     @Synchronized private fun update(change: (AssistantState) -> AssistantState) {
         val next = change(current)
-        current = next.copy(checks = ConnectionDiagnosis.evaluate(next.devices, next.selected, next.adbRunning, next.aoa, next.adbOwner))
+        current = next.copy(checks = ConnectionDiagnosis.evaluate(next.devices, next.selected, next.adbRunning, next.aoa, next.adbOwner, next.accessory))
     }
 
     private fun ownerIf(running: Boolean) = if (running) runCatching { adb.owner() }.getOrNull() else null
+
+    private fun readAccessory(devices: List<UsbDevice>) =
+        if (devices.any { CompatibilityProfiles.isAccessory(it.id) }) runCatching { accessory.inspect() }.getOrNull() else emptyList()
 
     fun refresh() = executor.execute {
         update { it.copy(busy = true) }
         try {
             val devices = scanner.scan()
+            val functions = readAccessory(devices)
             val running = adb.serverRunning()
             val owner = ownerIf(running)
             update { old ->
@@ -144,7 +157,7 @@ class ConnectionAssistant(
                 val keep = old.selected?.takeIf { id -> devices.count { it.id == id } == 1 }
                 val selected = keep ?: candidates.singleOrNull()?.id
                 if (selected != old.selected) selectionRevision++
-                old.copy(devices = devices, adbRunning = running, adbOwner = owner, selected = selected, busy = false, notice = "",
+                old.copy(devices = devices, accessory = functions, adbRunning = running, adbOwner = owner, selected = selected, busy = false, notice = "",
                     aoa = if (selected == old.selected) old.aoa else AoaResult.NotChecked)
             }
         } catch (e: Exception) {
@@ -188,11 +201,12 @@ class ConnectionAssistant(
         val owner = ownerIf(running)
         try {
             val devices = scanner.scan()
+            val functions = readAccessory(devices)
             update { old ->
                 val keep = old.selected?.takeIf { id -> devices.count { it.id == id } == 1 }
                 val selected = keep ?: devices.filter(CompatibilityProfiles::isPhoneCandidate).singleOrNull()?.id
                 if (selected != old.selected) selectionRevision++
-                old.copy(devices = devices, selected = selected, adbRunning = running, adbOwner = owner, aoa = AoaResult.NotChecked, busy = false,
+                old.copy(devices = devices, accessory = functions, selected = selected, adbRunning = running, adbOwner = owner, aoa = AoaResult.NotChecked, busy = false,
                     notice = when {
                         running -> "No se pudo liberar el puerto ADB. Cierra la aplicación que lo usa y vuelve a intentarlo."
                         wasRunning -> "Detección actualizada y servidor ADB cerrado."

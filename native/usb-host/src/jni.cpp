@@ -23,6 +23,10 @@ JNIEXPORT jstring JNICALL Java_com_farolink_desktop_usb_NativeUsb_list(JNIEnv* e
     try { return env->NewStringUTF(farolink::listUsbDevices().c_str()); }
     catch (const std::exception& e) { fail(env, e); return nullptr; }
 }
+JNIEXPORT jstring JNICALL Java_com_farolink_desktop_usb_NativeUsb_accessoryStatus(JNIEnv* env, jobject) {
+    try { return env->NewStringUTF(farolink::accessoryStatus().c_str()); }
+    catch (const std::exception& e) { fail(env, e); return nullptr; }
+}
 JNIEXPORT jlong JNICALL Java_com_farolink_desktop_usb_NativeUsb_open(JNIEnv* env, jobject) {
     try {
         auto device = std::make_shared<farolink::Accessory>();
