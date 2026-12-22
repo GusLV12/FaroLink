@@ -31,6 +31,19 @@ class RecordingOutcomeTest {
         assertEquals(10_000_000L, firstFrameTimeUs(9_499_999, arrivalUs = 10_000_000))
     }
 
+    @Test fun aVideoWithoutAudioSamplesGetsTheLastOneSkipped() {
+        val guard = EmptyAudioGuard()
+        assertEquals(null, guard.missingSample())
+        guard.skipped(byteArrayOf(1)); guard.skipped(byteArrayOf(2))
+        assertEquals(listOf<Byte>(2), guard.missingSample()?.toList())
+    }
+
+    @Test fun recordedAudioNeedsNoReplacement() {
+        val guard = EmptyAudioGuard()
+        guard.skipped(byteArrayOf(1)); guard.written(); guard.skipped(byteArrayOf(2))
+        assertEquals(null, guard.missingSample())
+    }
+
     @Test fun recordingNeedsAMinimumOfFreeSpace() {
         assertFalse(hasRecordingSpace(MIN_RECORDING_BYTES - 1))
         assertTrue(hasRecordingSpace(MIN_RECORDING_BYTES))

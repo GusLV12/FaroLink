@@ -30,4 +30,18 @@ class CameraSwitchTest {
     @Test fun usesTheSmallestQualityWhenNothingLowerExists() = assertEquals(hd30, profileForCamera(sd30, listOf(full30, hd30)))
 
     @Test fun keepsTheSelectionWhenQualitiesAreUnknown() = assertEquals(hd60, profileForCamera(hd60, emptyList()))
+
+    @Test fun aQualityMissingOnTheNewCameraIsNotAWayBack() {
+        val fast = VideoProfile(1920, 1080, 60)
+        val plain = VideoProfile(1280, 720, 30)
+        assertEquals(plain, lastWorkingForCamera(fast, plain, listOf(plain)))
+        assertEquals(fast, lastWorkingForCamera(fast, plain, listOf(plain, fast)))
+        assertEquals(fast, lastWorkingForCamera(fast, plain, emptyList()))
+    }
+
+    @Test fun recordingWaitsForTheNextRouteAfter60Fps() {
+        assertFalse(canRecordWhileChanging(supported = true, encoderRoute = true))
+        assertTrue(canRecordWhileChanging(supported = true, encoderRoute = false))
+        assertFalse(canRecordWhileChanging(supported = false, encoderRoute = false))
+    }
 }

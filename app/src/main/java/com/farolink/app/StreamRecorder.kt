@@ -48,6 +48,7 @@ internal class StreamRecorder(
     @Volatile var anchorWallUs = 0L
         private set
     private var audioThread: Thread? = null
+    private val audioGuard = EmptyAudioGuard()
     @Volatile private var audioStop = false
     @Volatile var muted = false
     var withAudio = withAudio
@@ -121,6 +122,9 @@ internal class StreamRecorder(
         val outcome: RecordingOutcome
         synchronized(lock) {
             val hasVideo = started && videoBasePts >= 0
+            if (hasVideo && audioTrack >= 0) audioGuard.missingSample()?.let { bytes ->
+                runCatching { muxer?.writeSampleData(audioTrack, ByteBuffer.wrap(bytes), MediaCodec.BufferInfo().apply { set(0, bytes.size, 0, 0) }) }
+            }
             val closeError = if (hasVideo) runCatching { muxer?.stop() }.exceptionOrNull()?.let { it.message ?: "error" } else null
             outcome = recordingOutcome(failure, hasVideo, closeError)
             runCatching { muxer?.release() }
@@ -214,12 +218,12 @@ internal class StreamRecorder(
 
     private fun writeAudio(buffer: ByteBuffer, info: MediaCodec.BufferInfo) {
       synchronized(lock) {
-        if (!started || videoBasePts < 0 || stopped || failure != null) return
-        val relative = info.presentationTimeUs - anchorWallUs
-        if (relative < 0) return
+        if (stopped || failure != null) return
         val data = buffer.duplicate().apply { position(info.offset); limit(info.offset + info.size) }
+        val relative = info.presentationTimeUs - anchorWallUs
+        if (!started || videoBasePts < 0 || relative < 0) { audioGuard.skipped(ByteArray(info.size).also { data.get(it) }); return }
         val sample = MediaCodec.BufferInfo().apply { set(info.offset, info.size, relative, info.flags) }
-        try { muxer!!.writeSampleData(audioTrack, data, sample) } catch (e: Exception) { failLocked("No se pudo escribir el audio (${e.message ?: "error"}).") }
+        try { muxer!!.writeSampleData(audioTrack, data, sample); audioGuard.written() } catch (e: Exception) { failLocked("No se pudo escribir el audio (${e.message ?: "error"}).") }
       }
     }
 

@@ -367,7 +367,9 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
                 }
                 val changed = profile != selected
                 if (changed) { fallbackProfile = null; stableFallbackProfile = null }
+                lastWorkingProfile = lastWorkingForCamera(lastWorkingProfile, profile, profiles)
                 update { it.copy(cameraFacing = facing, zoomRatio = 1f, zoomMin = 1f, zoomMax = 1f, profiles = profiles, selectedProfile = profile,
+                    recordingSupported = canRecordWhileChanging(it.recordingSupported, encoderMode),
                     profilePending = if (changed) permitted else it.profilePending,
                     profileStatus = when {
                         profiles.isEmpty() -> "Sin perfiles detectados; revisa el permiso de cámara."
@@ -403,7 +405,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         }
         fallbackProfile = if (permitted) lastWorkingProfile else null
         stableFallbackProfile = null
-        update { it.copy(selectedProfile = profile, profilePending = permitted, profileStatus = if (permitted) "Aplicando calidad…" else "Calidad seleccionada; se confirmará al iniciar.") }
+        update { it.copy(selectedProfile = profile, recordingSupported = canRecordWhileChanging(it.recordingSupported, encoderMode), profilePending = permitted, profileStatus = if (permitted) "Aplicando calidad…" else "Calidad seleccionada; se confirmará al iniciar.") }
     }
     fun setDeviceName(name: String) { val value = name.trim().take(48).ifEmpty { Build.MODEL }; preferences.edit().putString("name", value).apply(); update { it.copy(deviceName = value) } }
     @Synchronized fun qrScanned(raw: String) {

@@ -55,6 +55,18 @@ internal fun recordingOutcome(failure: String?, hasVideo: Boolean, closeError: S
     else -> RecordingOutcome(true, null)
 }
 
+/**
+ * An MP4 with an audio track but no audio samples cannot be closed, which would lose the video. This keeps the last
+ * sample recorded before the video began, to be written only when no other one arrived.
+ */
+internal class EmptyAudioGuard {
+    private var written = false
+    private var spare: ByteArray? = null
+    fun skipped(sample: ByteArray) { if (!written) spare = sample }
+    fun written() { written = true; spare = null }
+    fun missingSample(): ByteArray? = if (written) null else spare
+}
+
 /** Longest credible time between capturing a frame and receiving it encoded. */
 private const val MAX_ENCODER_DELAY_US = 500_000L
 /**

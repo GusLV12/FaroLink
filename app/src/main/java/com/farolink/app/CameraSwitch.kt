@@ -15,3 +15,10 @@ internal fun profileForCamera(selected: VideoProfile, supported: List<VideoProfi
     return supported.filter { area(it) <= area(selected) && it.fps <= selected.fps }.maxWithOrNull(compareBy(area).thenBy { it.fps })
         ?: supported.minWith(compareBy(area).thenBy { it.fps })
 }
+
+/** A quality that worked on the previous camera is no way back when this camera does not offer it. */
+internal fun lastWorkingForCamera(lastWorking: VideoProfile, selected: VideoProfile, supported: List<VideoProfile>): VideoProfile =
+    if (supported.isEmpty() || lastWorking in supported) lastWorking else selected
+
+/** Leaving the 60 fps route disables recording until the next one is ready; its encoder no longer delivers frames. */
+internal fun canRecordWhileChanging(supported: Boolean, encoderRoute: Boolean): Boolean = supported && !encoderRoute
