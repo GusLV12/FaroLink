@@ -25,6 +25,22 @@ class PairingTest {
         assertTrue(PairingQr.decode(PairingQr.encode(expired), Instant.ofEpochSecond(2)) is QrValidation.Invalid)
     }
 
+    @Test fun `ticket is refused by the desktop once it expires`() {
+        var now = Instant.ofEpochSecond(1_000)
+        val clock = object : java.time.Clock() {
+            override fun getZone(): java.time.ZoneId = java.time.ZoneOffset.UTC
+            override fun withZone(zone: java.time.ZoneId) = this
+            override fun instant() = now
+        }
+        val registry = PairingTicketRegistry(clock)
+        val valid = registry.issue("desktop-key".encodeToByteArray())
+        now = now.plusSeconds(299)
+        assertTrue(registry.consume(valid))
+        val expired = registry.issue("desktop-key".encodeToByteArray())
+        now = now.plusSeconds(300)
+        assertFalse(registry.consume(expired))
+    }
+
     @Test fun `fingerprint mismatch consumes the ticket`() {
         val registry = PairingTicketRegistry()
         val ticket = registry.issue("desktop-key".encodeToByteArray())
