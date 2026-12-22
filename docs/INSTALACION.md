@@ -1,6 +1,6 @@
 # Instalación de FaroLink en Android y Windows
 
-Guía para una persona o un asistente que prepara el entorno de laboratorio. El **APK se instala en Android**; en Windows se instala el **MSI**. La versión de referencia es 0.2.12. Este procedimiento no valida otros teléfonos ni una distribución pública.
+Guía para una persona o un asistente que prepara el entorno de laboratorio. El **APK se instala en Android**; en Windows se instala el **MSI**. La versión de referencia es 0.2.13. Este procedimiento no valida otros teléfonos ni una distribución pública.
 
 ## Requisitos
 
@@ -18,15 +18,15 @@ $env:FAROLINK_JDK17 = 'C:\ruta\al\jdk-17'
 Comprueba que Gradle termina con `BUILD SUCCESSFUL`. La compilación de Desktop ejecuta también las pruebas nativas. Los artefactos resultantes son:
 
 - Android: `app\build\outputs\apk\debug\app-debug.apk`.
-- Windows: `desktop\build\compose\binaries\main\msi\FaroLink-0.2.12.msi`.
+- Windows: `desktop\build\compose\binaries\main\msi\FaroLink-0.2.13.msi`.
 
 El APK de depuración y el MSI son para laboratorio; no son instaladores firmados para una distribución pública. Genera ambos desde el mismo estado del código. Para compararlos o entregarlos, consulta `Get-FileHash -Algorithm SHA256` sobre cada archivo.
 
 ## 2. Instalar en Windows
 
 1. Cierra FaroLink Desktop y cualquier aplicación que esté usando la cámara virtual.
-2. Ejecuta `desktop\build\compose\binaries\main\msi\FaroLink-0.2.12.msi` y sigue el asistente. Acepta la elevación de Windows cuando corresponda.
-3. Abre **FaroLink** desde el menú Inicio y comprueba que indica la versión 0.2.12. Si se requiere iniciarlo desde PowerShell, usa `Start-Process 'C:\Program Files\FaroLink\FaroLink.exe'` cuando esa sea la ruta instalada.
+2. Ejecuta `desktop\build\compose\binaries\main\msi\FaroLink-0.2.13.msi` y sigue el asistente. Acepta la elevación de Windows cuando corresponda.
+3. Abre **FaroLink** desde el menú Inicio y comprueba que indica la versión 0.2.13. Si se requiere iniciarlo desde PowerShell, usa `Start-Process 'C:\Program Files\FaroLink\FaroLink.exe'` cuando esa sea la ruta instalada.
 4. Si Windows Installer informa que ya existe otra compilación con la misma versión (error 1638), no desinstales ni elimines datos automáticamente. Revisa la instalación y genera una versión de actualización superior antes de reinstalar.
 
 El MSI instala la aplicación y el componente de cámara virtual, pero **no instala el controlador AOA**. En el equipo de laboratorio se asoció WinUSB de Microsoft a `USB\VID_18D1&PID_2D01&MI_00` y se configuró su identificador de interfaz. Los detalles y la reversión están en la sección «Asociación USB del equipo de laboratorio» del README. No modifiques `MI_01`, no desactives la comprobación de firmas y no supongas que otro equipo tiene la misma asociación.

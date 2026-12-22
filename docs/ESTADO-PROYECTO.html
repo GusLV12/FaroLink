@@ -52,7 +52,7 @@ a { color: var(--accent); }
 <main>
 <header>
   <h1>FaroLink: estado del proyecto</h1>
-  <p class="meta">21 de diciembre de 2026. Versión 0.2.12, rama <code>docs/project-status</code>.</p>
+  <p class="meta">21 de diciembre de 2026. Versión 0.2.13, rama <code>docs/project-status</code>.</p>
   <p class="lead">FaroLink usa la cámara de un teléfono Android como cámara de Windows por USB. El flujo principal funciona en el equipo de laboratorio. Sigue siendo un prototipo: ninguna de las 19 tareas de la lista de pendientes está cerrada y solo se ha probado un modelo de teléfono.</p>
 </header>
 
@@ -111,7 +111,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 21 de diciembre: 80 pruebas aprobadas (21 del protocolo, 52 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. Las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI, que no se ha instalado y es anterior a los dos últimos arreglos USB.</p>
+  <p>Ejecutada el 21 de diciembre: 80 pruebas aprobadas (21 del protocolo, 52 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. Las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI 0.2.13 con todos los arreglos del día, que no se ha instalado.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cuatro casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen y cancelar si no llega ninguna. Las cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 10.</p>
@@ -132,7 +132,7 @@ a { color: var(--accent); }
   <h2>Resumen para copiar</h2>
   <div class="copybar"><button type="button" id="copy">Copiar resumen</button><span id="status" role="status" class="meta"></span></div>
 <pre id="summary" tabindex="0">FaroLink: estado al 21 de diciembre de 2026
-Versión 0.2.12, rama docs/project-status
+Versión 0.2.13, rama docs/project-status
 
 En curso
 Validación de la prioridad 1: conexión USB, privacidad y parada de la cámara.

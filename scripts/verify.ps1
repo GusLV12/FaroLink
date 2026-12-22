@@ -31,6 +31,6 @@ try {
             }
         }
     }
-    Get-FileHash -Algorithm SHA256 -LiteralPath 'app\build\outputs\apk\debug\app-debug.apk', 'desktop\build\compose\binaries\main\msi\FaroLink-0.2.12.msi'
+    Get-FileHash -Algorithm SHA256 -LiteralPath 'app\build\outputs\apk\debug\app-debug.apk', 'desktop\build\compose\binaries\main\msi\FaroLink-0.2.13.msi'
     Write-Output 'Compilación y pruebas automáticas aprobadas. Las pruebas físicas deben verificarse aparte.'
 } finally { Pop-Location }
