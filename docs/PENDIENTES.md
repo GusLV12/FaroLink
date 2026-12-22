@@ -26,7 +26,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 - [ ] **Audio de Windows.** Grabar usando micrófono integrado y audífonos disponibles, con cable e inalámbricos. Probar selección, silencio, desconexión de fuente y recuperación; medir desfase audio/vídeo, saturación, nivel de ruido y eco. Registrar condiciones y resultados antes de establecer límites aceptables.
 - [ ] **Rendimiento y zoom.** Medir captura, envío y recepción en perfiles 720p y 1080p disponibles; probar zoom y cambio de cámara en orientación vertical y horizontal. El zoom a 60 FPS está implementado sin probar en un teléfono; comprobar que no reduce los FPS.
 - [ ] **Cámara virtual en aplicaciones.** Probar al menos una aplicación de videollamadas, imagen negra al detener y apertura desde dos aplicaciones con la opción de Windows que lo permite. El error de apertura simultánea ya está explicado: es una restricción de Windows, no de la fuente de FaroLink.
-- [ ] **Interfaz y accesibilidad.** Revisar los iconos y controles en el Motorola, texto ampliado, teclado y orientación; ejecutar la prueba instrumentada de los botones de grabación y silencio. Los iconos de Desktop y el del lanzador de Android están hechos; falta ver este último en un teléfono.
+- [ ] **Interfaz y accesibilidad.** Revisar los iconos y controles en el Motorola, texto ampliado, teclado y orientación; ejecutar la prueba instrumentada de los botones de grabación y silencio. Los iconos de Desktop y el del lanzador de Android están hechos; falta ver este último en un teléfono. Desktop respeta el tamaño de texto de Windows y nombra sus controles; falta probarlo con un lector de pantalla y recorrerlo solo con teclado.
 
 ## Prioridad 3: ampliar compatibilidad y funciones
 
@@ -42,6 +42,13 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, accesibilidad de Desktop:** revisión del código y de las pantallas.
+  - **Lector de pantalla:** el programa empaquetado no incluía `jdk.accessibility`, el puente que usan los lectores de pantalla en Windows. Ahora se incluye.
+  - **Tamaño de texto:** se aplica el valor elegido en Windows, del 100 al 225 %. Se lee al abrir la ventana. Los paneles se apilan antes con texto grande y los diálogos se pueden desplazar.
+  - **Controles:** las casillas y opciones se activan también desde su texto; cada **Olvidar** nombra su teléfono, el QR tiene descripción y el estado de la cámara ya no se presenta como un botón.
+  - **Archivos:** `TextScale.kt`, `Main.kt` y `desktop/build.gradle.kts`; pruebas en `AccessibilityTest.kt`.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:createDistributable --parallel --continue --console=plain` aprobó 124 pruebas, seis de ellas nuevas, y cinco nativas; lint terminó con 0 errores y 37 advertencias. Las pruebas comprueban que no se corte texto al 225 % en una ventana de 480 puntos. Se revisaron visualmente el inicio y el diálogo de permiso al 225 %, y el aviso de imagen detenida al 100 %.
+  - **Límites:** no se probó con un lector de pantalla ni con el ajuste real de Windows cambiado. No se generó un MSI nuevo: la 0.2.14 instalada no incluye estos cambios.
 - **22 de diciembre de 2026, historial de conexión en Desktop:** permite investigar una congelación o un corte después de que ocurra.
   - **Contenido:** hora, acciones, cambios de sesión, causa del cierre USB y resumen del vídeo. Se copia con **Copiar informe**. No incluye imágenes, audio, claves, huellas ni el nombre del teléfono.
   - **Imagen detenida:** tras unos 3 segundos sin fotogramas con la conexión abierta, Desktop lo avisa en lugar de seguir indicando que recibe vídeo. No corta la sesión.
