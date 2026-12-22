@@ -1,6 +1,6 @@
 # Diseño: diagnóstico y reparación de WinUSB para el modo accesorio
 
-Estado: propuesta del 22 de diciembre de 2026. Nada de este documento está implementado, salvo lo indicado en «Situación actual».
+Estado al 22 de diciembre de 2026: la fase 1 está implementada en el código y falta probarla con un teléfono. Las fases 2 a 4 son una propuesta.
 
 ## Situación actual
 
@@ -12,7 +12,8 @@ Comprobado en el equipo de laboratorio, solo con lecturas:
 - Ese paquete declara WinUSB para `VID_18D1&PID_2D00`, `VID_18D1&PID_2D01` y `VID_18D1&PID_2D01&MI_00`, con su propio identificador de interfaz.
 - El dispositivo compuesto y la función ADB usan controladores de Samsung. No deben tocarse.
 - `aoa.cpp` ya acepta cualquier GUID de `DeviceInterfaceGUIDs` de la función correcta. Añadir el GUID de FaroLink, como se hizo el 18 de diciembre, ya no debería ser necesario cuando existe otro.
-- `aoa.cpp` solo acepta `VID_18D1&PID_2D01&MI_00`, el modo con depuración USB. Con la depuración desactivada, Android usa `PID_2D00`, que FaroLink no abre. Es una limitación del código, no del controlador.
+- Hasta la 0.2.13, `aoa.cpp` solo aceptaba `VID_18D1&PID_2D01&MI_00`, el modo con depuración USB. El código actual acepta también `PID_2D00`, el modo sin depuración.
+- Aceptar `PID_2D00` no basta para prescindir de la depuración. Antes de ese modo, FaroLink debe enviar una petición al teléfono. Con la depuración activada lo hace por un controlador WinUSB; sin ella, Windows registró el Motorola (`VID_22B8&PID_2E82`) con el controlador de transferencia de archivos `WUDFWpdMtp`, que libusb no debería poder abrir. SuperDisplay incluye un filtro propio para dispositivos WPD, posiblemente por este motivo. Falta confirmarlo con el teléfono.
 
 ## Objetivo y límites
 
@@ -75,12 +76,12 @@ Desinstalar FaroLink no debe deshacer la asociación en silencio: puede estar en
 
 ## Fases
 
-1. **Diagnóstico y modo sin depuración.** Mostrar los estados anteriores en el asistente y admitir `PID_2D00`. Sin cambios en Windows.
+1. **Diagnóstico y modo sin depuración.** Mostrar los estados anteriores en el asistente y admitir `PID_2D00`. Sin cambios en Windows. Implementada; si el teléfono está solo en transferencia de archivos, el asistente pide activar la depuración USB.
 2. **Identificador.** Auxiliar elevado que añade y retira el GUID, con copia.
 3. **Asociación.** Prototipo de la opción A en una máquina de prueba; integrarlo solo si la reversión funciona.
 4. **Distribución.** Paquete propio firmado.
 
-La fase 1 aporta valor sin riesgo y debe completarse antes de escribir el auxiliar.
+La fase 1 debe probarse con un teléfono antes de escribir el auxiliar.
 
 ## Pruebas
 
@@ -91,5 +92,6 @@ No se debe usar el equipo principal para las fases 2 y 3 hasta que la reversión
 
 ## Decisiones pendientes
 
+- Si se mantiene la depuración USB como requisito. Evitarla exigiría un controlador adicional para la petición inicial, con firma y más riesgo.
 - Quién obtiene la firma del paquete propio y con qué presupuesto.
 - Qué equipo o máquina virtual con acceso USB se usará para las pruebas.

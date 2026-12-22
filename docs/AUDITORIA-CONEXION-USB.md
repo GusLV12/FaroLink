@@ -47,5 +47,5 @@ Las pruebas de selección de rutas usan funciones simuladas; no ejecutan `SetupD
 - Probar una función AOA WinUSB que tenga únicamente un GUID de un tercero, y el caso en que una ruta falle y otra funcione. Mantener un procedimiento reversible y evitar modificar controladores de terceros para simular la prueba.
 - Probar coexistencia con ADB de SuperDisplay y otros servicios, con permisos y sin ellos, así como la reapertura del servicio después de cerrarlo.
 - Probar dos teléfonos físicos iguales y la desconexión y sustitución durante un sondeo. La selección usa VID/PID: los dispositivos idénticos se rechazan como ambiguos en vez de permitir escoger uno de forma inequívoca.
-- El acceso AOA nativo sigue limitado al identificador `VID_18D1&PID_2D01&MI_00`; no se ha demostrado el soporte de otras variantes AOA como `2D00`. La firma del APK anterior no está disponible para actualizar esa instalación conservando los datos.
+- El acceso AOA nativo acepta `VID_18D1&PID_2D01&MI_00` y, desde el 22 de diciembre de 2026, `VID_18D1&PID_2D00`; esta segunda variante no se ha probado con un teléfono. La firma del APK anterior no está disponible para actualizar esa instalación conservando los datos.
 - La cámara virtual en una segunda instancia y el firmado de distribución requieren trabajo adicional; no se presentan como resueltos por estos cambios.
