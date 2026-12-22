@@ -7,6 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.toComposeImageBitmap
+import androidx.compose.ui.graphics.toPainter
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.farolink.desktop.usb.AoaResult
 import com.farolink.desktop.usb.AssistantState
 import com.farolink.desktop.usb.assistantDeviceGroups
@@ -36,6 +38,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
@@ -45,6 +48,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -81,7 +85,7 @@ fun main() = application {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AlreadyOpenWindow(onRetry: () -> Unit, onClose: () -> Unit) {
-    Window(onCloseRequest = onClose, title = "FaroLink Desktop", state = rememberWindowState(width = 520.dp, height = 320.dp)) {
+    Window(onCloseRequest = onClose, title = "FaroLink Desktop", icon = remember { AppIcon.render(256).toPainter() }, state = rememberWindowState(width = 520.dp, height = 320.dp)) {
         FaroDesktopTheme {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("FaroLink Desktop ya está abierto", style = MaterialTheme.typography.titleLarge)
@@ -106,12 +110,12 @@ private fun DesktopWindow(onClose: () -> Unit) {
         val timer = javax.swing.Timer(33) { state = model.state(); assistantState = assistant.state() }.apply { start() }
         onDispose { timer.stop(); model.close() }
     }
-    Window(onCloseRequest = { model.close(); onClose() }, title = "FaroLink Desktop ${BuildInfo.VERSION} · ${BuildInfo.ID}") { FaroDesktopTheme { DesktopScreen(state, model, assistantState, assistant) } }
+    Window(onCloseRequest = { model.close(); onClose() }, title = "FaroLink Desktop ${BuildInfo.VERSION} · ${BuildInfo.ID}", icon = remember { AppIcon.render(256).toPainter() }) { FaroDesktopTheme { DesktopScreen(state, model, assistantState, assistant) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assistantState: AssistantState, assistant: ConnectionAssistant) {
+internal fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assistantState: AssistantState, assistant: ConnectionAssistant) {
     val scroll = rememberScrollState()
     val screen = when {
         state.session == com.farolink.protocol.SessionState.TRANSMITTING -> "monitor"
@@ -132,7 +136,7 @@ private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assist
                 }
                 if (state.audioInUse.isNotEmpty()) FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text("● Audio de la PC en uso por la grabación del teléfono: ${state.audioInUse}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
-                    OutlinedButton(onClick = model::stopAudio) { Text("Detener audio de la PC") }
+                    OutlinedButton(onClick = model::stopAudio) { IconLabel(DesktopIcons.MicOff, "Detener audio de la PC") }
                 }
                 if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) {
                     FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -142,7 +146,7 @@ private fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assist
                     if (assistantState.notice.isNotEmpty()) StatusNotice(assistantState.notice)
                 }
                 when {
-                    state.session == com.farolink.protocol.SessionState.TRANSMITTING -> MonitorPane(state, model)
+                    state.session == com.farolink.protocol.SessionState.TRANSMITTING -> { MonitorPane(state, model); DeviceList(state, model) }
                     state.selectedMode == ConnectionMode.UVC_WEBCAM -> UvcPane(state, model)
                     state.qrPayload.isNotEmpty() -> { PairingPane(state, model); ConnectionAssistantPane(assistantState, assistant) }
                     else -> { PairingIntro(state, model); ConnectionAssistantPane(assistantState, assistant) }
@@ -165,7 +169,7 @@ private fun DesktopHeader(state: DesktopUiState, model: DesktopViewModel) {
         }
     }
     val status: @Composable () -> Unit = { AssistChip(onClick = {}, label = { Text(if (state.session == com.farolink.protocol.SessionState.TRANSMITTING) "● Cámara activa" else "● Cámara apagada") }) }
-    val settings: @Composable () -> Unit = { OutlinedButton(onClick = { model.showSettings(true) }) { Text("Ajustes") } }
+    val settings: @Composable () -> Unit = { OutlinedButton(onClick = { model.showSettings(true) }) { IconLabel(DesktopIcons.Settings, "Ajustes") } }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         if (maxWidth >= 650.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -189,8 +193,8 @@ private fun PairingIntro(state: DesktopUiState, model: DesktopViewModel) {
             Text("Genera un código temporal, escanéalo con FaroLink Android y conecta el cable USB. No se usa Wi‑Fi ni una cuenta.", style = MaterialTheme.typography.bodyLarge)
             StatusNotice(state.status)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { model.selectMode(ConnectionMode.SECURE_FAROLINK); model.generateQr() }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Modo seguro FaroLink") }
-                OutlinedButton(onClick = model::reconnect, modifier = Modifier.heightIn(min = 48.dp)) { Text("Reconectar teléfono vinculado") }
+                Button(onClick = { model.selectMode(ConnectionMode.SECURE_FAROLINK); model.generateQr() }, modifier = Modifier.heightIn(min = 48.dp)) { IconLabel(DesktopIcons.Usb, "Modo seguro FaroLink") }
+                OutlinedButton(onClick = model::reconnect, modifier = Modifier.heightIn(min = 48.dp)) { IconLabel(DesktopIcons.Reconnect, "Reconectar teléfono vinculado") }
             }
         }
     }
@@ -307,7 +311,7 @@ private fun MonitorPane(state: DesktopUiState, model: DesktopViewModel) {
                 }
                 FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text("● Vídeo local cifrado · USB", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
-                    Button(onClick = model::disconnect) { Text("Desconectar") }
+                    Button(onClick = model::disconnect) { IconLabel(DesktopIcons.Stop, "Desconectar") }
                 }
             }
         }
@@ -321,7 +325,7 @@ private fun MonitorPane(state: DesktopUiState, model: DesktopViewModel) {
                 Text("Promedio: ${"%.1f".format(java.util.Locale.ROOT, state.averageReceivedFps)} fps · Pausas >2 s: ${state.freezes} · Mayor pausa: ${state.longestGapMillis} ms")
                 HorizontalDivider()
                 Text("La cámara está activa únicamente durante esta sesión.")
-                Text("Audio: desactivado", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(if (state.audioInUse.isEmpty()) "Audio de la PC: desactivado" else "Audio de la PC: en uso", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     })
@@ -343,6 +347,7 @@ private fun ResponsivePanels(firstWeight: Float = 1f, secondWeight: Float = 1f, 
 
 @Composable
 private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
+    var forgetting by remember { mutableStateOf<com.farolink.protocol.PairedDevice?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text("Dispositivos vinculados", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         if (state.devices.isEmpty()) Text("Aún no hay dispositivos recordados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -352,10 +357,26 @@ private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
                     Text(device.displayName)
                     Text(if (device.automaticallyApprove) "Autorización automática activada" else "Pedir permiso en cada sesión", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { model.forget(device.id) }) { Text("Olvidar") }
+                TextButton(onClick = { forgetting = device }) { Text("Olvidar") }
             }
         }
     }
+    forgetting?.let { device ->
+        AlertDialog(
+            onDismissRequest = { forgetting = null },
+            title = { Text("¿Olvidar ${device.displayName}?") },
+            text = { Text("Si está transmitiendo, la cámara se detendrá. Para volver a usar este teléfono tendrás que escanear un QR nuevo.") },
+            confirmButton = { Button(onClick = { forgetting = null; model.forget(device.id) }) { Text("Olvidar teléfono") } },
+            dismissButton = { OutlinedButton(onClick = { forgetting = null }) { Text("Cancelar") } },
+        )
+    }
+}
+
+/** The text already names the action, so the icon stays silent for screen readers. */
+@Composable
+private fun IconLabel(icon: ImageVector, text: String) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    Text(text, modifier = Modifier.padding(start = 8.dp))
 }
 
 @Composable
@@ -391,7 +412,7 @@ private fun SettingsDialog(state: DesktopUiState, model: DesktopViewModel) {
 private val FaroDesktopLight = lightColorScheme(primary = Color(0xFF126B4D), primaryContainer = Color(0xFFD7F3E3), secondaryContainer = Color(0xFFE0EEE5), surface = Color(0xFFF8FBF8), surfaceVariant = Color(0xFFE8F0EA), error = Color(0xFFB3261E))
 
 @Composable
-private fun FaroDesktopTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = FaroDesktopLight, content = content)
+internal fun FaroDesktopTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = FaroDesktopLight, content = content)
 
 @Composable
 private fun QrCode(value: String) {

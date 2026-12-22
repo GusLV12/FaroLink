@@ -23,6 +23,17 @@ tasks.matching { it.name == "packageMsi" }.configureEach {
     }
 }
 
+// The icon is drawn by the application, so the repository holds no image files.
+val windowsIcon = layout.buildDirectory.file("icon/FaroLink.ico")
+val generateWindowsIcon = tasks.register<JavaExec>("generateWindowsIcon") {
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.farolink.desktop.AppIcon")
+    jvmArgs("-Djava.awt.headless=true")
+    args(windowsIcon.get().asFile.absolutePath)
+    outputs.file(windowsIcon)
+}
+tasks.matching { it.name in listOf("packageMsi", "createDistributable") }.configureEach { dependsOn(generateWindowsIcon) }
+
 dependencies {
     implementation(project(":protocol"))
     implementation(compose.desktop.currentOs)
@@ -32,6 +43,7 @@ dependencies {
     implementation(libs.jna.platform)
     implementation(libs.bc.pkix)
     testImplementation(libs.junit)
+    testImplementation(compose.desktop.uiTestJUnit4)
 }
 
 compose.desktop {
@@ -54,6 +66,7 @@ compose.desktop {
                 menu = true
                 shortcut = true
                 menuGroup = "FaroLink"
+                iconFile.set(windowsIcon)
                 upgradeUuid = "54B0D290-BD7A-32B9-A00D-46060FD079C7"
             }
         }
