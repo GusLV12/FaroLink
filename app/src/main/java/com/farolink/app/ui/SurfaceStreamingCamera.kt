@@ -5,11 +5,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.graphics.Matrix
+import android.graphics.Rect
 import android.graphics.SurfaceTexture
 import android.hardware.camera2.*
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaFormat
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.HandlerThread
@@ -24,6 +26,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.farolink.app.CameraProfileDiscovery
 import com.farolink.app.FaroLinkViewModel
+import com.farolink.app.zoomCrop
 import com.farolink.protocol.VideoProfile
 import com.farolink.protocol.VideoSample
 import java.util.concurrent.CompletableFuture
@@ -35,15 +38,19 @@ internal fun SurfaceStreamingCamera(model: FaroLinkViewModel, sessionId: Long, p
     barrier: Array<CompletableFuture<Unit>>, modifier: Modifier = Modifier) {
     val context = LocalContext.current
     val texture = remember { TextureView(context) }
+    var active by remember { mutableStateOf<SurfaceCapture?>(null) }
+    val state by model.uiState.collectAsState()
+    LaunchedEffect(active, state.zoomRatio) { active?.setZoom(state.zoomRatio) }
     DisposableEffect(sessionId, profile) {
         val previous = barrier[0]
         val finished = CompletableFuture<Unit>()
         barrier[0] = finished
         val capture = SurfaceCapture(context, texture, model, sessionId, profile, finished)
         if (model.registerCapture(sessionId, capture::close)) {
+            active = capture
             previous.whenComplete { _, _ -> capture.start() }
         } else capture.close()
-        onDispose { capture.close() }
+        onDispose { if (active === capture) active = null; capture.close() }
     }
     AndroidView(factory = { texture }, modifier = modifier)
 }
@@ -70,6 +77,40 @@ private class SurfaceCapture(
     private var sensorOrientation = 0
     private var worker: Thread? = null
     private var orientationListener: OrientationEventListener? = null
+    private var characteristics: CameraCharacteristics? = null
+    private var request: CaptureRequest.Builder? = null
+    private var captureCallback: CameraCaptureSession.CaptureCallback? = null
+    @Volatile private var zoom = 1f
+    private val applyZoom = Runnable {
+        val active = session; val builder = request
+        // A rejected zoom keeps the previous framing; a camera that is really lost reports it through its own callbacks.
+        if (!stopped.get() && active != null && builder != null) runCatching {
+            writeZoom(builder)
+            active.setRepeatingRequest(builder.build(), captureCallback, handler)
+        }
+    }
+
+    /** Only the latest value matters while the slider moves. */
+    fun setZoom(ratio: Float) {
+        if (zoom == ratio) return
+        zoom = ratio
+        handler.removeCallbacks(applyZoom); handler.post(applyZoom)
+    }
+
+    private fun ratioRange() = if (Build.VERSION.SDK_INT >= 30) characteristics?.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) else null
+
+    private fun publishZoomRange() {
+        val range = ratioRange()
+        if (range != null) model.setZoomRange(range.lower, range.upper)
+        else model.setZoomRange(1f, characteristics?.get(CameraCharacteristics.SCALER_AVAILABLE_MAX_DIGITAL_ZOOM) ?: 1f)
+    }
+
+    private fun writeZoom(builder: CaptureRequest.Builder) {
+        if (Build.VERSION.SDK_INT >= 30 && ratioRange() != null) { builder.set(CaptureRequest.CONTROL_ZOOM_RATIO, zoom); return }
+        val sensor = characteristics?.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) ?: return
+        val crop = zoomCrop(sensor.width(), sensor.height(), zoom.coerceAtLeast(1f))
+        builder.set(CaptureRequest.SCALER_CROP_REGION, Rect(crop.left, crop.top, crop.right, crop.bottom))
+    }
 
     fun start() {
         if (stopped.get()) return
@@ -119,7 +160,7 @@ private class SurfaceCapture(
                     val manager = context.getSystemService(CameraManager::class.java)
                     val id = manager.cameraIdList.firstOrNull { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK }
                         ?: error("No hay cámara trasera disponible.")
-                    val characteristics = manager.getCameraCharacteristics(id)
+                    val characteristics = manager.getCameraCharacteristics(id).also { this.characteristics = it }
                     sensorOrientation = characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
                     val map = characteristics.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP) ?: error("La cámara no publica sus formatos.")
                     check(map.getOutputSizes(MediaCodec::class.java).any { it.width == profile.width && it.height == profile.height }) { "La cámara no admite esta resolución para el codificador." }
@@ -152,20 +193,25 @@ private class SurfaceCapture(
                                         if (stopped.get()) { active.close(); return }
                                         try {
                                             session = active
-                                            val request = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
+                                            val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_RECORD).apply {
                                                 addTarget(previewSurface!!); addTarget(encoderSurface!!)
                                                 set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fpsRange)
-                                            }.build()
+                                            }
+                                            request = builder
                                             model.withCapturePermission(sessionId) {
                                                 lastRotation = rotation(); model.beginVideo(profile, lastRotation)
-                                                active.setRepeatingRequest(request, object : CameraCaptureSession.CaptureCallback() {
+                                                publishZoomRange()
+                                                writeZoom(builder)
+                                                val callback = object : CameraCaptureSession.CaptureCallback() {
                                                     override fun onCaptureCompleted(s: CameraCaptureSession, r: CaptureRequest, result: TotalCaptureResult) {
                                                         if (!stopped.get()) result.get(CaptureResult.SENSOR_TIMESTAMP)?.let { model.noteCapturedFrame(it) }
                                                     }
                                                     override fun onCaptureFailed(s: CameraCaptureSession, r: CaptureRequest, failure: CaptureFailure) {
                                                         fail("La cámara no pudo producir imágenes a ${profile.fps} fps.")
                                                     }
-                                                }, handler)
+                                                }
+                                                captureCallback = callback
+                                                active.setRepeatingRequest(builder.build(), callback, handler)
                                                 worker = Thread({ drain(codec) }, "farolink-surface-encoder").apply { start() }
                                                 model.setRecordingSupported(true, encoder = true)
                                             }
@@ -229,7 +275,7 @@ private class SurfaceCapture(
         if (!stopped.compareAndSet(false, true)) return
         view.post { orientationListener?.disable(); orientationListener = null; view.surfaceTextureListener = null }
         handler.post {
-            runCatching { session?.close() }; session = null
+            runCatching { session?.close() }; session = null; request = null
             val camera = device
             if (camera != null) camera.close() else if (!opening) completeClose()
         }
