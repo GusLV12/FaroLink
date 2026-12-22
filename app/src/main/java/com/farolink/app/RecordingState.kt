@@ -55,6 +55,16 @@ internal fun recordingOutcome(failure: String?, hasVideo: Boolean, closeError: S
     else -> RecordingOutcome(true, null)
 }
 
+/** Longest credible time between capturing a frame and receiving it encoded. */
+private const val MAX_ENCODER_DELAY_US = 500_000L
+/**
+ * Moment the first frame was captured, in the [System.nanoTime] clock that also dates the audio. Android stamps
+ * camera frames sent to an encoder with that clock; using the arrival time instead would leave the audio early by
+ * the encoder delay. A stamp from any other clock falls back to the arrival time.
+ */
+internal fun firstFrameTimeUs(presentationUs: Long, arrivalUs: Long): Long =
+    if (arrivalUs - presentationUs in 0..MAX_ENCODER_DELAY_US) presentationUs else arrivalUs
+
 /** Closing an MP4 needs space too, so recording ends before the storage is completely full. */
 internal const val MIN_RECORDING_BYTES = 100L * 1024 * 1024
 /** Unknown space (null) does not block a recording. */

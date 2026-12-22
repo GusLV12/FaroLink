@@ -20,6 +20,17 @@ class RecordingOutcomeTest {
 
     @Test fun aNormalStopKeepsTheFileWithoutAWarning() = assertEquals(RecordingOutcome(true, null), recordingOutcome(null, true, null))
 
+    @Test fun audioIsAlignedToTheCaptureOfTheFirstFrame() {
+        assertEquals(10_000_000L, firstFrameTimeUs(10_000_000, arrivalUs = 10_080_000))
+        assertEquals(10_000_000L, firstFrameTimeUs(10_000_000, arrivalUs = 10_000_000))
+    }
+
+    @Test fun aFrameDatedByAnotherClockUsesItsArrival() {
+        assertEquals(10_000_000L, firstFrameTimeUs(0, arrivalUs = 10_000_000))
+        assertEquals(10_000_000L, firstFrameTimeUs(12_000_000, arrivalUs = 10_000_000))
+        assertEquals(10_000_000L, firstFrameTimeUs(9_499_999, arrivalUs = 10_000_000))
+    }
+
     @Test fun recordingNeedsAMinimumOfFreeSpace() {
         assertFalse(hasRecordingSpace(MIN_RECORDING_BYTES - 1))
         assertTrue(hasRecordingSpace(MIN_RECORDING_BYTES))

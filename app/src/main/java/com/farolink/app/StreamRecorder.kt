@@ -44,13 +44,15 @@ internal class StreamRecorder(
     private var stopped = false
     private var failure: String? = null
     private var videoBasePts = -1L
-    private var anchorWallUs = 0L
+    /** When the first saved frame was captured; audio from any source is aligned to it. */
+    @Volatile var anchorWallUs = 0L
+        private set
     private var audioThread: Thread? = null
     @Volatile private var audioStop = false
     @Volatile var muted = false
     var withAudio = withAudio
         private set
-    var audioNote: String = ""
+    @Volatile var audioNote: String = ""
         private set
 
     fun open() {
@@ -84,7 +86,7 @@ internal class StreamRecorder(
             if (videoBasePts < 0) {
                 if (!key) return
                 videoBasePts = info.presentationTimeUs
-                anchorWallUs = System.nanoTime() / 1_000
+                anchorWallUs = firstFrameTimeUs(info.presentationTimeUs, System.nanoTime() / 1_000)
                 begin = true
             }
             val data = buffer.duplicate().apply { position(info.offset); limit(info.offset + info.size) }
@@ -185,8 +187,8 @@ internal class StreamRecorder(
             var guard = 0
             while (guard++ < 50 && !drainAudio(codec, info)) Thread.sleep(10)
         } catch (e: Exception) {
-            synchronized(lock) { if (!started) withAudio = false }
-            if (!audioStop) listener.onAudioFailed("Se perdió el micrófono; la grabación continúa en silencio.")
+            val early = synchronized(lock) { (!started).also { if (it) { withAudio = false; audioNote = "Se perdió el micrófono; se graba sin audio." } } }
+            if (!audioStop) listener.onAudioFailed(if (early) audioNote else "Se perdió el micrófono; la grabación continúa en silencio.")
         } finally {
             runCatching { record.stop() }; record.release()
             runCatching { codec.stop() }; codec.release()

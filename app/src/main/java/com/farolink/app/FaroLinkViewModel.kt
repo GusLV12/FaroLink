@@ -217,10 +217,12 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     @androidx.annotation.RequiresApi(29)
     @Synchronized private fun onEncoderStarted() {
         val recorder = streamRecorder as? StreamRecorder ?: return
+        // A stop requested while starting wins over a first frame that was already on its way.
+        if (state.value.recordingPhase != RecordingPhase.STARTING) return
         val startedAt = android.os.SystemClock.elapsedRealtime()
         update { it.copy(recordingPhase = RecordingPhase.RECORDING, recordingMillis = 0, recordingMessage = recorder.audioNote.ifEmpty { "Grabando en este teléfono." }) }
         pcSession?.let { session ->
-            session.timeline = AudioTimeline(nowUs())
+            session.timeline = AudioTimeline(recorder.anchorWallUs)
             runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect(session.device.id, session.generation))) }
         }
         viewModelScope.launch {
@@ -238,7 +240,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     private fun freeRecordingBytes(): Long? =
         runCatching { getApplication<Application>().getExternalFilesDir(null)?.let { android.os.StatFs(it.path).availableBytes } }.getOrNull()
     @Synchronized private fun onEncoderAudioFailed(message: String) {
-        if (state.value.recordingPhase == RecordingPhase.RECORDING) update { it.copy(recordingAudio = RecordingAudio.UNAVAILABLE, recordingMessage = message) }
+        if (state.value.recordingPhase in listOf(RecordingPhase.STARTING, RecordingPhase.RECORDING)) update { it.copy(recordingAudio = RecordingAudio.UNAVAILABLE, recordingMessage = message) }
     }
     @Synchronized private fun onEncoderFinished(uri: android.net.Uri?, message: String?) {
         streamRecorder = null
