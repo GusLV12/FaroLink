@@ -8,7 +8,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 - **Cámara virtual:** se observó vídeo en Cámara de Windows y en Brave por separado. Windows impide abrirla desde dos aplicaciones en modo normal. Falta probarla en videollamadas.
 - **Controles y grabación:** existen cambio de cámara, zoom en la ruta CameraX y grabación MP4 local por acción explícita. El micrófono del teléfono fue confirmado por el usuario; se implementaron audio desde Windows y grabación en la ruta experimental de 60 FPS, todavía pendientes de las pruebas físicas indicadas abajo.
 - **Compatibilidad:** hay asistente de conexión y detección de candidatos Android; Motorola es el único equipo documentado como probado. La compatibilidad depende de AOA, controladores y hardware.
-- **Documentación:** el README ya distingue la grabación y el audio implementados de lo que falta validar, y conserva los resultados históricos. Falta revisar la guía de instalación.
+- **Documentación:** el README ya distingue la grabación y el audio implementados de lo que falta validar, y conserva los resultados históricos. La guía de instalación está revisada; falta seguirla en una PC limpia.
 
 ## Prioridad 1: seguridad y funcionamiento básico
 
@@ -21,7 +21,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ## Prioridad 2: terminar y validar cámara y audio
 
-- [ ] **Grabación y cambio de cámara.** Comprobar que cambiar entre frontal y trasera durante una grabación mantenga un solo MP4, como se solicitó. Hasta 30 FPS el código ya reutiliza la misma captura; falta confirmarlo en el teléfono. Grabando a 60 FPS, el cambio se rechaza con un aviso: la continuidad exigiría volver a codificar el vídeo. Probar también la recuperación ante fallo, sin espacio y cierre inesperado.
+- [ ] **Grabación y cambio de cámara.** Comprobar que cambiar entre frontal y trasera durante una grabación mantenga un solo MP4, como se solicitó. Hasta 30 FPS el código ya reutiliza la misma captura; falta confirmarlo en el teléfono. Grabando a 60 FPS, el cambio se rechaza con un aviso: la continuidad exigiría volver a codificar el vídeo. La recuperación ante fallo y sin espacio está implementada sin probar en el teléfono. Un cierre inesperado a 60 FPS puede perder la grabación en curso, porque el MP4 solo es válido al cerrarse.
 - [ ] **Grabación a 60 FPS.** Probar cámara real, inicio, parada, audio, orientación y reproducción del MP4. Repetir durante al menos diez minutos y medir FPS, interrupciones y sincronía; la grabación con codificador de prueba no sustituye esta comprobación.
 - [ ] **Audio de Windows.** Grabar usando micrófono integrado y audífonos disponibles, con cable e inalámbricos. Probar selección, silencio, desconexión de fuente y recuperación; medir desfase audio/vídeo, saturación, nivel de ruido y eco. Registrar condiciones y resultados antes de establecer límites aceptables.
 - [ ] **Rendimiento y zoom.** Medir captura, envío y recepción en perfiles 720p y 1080p disponibles; probar zoom y cambio de cámara en orientación vertical y horizontal. El zoom de la ruta experimental de 60 FPS está pendiente.
@@ -36,12 +36,20 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 - [ ] **Reconocimiento de rostros.** Mantener en fase de definición: decidir si se busca detección de presencia o identificación de personas y evaluar consentimiento, procesamiento y almacenamiento antes de implementar.
 - [ ] **Micrófono virtual de Windows.** Permanece pausado por decisión del usuario. Hasta que se retome, el audio del celular no aparece como entrada de micrófono en aplicaciones de videollamadas.
 - [ ] **Documentación y distribución.** Actualizar el README y la guía de instalación para distinguir funciones implementadas, experimentales y verificadas; definir firmado, versión de publicación y compatibilidad antes de distribuir como producto terminado.
-- [ ] **Firma y actualizaciones Android.** Recuperar de forma segura la clave de firma usada para la aplicación instalada y emplearla para las actualizaciones compatibles, sin incluir claves ni contraseñas en el repositorio o en los artefactos. El 18 de diciembre de 2026, una compilación de depuración local no pudo actualizar el Motorola porque su firma era distinta; se conservó la aplicación instalada y sus datos. La firma por sí sola no garantiza compatibilidad de conexión con otros teléfonos: esa compatibilidad requiere pruebas de hardware y controladores.
+- [ ] **Firma y actualizaciones Android.** Recuperar de forma segura la clave de firma usada para la aplicación instalada y emplearla para las actualizaciones compatibles, sin incluir claves ni contraseñas en el repositorio o en los artefactos. El 18 de diciembre de 2026, una compilación de depuración local no pudo actualizar el Motorola porque su firma era distinta; se conservó la aplicación instalada y sus datos. El 22 de diciembre se buscó la clave en la PC de laboratorio y no se encontró; sin ella, actualizar exige desinstalar y volver a vincular. La firma por sí sola no garantiza compatibilidad de conexión con otros teléfonos: esa compatibilidad requiere pruebas de hardware y controladores.
 
 ## Registro de cada prueba
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, fallos al grabar en el teléfono:** revisión del código y correcciones en Android.
+  - **Error a mitad de una grabación a 60 FPS:** se borraba todo el archivo. Ahora se conserva lo grabado si el MP4 puede cerrarse, y un aviso lo explica.
+  - **Poco espacio:** no se empieza a grabar con menos de 100 MB libres. A 60 FPS, además, la grabación se detiene y se guarda al llegar a ese límite; hasta 30 FPS, el espacio agotado lo gestiona CameraX.
+  - **Audio de la PC:** la copia final permanece oculta en la galería hasta completarse, para que un cierre inesperado no deje un vídeo roto. El original solo se borra después.
+  - **Ajustes:** se corrigieron textos que decían que el micrófono estaba desactivado y que la calidad no se podía elegir.
+  - **Archivos:** `RecordingState.kt`, `StreamRecorder.kt`, `FaroLinkViewModel.kt`, `PcAudioMuxer.kt` y `FaroLinkAndroidApp.kt`; pruebas en `RecordingOutcomeTest.kt`.
+  - **Validación:** el comando de Gradle del registro del diagnóstico, más `:app:assembleDebugAndroidTest`, aprobó 111 pruebas, cuatro de ellas nuevas; lint terminó con 0 errores y 37 advertencias, y los APK compilaron.
+  - **Límites:** las pruebas cubren las decisiones, no un almacenamiento lleno ni un fallo de escritura reales. No se ejecutó en un teléfono.
 - **22 de diciembre de 2026, cambio de cámara al grabar:** revisión del código y tres correcciones en Android.
   - **Hasta 30 FPS:** cada cambio creaba otro `VideoCapture`; ahora se vuelve a usar el mismo, como indica la documentación de CameraX para continuar una grabación.
   - **A 60 FPS:** cambiar de cámara o de calidad cortaba la grabación. Ahora no se aplica y se pide detenerla antes. Tampoco se puede pasar a 60 FPS mientras se graba.
