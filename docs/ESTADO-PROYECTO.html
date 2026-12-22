@@ -105,17 +105,17 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada desde cero el 21 de diciembre: 64 pruebas aprobadas (21 del protocolo, 36 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. Las pruebas instrumentadas compilaron, pero no se ejecutaron en el teléfono. No se generó un MSI ni se ejecutaron las pruebas nativas.</p>
+  <p>Ejecutada desde cero el 21 de diciembre: 64 pruebas aprobadas (21 del protocolo, 36 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. Las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. No se generó un MSI ni se ejecutaron las pruebas nativas.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --rerun-tasks --no-daemon --console=plain</code></p>
-  <h3>Faltan pruebas en el repositorio</h3>
-  <p>El README cita 13 pruebas instrumentadas, cuatro de ellas sobre la grabación a 60 FPS. En el repositorio hay seis y ninguna cubre <code>StreamRecorder</code>; el historial de Git tampoco las contiene. Hoy ese código no tiene una prueba que se pueda repetir desde el repositorio.</p>
+  <h3>Pruebas de grabación a 60 FPS</h3>
+  <p><code>EncoderRecordingTest</code> cubre cuatro casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen y cancelar si no llega ninguna. Las cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 10.</p>
 </section>
 
 <section>
   <h2>Siguientes pasos propuestos</h2>
   <ol class="next">
     <li>Repetir la retirada del cable y registrar horas, tiempos de parada y tiempos de recuperación.</li>
-    <li>Recuperar o reescribir las pruebas de <code>StreamRecorder</code> y subirlas.</li>
+    <li>Grabar con la cámara real a 60 FPS durante diez minutos y medir la sincronía del audio.</li>
     <li>Probar la revocación del vínculo en el teléfono.</li>
     <li>Probar la cámara virtual en una aplicación de videollamadas.</li>
     <li>Instalar y desinstalar el MSI en una PC limpia.</li>
@@ -147,10 +147,10 @@ Pendiente
 - 19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3
 - Causa del error USB 31 y tiempos de parada
 - Otros teléfonos, webcams UVC, videollamadas, PC limpia y firma de Android
-- Pruebas de StreamRecorder, que no están en el repositorio
+- Grabación con la cámara real a 60 FPS
 
 Verificación automática
-64 pruebas aprobadas, lint sin errores y con 37 advertencias, APK compilado. Sin ejecutar: pruebas instrumentadas, pruebas nativas y MSI.</pre>
+64 pruebas aprobadas, lint sin errores y con 37 advertencias, APK compilado. 10 pruebas instrumentadas aprobadas en el Motorola. Sin ejecutar: pruebas nativas y MSI.</pre>
 </section>
 
 <section>
