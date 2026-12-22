@@ -31,7 +31,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 ## Prioridad 3: ampliar compatibilidad y funciones
 
 - [ ] **Otros Android.** Probar el asistente y la conexión completa en otros fabricantes y versiones, documentando soporte AOA, permisos, controlador, perfiles, reconexión y limitaciones por dispositivo. El asistente de detección no garantiza compatibilidad universal.
-- [ ] **Webcams UVC.** Implementar enumeración, selección y captura de cámaras reconocidas por Windows usando su controlador de clase. El proveedor actual muestra la guía, pero no enumera cámaras.
+- [ ] **Webcams UVC.** Desktop ya enumera las webcams USB reconocidas por Windows, sin abrirlas. Falta decidir si aporta valor seleccionarlas y capturar su imagen, porque otras aplicaciones pueden usarlas directamente; si se implementa, usar su controlador de clase.
 - [ ] **Controles futuros.** Diseñar captura de fotografías y fondo virtual; validar permisos, selección de imágenes, rendimiento y resultado al fallar la segmentación.
 - [ ] **Reconocimiento de rostros.** Mantener en fase de definición: decidir si se busca detección de presencia o identificación de personas y evaluar consentimiento, procesamiento y almacenamiento antes de implementar.
 - [ ] **Micrófono virtual de Windows.** Permanece pausado por decisión del usuario. Hasta que se retome, el audio del celular no aparece como entrada de micrófono en aplicaciones de videollamadas.
@@ -42,6 +42,11 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, detección de webcams USB:** la pantalla de inicio de Desktop tiene **Ver webcams USB**, que lista las cámaras que Windows reconoce por USB. No las activa, y excluye las virtuales, incluida la de FaroLink.
+  - **Archivos:** `webcams.cpp`, `webcams.hpp`, `jni.cpp` y `camera_diagnostic.cpp` en `native/usb-host/src`; `WindowsUvcCameras.kt`, `NativeUsb.kt`, `UsbHost.kt`, `DesktopViewModel.kt` y `Main.kt` en Desktop.
+  - **Pruebas:** cinco nuevas en Desktop: lectura de la lista, fallo de lectura, una lectura lenta que no reemplaza a otra más reciente, y acceso y contenido de la pantalla. `usb_topology_test.cpp` comprueba que solo se acepten enlaces USB.
+  - **Validación:** el comando de Gradle del registro del diagnóstico, más `:desktop:packageMsi`, aprobó 101 pruebas y cinco nativas; lint terminó con 0 errores y 37 advertencias, y el MSI 0.2.14 se generó de nuevo. En la PC de laboratorio, `farolink-camera-diagnostic --webcams` y la pantalla de Desktop mostraron la webcam integrada.
+  - **Límites:** no se probó con una webcam externa, con un teléfono en modo webcam ni con el MSI instalado. No se selecciona ni se recibe imagen.
 - **22 de diciembre de 2026, interfaz de Desktop:** la ventana y el instalador tienen icono propio y los botones principales usan los trazos de Android. La lista de vinculados se muestra también durante la transmisión, donde antes no se podía olvidar el teléfono, y **Olvidar** pide confirmación. El panel de sesión ya no dice que el audio está desactivado cuando la PC lo está usando.
   - **Archivos:** `Main.kt`, `AppIcon.kt`, `DesktopIcons.kt` y `desktop/build.gradle.kts`.
   - **Pruebas:** `AppIconTest.kt` comprueba cada tamaño del icono y que los trazos coincidan con los de Android; `DesktopScreenTest.kt`, que se pueda olvidar durante la transmisión tras confirmar, que cancelar conserve el vínculo y el estado del audio.

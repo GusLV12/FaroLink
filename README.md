@@ -54,7 +54,7 @@ El MSI de prueba incluye el bridge, libusb y bibliotecas de ejecución C++; el i
 La lista distingue lo implementado que falta validar de lo que aún es una propuesta. El detalle y las prioridades están en [pendientes](docs/PENDIENTES.md).
 
 1. **Compatibilidad con más teléfonos Android:** el asistente ya detecta candidatos y comprueba AOA; falta revisar la instalación acotada del controlador y validar distintos fabricantes y versiones.
-2. **Cámaras USB UVC:** enumerar las webcams reconocidas por Windows y permitir seleccionar una fuente, conservando su controlador UVC. El selector actual es solo una guía; falta implementar la detección y captura.
+2. **Cámaras USB UVC:** **Ver webcams USB** muestra en Desktop las que Windows ya reconoce, sin abrirlas ni cambiar su controlador. Falta seleccionar una y recibir su imagen.
 3. **Grabación:** implementada en MP4 en `Películas/FaroLink`, solo por acción explícita del usuario. Falta validar el cambio de cámara durante la grabación, los 60 FPS con la cámara real y la recuperación ante fallos.
 4. **Controles de cámara y audio:** la grabación admite el micrófono del teléfono o una entrada de Windows, con silencio; el audio está desactivado hasta que el usuario lo elige. Falta medir los tiempos de parada y validar el audio de Windows y la sincronía.
 5. **Fondo virtual:** permitir elegir una imagen de fondo y evaluar segmentación, rendimiento, calidad y comportamiento cuando no se detecte correctamente a la persona.
