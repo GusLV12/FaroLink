@@ -117,7 +117,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 22 de diciembre: 126 pruebas aprobadas (22 del protocolo, 83 de Desktop y 21 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 21, las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI 0.2.13 con todos los arreglos del día. Reemplazó a la 0.2.12 en el equipo de laboratorio y Desktop abrió correctamente. El usuario confirmó que el vídeo del teléfono se ve con la versión instalada.</p>
+  <p>Ejecutada el 22 de diciembre: 130 pruebas aprobadas (22 del protocolo, 83 de Desktop y 25 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 21, las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI 0.2.13 con todos los arreglos del día. Reemplazó a la 0.2.12 en el equipo de laboratorio y Desktop abrió correctamente. El usuario confirmó que el vídeo del teléfono se ve con la versión instalada.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cuatro casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen y cancelar si no llega ninguna. Las cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 10.</p>
@@ -161,7 +161,7 @@ Pendiente
 - Grabación con la cámara real a 60 FPS
 
 Verificación automática
-126 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias, APK y MSI generados. 10 pruebas instrumentadas aprobadas en el Motorola. MSI 0.2.14 instalado en la PC de laboratorio, sin probar todavía con el teléfono. Sin probar: instalación en una PC limpia.</pre>
+130 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias, APK y MSI generados. 10 pruebas instrumentadas aprobadas en el Motorola. MSI 0.2.14 instalado en la PC de laboratorio, sin probar todavía con el teléfono. Sin probar: instalación en una PC limpia.</pre>
 </section>
 
 <section>

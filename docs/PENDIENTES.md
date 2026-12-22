@@ -42,6 +42,13 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, casos límite de grabación y cámara:** continuación de la revisión del código de Android.
+  - **Vídeo sin sonido recibido:** a 60 FPS, si el micrófono no entregaba ninguna muestra tras empezar el vídeo, el MP4 podía no cerrarse y se descartaba. Ahora se añade la última muestra anterior para poder cerrarlo.
+  - **Salir de 60 FPS:** el botón de grabar queda desactivado hasta que la nueva calidad esté lista, porque el codificador anterior ya no entrega imagen.
+  - **Volver a una calidad anterior:** tras cambiar de cámara no se intenta recuperar una calidad que solo ofrecía la otra.
+  - **Archivos:** `RecordingState.kt`, `StreamRecorder.kt`, `CameraSwitch.kt` y `FaroLinkViewModel.kt`; pruebas en `RecordingOutcomeTest.kt` y `CameraSwitchTest.kt`.
+  - **Validación:** el comando de Gradle del registro del diagnóstico, más `:app:assembleDebugAndroidTest`, aprobó 130 pruebas, cuatro de ellas nuevas; lint terminó con 0 errores y 37 advertencias, y los APK compilaron.
+  - **Límites:** las pruebas cubren las decisiones, no la cámara ni el cierre real del MP4. No se ejecutó en un teléfono.
 - **22 de diciembre de 2026, sincronía al grabar a 60 FPS:** revisión del código de Android pendiente de probar.
   - **Audio adelantado:** el inicio se contaba cuando el primer fotograma salía del codificador, no cuando se captó, y el audio quedaba adelantado ese tiempo. Ahora se usa la hora de captura, tanto con el micrófono del teléfono como con el audio de la PC. Si la marca no es creíble (más de 0,5 segundos de diferencia), se usa la hora de llegada, como antes.
   - **Micrófono perdido al iniciar:** la pantalla seguía mostrando el audio como activo. Ahora avisa de que se graba sin audio.
