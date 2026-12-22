@@ -149,6 +149,10 @@ class DesktopViewModelTest {
         }
         assertTrue(usbErrorMessage("Escritura USB falló: error 1167").contains("ya no está conectado"))
         assertTrue(usbErrorMessage("Lectura USB falló: error 121").contains("tiempo de espera"))
+        for (code in listOf(31, 121, 1167)) {
+            val message = usbErrorMessage("Escritura USB falló: error $code")
+            for (button in listOf("Restablecer conexión", "Reconectar teléfono vinculado", "Reconectar con PC vinculada")) assertTrue(message.contains(button))
+        }
         assertEquals("Lectura USB falló: error 310", usbErrorMessage("Lectura USB falló: error 310"))
         assertEquals("Otro fallo", usbErrorMessage("Otro fallo"))
     }
