@@ -65,12 +65,38 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.farolink.protocol.ConnectionMode
 import com.farolink.protocol.BuildInfo
 
 fun main() = application {
+    var instance by remember { mutableStateOf(SingleInstance.acquire()) }
+    if (instance == null) AlreadyOpenWindow(onRetry = { instance = SingleInstance.acquire() }, onClose = ::exitApplication)
+    else DesktopWindow(onClose = ::exitApplication)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AlreadyOpenWindow(onRetry: () -> Unit, onClose: () -> Unit) {
+    Window(onCloseRequest = onClose, title = "FaroLink Desktop", state = rememberWindowState(width = 520.dp, height = 320.dp)) {
+        FaroDesktopTheme {
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("FaroLink Desktop ya está abierto", style = MaterialTheme.typography.titleLarge)
+                Text("Usa la ventana que ya tienes abierta; puedes encontrarla en la barra de tareas. Solo una ventana puede usar la cámara virtual y el teléfono.")
+                Text("Si la acabas de cerrar, espera unos segundos y pulsa Reintentar.")
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onClose) { Text("Cerrar este aviso") }
+                    OutlinedButton(onClick = onRetry) { Text("Reintentar") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DesktopWindow(onClose: () -> Unit) {
     val assistant = remember { ConnectionAssistant(NativeUsbScanner, LocalAdbMonitor()).also { it.refresh() } }
     val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
@@ -79,7 +105,7 @@ fun main() = application {
         val timer = javax.swing.Timer(33) { state = model.state(); assistantState = assistant.state() }.apply { start() }
         onDispose { timer.stop(); model.close() }
     }
-    Window(onCloseRequest = { model.close(); exitApplication() }, title = "FaroLink Desktop ${BuildInfo.VERSION} · ${BuildInfo.ID}") { FaroDesktopTheme { DesktopScreen(state, model, assistantState, assistant) } }
+    Window(onCloseRequest = { model.close(); onClose() }, title = "FaroLink Desktop ${BuildInfo.VERSION} · ${BuildInfo.ID}") { FaroDesktopTheme { DesktopScreen(state, model, assistantState, assistant) } }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
