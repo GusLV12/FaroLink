@@ -30,6 +30,7 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
                 val switchRetry = UsbSwitchRetry()
                 var handle = 0L
                 val accessRetry = UsbAccessRetry()
+                val driverWait = UsbDriverWait()
                 var reportedBusy = false
                 var lastMissing = ""
                 fun waitForUsbAccess(e: Exception) {
@@ -41,6 +42,7 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
                 }
                 while (generation.get() == attempt && handle == 0L) {
                     handle = try { NativeUsb.open() } catch (e: java.io.IOException) {
+                        if (driverWait.shouldWait(e.message, System.nanoTime())) { Thread.sleep(100); continue }
                         when {
                             accessRetry.isRetryable(e.message) -> { waitForUsbAccess(e); 0L }
                             e.message?.contains("Esperando accesorio AOA") == true -> 0L
