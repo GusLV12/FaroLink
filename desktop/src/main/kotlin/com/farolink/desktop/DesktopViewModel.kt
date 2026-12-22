@@ -87,6 +87,8 @@ class DesktopViewModel(
         }
         publish()
     }
+    /** The channel stays open briefly after a stop to deliver it; nothing received meanwhile may act on the session. */
+    private fun stopped() = state.session == SessionState.DISCONNECTED
     private fun reset() {
         generation++; stopAudio()
         val closeFailure = runCatching { usbHost.close() }.exceptionOrNull()
@@ -98,13 +100,13 @@ class DesktopViewModel(
     }
     @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { state = state.copy(status = message); publish() } }
     @Synchronized override fun onAuthenticated(id: Long, peer: VerifiedUsbPeer) {
-        if (id != generation) return
+        if (id != generation || stopped()) return
         this.peer = peer
         state = state.copy(session = SessionState.USB_CONNECTED, status = "USB cifrado. Verificando vínculo."); publish()
         timer.schedule({ synchronized(this) { if (id == generation && !enrolled) fail("El teléfono no completó la vinculación.") } }, 15, TimeUnit.SECONDS)
     }
     @Synchronized override fun onFrame(id: Long, frame: ProtocolFrame) {
-        if (id != generation) return
+        if (id != generation || stopped()) return
         try {
             when (frame.type) {
                 FrameType.HELLO -> {
@@ -229,11 +231,12 @@ class DesktopViewModel(
         publish()
     }
     @Synchronized fun forget(id: String) {
+        // Stop first: a storage failure must not keep the camera of a revoked phone running.
+        if (peer?.fingerprint == id) disconnect()
         try {
             val devices = state.devices.filterNot { it.id == id }; secureStore.savePairedDevices(devices)
             state = state.copy(devices = devices)
-            if (peer?.fingerprint == id) disconnect()
-        } catch (_: Exception) { state = state.copy(status = "No se pudo guardar la revocación.") }
+        } catch (_: Exception) { state = state.copy(status = "No se pudo guardar la revocación. El teléfono sigue vinculado; vuelve a pulsar Olvidar.") }
         publish()
     }
     @Synchronized fun selectMode(mode: ConnectionMode) { disconnect(); state = state.copy(selectedMode = mode); if (mode == ConnectionMode.UVC_WEBCAM) refreshUvc() else publish() }

@@ -22,7 +22,8 @@ class DesktopViewModelTest {
         var devices = emptyList<PairedDevice>()
         override fun loadIdentity() = identity
         override fun loadPairedDevices() = devices
-        override fun savePairedDevices(devices: List<PairedDevice>) { this.devices = devices }
+        var failSave = false
+        override fun savePairedDevices(devices: List<PairedDevice>) { if (failSave) throw java.io.IOException("disk full"); this.devices = devices }
     }
     private val phone = IdentityCertificates.create()
     private class Camera : VirtualCameraOutput {
@@ -96,6 +97,94 @@ class DesktopViewModelTest {
             model.forget(KeyFingerprints.sha256(phone.publicKey))
             assertTrue(model.state().devices.isEmpty())
             model.reconnect(); request(model, host, null)
+            assertEquals(SessionState.FAILED, model.state().session)
+            assertFalse(host.permitted)
+        }
+    }
+    private fun approve(model: DesktopViewModel, host: Host, remember: Boolean) {
+        model.generateQr(); request(model, host, (PairingQr.decode(model.state().qrPayload) as QrValidation.Valid).ticket)
+        model.decideAuthorization(true, remember)
+    }
+    @Test fun `revoking during video stops the camera at once`() {
+        val host = Host(); val store = Store()
+        DesktopViewModel(host, store).use { model ->
+            approve(model, host, true); model.onVideo(host.id, byteArrayOf(1))
+            model.forget(KeyFingerprints.sha256(phone.publicKey))
+            assertFalse(host.permitted)
+            assertEquals(FrameType.STOP, host.sent.last().type)
+            assertNull(model.state().rgba)
+            assertTrue(store.devices.isEmpty())
+            model.onVideo(host.id, byteArrayOf(2))
+            assertNull(model.state().rgba)
+        }
+    }
+    @Test fun `revoking stops the camera even if it cannot be saved`() {
+        val host = Host(); val store = Store()
+        DesktopViewModel(host, store).use { model ->
+            approve(model, host, true); model.onVideo(host.id, byteArrayOf(1))
+            store.failSave = true
+            model.forget(KeyFingerprints.sha256(phone.publicKey))
+            assertFalse(host.permitted)
+            assertNull(model.state().rgba)
+            assertEquals(SessionState.DISCONNECTED, model.state().session)
+            assertEquals("The phone is still linked, so it stays listed", 1, model.state().devices.size)
+            assertTrue(model.state().status.contains("No se pudo guardar la revocación"))
+        }
+    }
+    @Test fun `messages that arrive while stopping cannot authorize or replace the stop`() {
+        val host = Host()
+        DesktopViewModel(host, Store()).use { model ->
+            approve(model, host, true)
+            model.reconnect()
+            host.listener!!.onAuthenticated(host.id, VerifiedUsbPeer.afterTls(phone.tls.certificate))
+            model.disconnect()
+            host.listener!!.onFrame(host.id, ProtocolFrame(FrameType.HELLO, SessionMessages.hello("Motorola", null)))
+            assertFalse(host.permitted)
+            assertEquals(SessionState.DISCONNECTED, model.state().session)
+        }
+        val other = Host()
+        DesktopViewModel(other, Store()).use { model ->
+            approve(model, other, false); model.disconnect()
+            other.listener!!.onFrame(other.id, ProtocolFrame(FrameType.STREAM_STARTED))
+            assertEquals(SessionState.DISCONNECTED, model.state().session)
+            assertEquals("Desconectado.", model.state().status)
+            other.listener!!.onAuthenticated(other.id, VerifiedUsbPeer.afterTls(phone.tls.certificate))
+            assertEquals(SessionState.DISCONNECTED, model.state().session)
+        }
+    }
+    @Test fun `pc audio needs authorization and ends with the revocation`() {
+        class Audio : AudioCaptureProvider {
+            val opened = java.util.concurrent.CountDownLatch(1); var closed = false
+            override fun devices() = listOf(AudioDevice("mic", "Micrófono"))
+            override fun open(id: String, sink: (Long, ByteArray) -> Unit, onLost: () -> Unit): AutoCloseable { opened.countDown(); return AutoCloseable { closed = true } }
+        }
+        val select = ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect("mic", 1))
+        val denied = Audio(); val host = Host()
+        DesktopViewModel(host, Store(), audio = denied).use { model ->
+            model.generateQr(); request(model, host, (PairingQr.decode(model.state().qrPayload) as QrValidation.Valid).ticket)
+            host.listener!!.onFrame(host.id, select)
+            assertFalse(denied.opened.await(200, java.util.concurrent.TimeUnit.MILLISECONDS))
+        }
+        val allowed = Audio(); val other = Host()
+        DesktopViewModel(other, Store(), audio = allowed).use { model ->
+            val active = java.util.concurrent.CountDownLatch(1)
+            model.observe { if (it.audioInUse.isNotEmpty()) active.countDown() }.use {
+                approve(model, other, true)
+                other.listener!!.onFrame(other.id, select)
+                assertTrue(active.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                model.forget(KeyFingerprints.sha256(phone.publicKey))
+                assertTrue(allowed.closed)
+                assertEquals("", model.state().audioInUse)
+            }
+        }
+    }
+    @Test fun `another phone cannot use an existing link`() {
+        val host = Host(); val stranger = IdentityCertificates.create()
+        DesktopViewModel(host, Store()).use { model ->
+            approve(model, host, true)
+            model.reconnect()
+            host.listener!!.onAuthenticated(host.id, VerifiedUsbPeer.afterTls(stranger.tls.certificate))
+            host.listener!!.onFrame(host.id, ProtocolFrame(FrameType.HELLO, SessionMessages.hello("Motorola", null)))
             assertEquals(SessionState.FAILED, model.state().session)
             assertFalse(host.permitted)
         }
