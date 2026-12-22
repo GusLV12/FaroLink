@@ -26,7 +26,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 - [ ] **Audio de Windows.** Grabar usando micrófono integrado y audífonos disponibles, con cable e inalámbricos. Probar selección, silencio, desconexión de fuente y recuperación; medir desfase audio/vídeo, saturación, nivel de ruido y eco. Registrar condiciones y resultados antes de establecer límites aceptables.
 - [ ] **Rendimiento y zoom.** Medir captura, envío y recepción en perfiles 720p y 1080p disponibles; probar zoom y cambio de cámara en orientación vertical y horizontal. El zoom de la ruta experimental de 60 FPS está pendiente.
 - [ ] **Cámara virtual en aplicaciones.** Probar al menos una aplicación de videollamadas, imagen negra al detener y apertura desde dos aplicaciones con la opción de Windows que lo permite. El error de apertura simultánea ya está explicado: es una restricción de Windows, no de la fuente de FaroLink.
-- [ ] **Interfaz y accesibilidad.** Revisar los iconos y controles en el Motorola, texto ampliado, teclado y orientación; ejecutar la prueba instrumentada de los botones de grabación y silencio. Los iconos de Desktop están hechos; falta sustituir en Android el icono de lanzador de la plantilla.
+- [ ] **Interfaz y accesibilidad.** Revisar los iconos y controles en el Motorola, texto ampliado, teclado y orientación; ejecutar la prueba instrumentada de los botones de grabación y silencio. Los iconos de Desktop y el del lanzador de Android están hechos; falta ver este último en un teléfono.
 
 ## Prioridad 3: ampliar compatibilidad y funciones
 
@@ -42,6 +42,11 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, icono de Android:** el lanzador usa la lente con haz de luz de Desktop en lugar del robot de la plantilla, también como icono monocromo.
+  - **Archivos:** `ic_launcher_background.xml` e `ic_launcher_foreground.xml`; la prueba está en `AppIconTest.kt`, de Desktop.
+  - **Pruebas:** los colores coinciden con los de Desktop y todas las formas quedan dentro de la zona que ningún lanzador recorta.
+  - **Validación:** el comando de Gradle del registro del diagnóstico aprobó 102 pruebas; lint terminó con 0 errores y 37 advertencias, y el APK compiló. Se revisó una representación circular, cuadrada redondeada y monocroma. No cambió código nativo, por lo que no se repitieron sus pruebas ni se regeneró el MSI.
+  - **Límites:** no se instaló en un teléfono.
 - **22 de diciembre de 2026, detección de webcams USB:** la pantalla de inicio de Desktop tiene **Ver webcams USB**, que lista las cámaras que Windows reconoce por USB. No las activa, y excluye las virtuales, incluida la de FaroLink.
   - **Archivos:** `webcams.cpp`, `webcams.hpp`, `jni.cpp` y `camera_diagnostic.cpp` en `native/usb-host/src`; `WindowsUvcCameras.kt`, `NativeUsb.kt`, `UsbHost.kt`, `DesktopViewModel.kt` y `Main.kt` en Desktop.
   - **Pruebas:** cinco nuevas en Desktop: lectura de la lista, fallo de lectura, una lectura lenta que no reemplaza a otra más reciente, y acceso y contenido de la pantalla. `usb_topology_test.cpp` comprueba que solo se acepten enlaces USB.
