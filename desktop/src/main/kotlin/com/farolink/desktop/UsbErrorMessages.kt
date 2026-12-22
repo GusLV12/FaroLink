@@ -8,7 +8,7 @@ internal fun usbErrorMessage(reason: String): String {
     val resume = "Conecta el cable, pulsa Restablecer conexión y después Reconectar teléfono vinculado; en Android pulsa Reconectar con PC vinculada."
     return when (match.groupValues[2]) {
         "31" -> "Se interrumpió la comunicación USB al $action datos (Windows, error 31). $resume"
-        "1167" -> "Windows indica que el dispositivo USB ya no está conectado (error 1167). $resume"
+        "433", "1167" -> "Windows indica que el dispositivo USB ya no está conectado (error ${match.groupValues[2]}). $resume"
         "121" -> "La comunicación USB agotó el tiempo de espera al $action datos (Windows, error 121). $resume"
         else -> reason
     }
