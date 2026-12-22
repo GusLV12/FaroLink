@@ -52,7 +52,7 @@ a { color: var(--accent); }
 <main>
 <header>
   <h1>FaroLink: estado del proyecto</h1>
-  <p class="meta">21 de diciembre de 2026. Versión 0.2.12, código en el commit <code>d46c75a</code>.</p>
+  <p class="meta">21 de diciembre de 2026. Versión 0.2.12, rama <code>docs/project-status</code>.</p>
   <p class="lead">FaroLink usa la cámara de un teléfono Android como cámara de Windows por USB. El flujo principal funciona en el equipo de laboratorio. Sigue siendo un prototipo: ninguna de las 19 tareas de la lista de pendientes está cerrada y solo se ha probado un modelo de teléfono.</p>
 </header>
 
@@ -61,6 +61,7 @@ a { color: var(--accent); }
   <p>El trabajo actual es validar la prioridad 1: conexión USB, privacidad y parada de la cámara. Los últimos cambios de código mejoraron la recuperación de la conexión y la explicación de los errores de Windows. El 21 de diciembre se hizo otra comprobación física y se revisó, sin encontrar la causa, una interrupción USB del día 18.</p>
   <ul>
     <li>Comprobado el 21 de diciembre: Desktop pidió autorización, mostró vídeo al permitir y quedó sin vídeo al detener. El indicador de cámara del teléfono se apagó.</li>
+    <li>Añadido el 21 de diciembre: si Desktop ya está abierto, una segunda ventana lo explica en lugar de fallar con un error de canal de la cámara virtual.</li>
     <li>Sin medir: cuánto tarda en detenerse la cámara.</li>
     <li>Sin explicar: el error USB 31 que cortó la primera prueba prolongada. El registro <code>System</code> de Windows no tenía eventos en ese intervalo.</li>
   </ul>
@@ -105,8 +106,8 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada desde cero el 21 de diciembre: 64 pruebas aprobadas (21 del protocolo, 36 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. Las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. No se generó un MSI ni se ejecutaron las pruebas nativas.</p>
-  <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --rerun-tasks --no-daemon --console=plain</code></p>
+  <p>Ejecutada el 21 de diciembre: 67 pruebas aprobadas (21 del protocolo, 39 de Desktop y 7 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. Las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas y se generó el MSI, que no se ha instalado.</p>
+  <p>Comandos: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain</code> y <code>gradlew.bat :desktop:packageMsi --console=plain</code>. El segundo necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cuatro casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen y cancelar si no llega ninguna. Las cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 10.</p>
 </section>
@@ -119,7 +120,7 @@ a { color: var(--accent); }
     <li>Probar la revocación del vínculo en el teléfono.</li>
     <li>Probar la cámara virtual en una aplicación de videollamadas.</li>
     <li>Instalar y desinstalar el MSI en una PC limpia.</li>
-    <li>Corregir el README, que todavía dice en algunas secciones que no hay grabación ni audio.</li>
+    <li>Ampliar la detección de ADB cuando lo ejecuta un servicio u otro usuario.</li>
   </ol>
 </section>
 
@@ -127,7 +128,7 @@ a { color: var(--accent); }
   <h2>Resumen para copiar</h2>
   <div class="copybar"><button type="button" id="copy">Copiar resumen</button><span id="status" role="status" class="meta"></span></div>
 <pre id="summary" tabindex="0">FaroLink: estado al 21 de diciembre de 2026
-Versión 0.2.12, código en el commit d46c75a
+Versión 0.2.12, rama docs/project-status
 
 En curso
 Validación de la prioridad 1: conexión USB, privacidad y parada de la cámara.
@@ -150,7 +151,7 @@ Pendiente
 - Grabación con la cámara real a 60 FPS
 
 Verificación automática
-64 pruebas aprobadas, lint sin errores y con 37 advertencias, APK compilado. 10 pruebas instrumentadas aprobadas en el Motorola. Sin ejecutar: pruebas nativas y MSI.</pre>
+67 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias, APK y MSI generados. 10 pruebas instrumentadas aprobadas en el Motorola. Sin probar: instalación del MSI.</pre>
 </section>
 
 <section>
