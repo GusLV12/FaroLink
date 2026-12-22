@@ -426,11 +426,11 @@ private fun SettingsScreen(state: com.farolink.app.AndroidUiState, onClose: () -
             FilterChip(selected = state.cameraFacing == CameraFacing.BACK, onClick = { onFacing(CameraFacing.BACK) }, label = { Text("Trasera") })
             FilterChip(selected = state.cameraFacing == CameraFacing.FRONT, onClick = { onFacing(CameraFacing.FRONT) }, label = { Text("Frontal") })
         }
-        ListItem(headlineContent = { Text("Resolución") }, supportingContent = { Text("Automática · configurable próximamente") })
+        ListItem(headlineContent = { Text("Resolución") }, supportingContent = { Text("${state.selectedProfile.width} × ${state.selectedProfile.height} · ${state.selectedProfile.fps} fps. Se cambia en la pantalla principal.") })
         HorizontalDivider()
         Text("Privacidad", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        ListItem(headlineContent = { Text("Micrófono") }, supportingContent = { Text("Desactivado en esta versión") })
-        ListItem(headlineContent = { Text("Dispositivos recordados") }, supportingContent = { Text("Se administran desde FaroLink Desktop") })
+        ListItem(headlineContent = { Text("Micrófono") }, supportingContent = { Text("Solo se usa al grabar en el teléfono, si lo eliges como fuente de audio.") })
+        ListItem(headlineContent = { Text("PC vinculada") }, supportingContent = { Text(if (state.pairedFingerprint == null) "Ninguna." else "Puedes olvidarla en la pantalla principal.") })
         HorizontalDivider()
         OutlinedTextField(value = name, onValueChange = { name = it.take(48) }, label = { Text("Nombre del teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(onClick = { onDeviceName(name); onClose() }, modifier = Modifier.fillMaxWidth()) { Text("Guardar y volver") }
