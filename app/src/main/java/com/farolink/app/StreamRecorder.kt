@@ -27,7 +27,7 @@ internal class StreamRecorder(
 ) {
     interface Listener {
         fun onStarted()
-        /** [message] is null when the file was saved; [uri] is the saved file or null when nothing was kept. */
+        /** [uri] is the saved file, or null when nothing was kept. [message] explains any problem, also when a partial file was saved. */
         fun onFinished(uri: Uri?, message: String?)
         fun onAudioFailed(message: String)
     }
@@ -89,7 +89,7 @@ internal class StreamRecorder(
             }
             val data = buffer.duplicate().apply { position(info.offset); limit(info.offset + info.size) }
             val sample = MediaCodec.BufferInfo().apply { set(info.offset, info.size, (info.presentationTimeUs - videoBasePts).coerceAtLeast(0), info.flags) }
-            try { muxer!!.writeSampleData(videoTrack, data, sample) } catch (e: Exception) { failLocked("No se pudo escribir el vídeo (¿sin espacio?): ${e.message ?: "error"}") }
+            try { muxer!!.writeSampleData(videoTrack, data, sample) } catch (e: Exception) { failLocked("No se pudo escribir el vídeo (${e.message ?: "error"}).") }
         }
         if (begin) listener.onStarted()
     }
@@ -116,23 +116,22 @@ internal class StreamRecorder(
         synchronized(lock) { if (stopped) return; stopped = true }
         audioStop = true
         audioThread?.join(3000)
-        var message: String?
+        val outcome: RecordingOutcome
         synchronized(lock) {
-            message = failure
-            try {
-                if (started && videoBasePts >= 0) muxer?.stop() else if (message == null) message = "No se grabó ningún fotograma."
-            } catch (e: Exception) { if (message == null) message = "No se pudo cerrar el archivo: ${e.message ?: "error"}" }
+            val hasVideo = started && videoBasePts >= 0
+            val closeError = if (hasVideo) runCatching { muxer?.stop() }.exceptionOrNull()?.let { it.message ?: "error" } else null
+            outcome = recordingOutcome(failure, hasVideo, closeError)
             runCatching { muxer?.release() }
             runCatching { descriptor?.close() }
             muxer = null; descriptor = null
         }
         val saved = uri
-        if (message == null && saved != null) {
+        if (outcome.keep && saved != null) {
             runCatching { app.contentResolver.update(saved, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null) }
-            listener.onFinished(saved, null)
+            listener.onFinished(saved, outcome.message)
         } else {
             saved?.let { runCatching { app.contentResolver.delete(it, null, null) } }
-            listener.onFinished(null, message)
+            listener.onFinished(null, outcome.message)
         }
     }
 
@@ -218,7 +217,7 @@ internal class StreamRecorder(
         if (relative < 0) return
         val data = buffer.duplicate().apply { position(info.offset); limit(info.offset + info.size) }
         val sample = MediaCodec.BufferInfo().apply { set(info.offset, info.size, relative, info.flags) }
-        try { muxer!!.writeSampleData(audioTrack, data, sample) } catch (e: Exception) { failLocked("No se pudo escribir el audio: ${e.message ?: "error"}") }
+        try { muxer!!.writeSampleData(audioTrack, data, sample) } catch (e: Exception) { failLocked("No se pudo escribir el audio (${e.message ?: "error"}).") }
       }
     }
 

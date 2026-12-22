@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.atomic.AtomicLong
 
 enum class CameraFacing { FRONT, BACK }
@@ -161,6 +162,10 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
             update { it.copy(recordingMessage = "La fuente de audio de la PC no está lista. Vuelve a elegirla o graba sin audio.") }
             return
         }
+        if (!hasRecordingSpace(freeRecordingBytes())) {
+            update { it.copy(recordingMessage = "No hay espacio suficiente para grabar. Libera al menos ${MIN_RECORDING_BYTES / (1024 * 1024)} MB.") }
+            return
+        }
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "FaroLink_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(java.util.Date()))
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
@@ -221,10 +226,17 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             while (streamRecorder === recorder && state.value.recordingPhase == RecordingPhase.RECORDING) {
                 update { it.copy(recordingMillis = android.os.SystemClock.elapsedRealtime() - startedAt) }
+                val free = withContext(Dispatchers.IO) { freeRecordingBytes() }
+                if (!hasRecordingSpace(free)) synchronized(this@FaroLinkViewModel) {
+                    if (streamRecorder === recorder && state.value.recordingPhase == RecordingPhase.RECORDING) stopRecording("Se detuvo la grabación: queda poco espacio.")
+                }
                 delay(500)
             }
         }
     }
+    /** Free space on the shared storage volume, or null when Android does not report it. */
+    private fun freeRecordingBytes(): Long? =
+        runCatching { getApplication<Application>().getExternalFilesDir(null)?.let { android.os.StatFs(it.path).availableBytes } }.getOrNull()
     @Synchronized private fun onEncoderAudioFailed(message: String) {
         if (state.value.recordingPhase == RecordingPhase.RECORDING) update { it.copy(recordingAudio = RecordingAudio.UNAVAILABLE, recordingMessage = message) }
     }

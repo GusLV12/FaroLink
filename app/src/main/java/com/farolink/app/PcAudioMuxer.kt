@@ -34,10 +34,13 @@ internal object PcAudioMuxer {
                 put(MediaStore.Video.Media.DISPLAY_NAME, (originalName ?: "FaroLink").removeSuffix(".mp4") + "_audio.mp4")
                 put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
                 put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/FaroLink")
+                // Hidden until complete, so an unexpected close does not leave a broken copy in the gallery.
+                put(MediaStore.Video.Media.IS_PENDING, 1)
             }
             val target = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values) ?: error("No se pudo crear el archivo final.")
             try {
                 (resolver.openOutputStream(target) ?: error("No se pudo escribir el archivo final.")).use { out -> temp.inputStream().use { it.copyTo(out) } }
+                check(resolver.update(target, ContentValues().apply { put(MediaStore.Video.Media.IS_PENDING, 0) }, null, null) == 1) { "No se pudo publicar el archivo final." }
             } catch (e: Exception) { resolver.delete(target, null, null); throw e }
             resolver.delete(videoUri, null, null)
             if (originalName != null) runCatching { resolver.update(target, ContentValues().apply { put(MediaStore.Video.Media.DISPLAY_NAME, originalName) }, null, null) }

@@ -44,4 +44,20 @@ internal fun recordingAudioLabel(audio: RecordingAudio): String = when (audio) {
     RecordingAudio.UNAVAILABLE -> "El micrófono no está disponible; el vídeo continúa sin audio."
 }
 
+/** What remains after the 60 fps recorder closes its file. */
+internal data class RecordingOutcome(val keep: Boolean, val message: String?)
+
+/** A failure halfway must not discard a file that could still be closed correctly. */
+internal fun recordingOutcome(failure: String?, hasVideo: Boolean, closeError: String?): RecordingOutcome = when {
+    !hasVideo -> RecordingOutcome(false, failure ?: "No se grabó ningún fotograma.")
+    closeError != null -> RecordingOutcome(false, failure ?: "No se pudo cerrar el archivo: $closeError")
+    failure != null -> RecordingOutcome(true, "$failure Se conservó lo grabado hasta ese momento.")
+    else -> RecordingOutcome(true, null)
+}
+
+/** Closing an MP4 needs space too, so recording ends before the storage is completely full. */
+internal const val MIN_RECORDING_BYTES = 100L * 1024 * 1024
+/** Unknown space (null) does not block a recording. */
+internal fun hasRecordingSpace(freeBytes: Long?): Boolean = freeBytes == null || freeBytes >= MIN_RECORDING_BYTES
+
 enum class AudioMode { NONE, PHONE, PC }
