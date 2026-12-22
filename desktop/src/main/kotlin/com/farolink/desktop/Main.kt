@@ -149,8 +149,8 @@ internal fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assis
                 when {
                     state.session == com.farolink.protocol.SessionState.TRANSMITTING -> { MonitorPane(state, model); DeviceList(state, model) }
                     state.selectedMode == ConnectionMode.UVC_WEBCAM -> UvcPane(state, model)
-                    state.qrPayload.isNotEmpty() -> { PairingPane(state, model); ConnectionAssistantPane(assistantState, assistant) }
-                    else -> { PairingIntro(state, model); ConnectionAssistantPane(assistantState, assistant) }
+                    state.qrPayload.isNotEmpty() -> { PairingPane(state, model); ConnectionAssistantPane(assistantState, assistant, model::connectionLog) }
+                    else -> { PairingIntro(state, model); ConnectionAssistantPane(assistantState, assistant, model::connectionLog) }
                 }
             }
             VerticalScrollbar(adapter = rememberScrollbarAdapter(scroll), modifier = Modifier.fillMaxHeight().width(12.dp))
@@ -205,7 +205,7 @@ private fun PairingIntro(state: DesktopUiState, model: DesktopViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ConnectionAssistantPane(state: AssistantState, assistant: ConnectionAssistant) {
+private fun ConnectionAssistantPane(state: AssistantState, assistant: ConnectionAssistant, connectionLog: () -> String) {
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Asistente de conexión", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
@@ -242,7 +242,7 @@ private fun ConnectionAssistantPane(state: AssistantState, assistant: Connection
                 Button(onClick = assistant::probeSelected, enabled = !state.busy && state.selected != null) { Text("Comprobar teléfono") }
                 if (state.adbRunning) OutlinedButton(onClick = assistant::closeAdb, enabled = !state.busy) { Text("Cerrar ADB") }
                 OutlinedButton(onClick = {
-                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(assistant.report("${BuildInfo.VERSION} · ${BuildInfo.ID}")), null)
+                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(assistant.report("${BuildInfo.VERSION} · ${BuildInfo.ID}") + "\nHistorial de conexión\n" + connectionLog()), null)
                 }) { Text("Copiar informe") }
             }
         }

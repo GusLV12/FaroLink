@@ -25,6 +25,7 @@ class DesktopViewModel(
     private val authorizationTimeoutMillis: Long = 60_000,
     private val virtualCamera: VirtualCameraOutput = UnavailableVirtualCameraOutput,
     private val audio: AudioCaptureProvider = UnavailableAudioCapture,
+    private val clock: () -> Long = System::nanoTime,
 ) : UsbHostListener, AutoCloseable {
     private val tickets = PairingTicketRegistry()
     private val receivedRate = FrameRateMeter()
@@ -42,6 +43,31 @@ class DesktopViewModel(
     private var uvcGeneration = 0L
     private val observers = mutableSetOf<(DesktopUiState) -> Unit>()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "farolink-deadlines").apply { isDaemon = true } }
+    private val log = ConnectionLog()
+    private var loggedSession = SessionState.UNPAIRED
+    private var lastFrameNanos = 0L
+    private var stalled = false
+    init { timer.scheduleWithFixedDelay({ checkStall() }, 1, 1, TimeUnit.SECONDS) }
+    fun connectionLog(): String = log.text()
+    /** The USB channel can stay open while no image arrives; say so instead of still claiming that video is being received. */
+    @Synchronized internal fun checkStall() {
+        if (stalled || state.session != SessionState.TRANSMITTING || clock() - lastFrameNanos < STALL_NANOS) return
+        stalled = true
+        log.add("Sin imagen desde hace ${STALL_NANOS / 1_000_000_000} s, con la conexión abierta. Fotogramas: ${state.framesReceived}.")
+        state = state.copy(status = "No llega imagen del teléfono, aunque la conexión sigue abierta. Si no vuelve, pulsa Desconectar y reconecta.")
+        publish()
+    }
+    private fun logSession() {
+        val previous = loggedSession
+        if (state.session == previous) return
+        loggedSession = state.session
+        log.add("Sesión: $previous -> ${state.session}")
+        if (previous == SessionState.TRANSMITTING) {
+            val statistics = receivedStatistics.snapshot(clock())
+            log.add("Vídeo terminado: ${state.framesReceived} fotogramas, ${"%.1f".format(java.util.Locale.ROOT, statistics.averageFps)} FPS de promedio, ${statistics.freezes} pausas, la mayor de ${statistics.longestGapMillis} ms.")
+        }
+        if (state.session == SessionState.FAILED) log.add("Fallo: ${state.status}")
+    }
     @Synchronized fun observe(observer: (DesktopUiState) -> Unit): AutoCloseable {
         observers += observer; observer(state)
         return AutoCloseable { synchronized(this) { observers -= observer } }
@@ -56,7 +82,7 @@ class DesktopViewModel(
     fun state(): DesktopUiState {
         val current = state
         if (current.session != SessionState.TRANSMITTING) return current.copy(receivedFps = 0.0)
-        val now = System.nanoTime()
+        val now = clock()
         val statistics = receivedStatistics.snapshot(now)
         return current.copy(receivedFps = receivedRate.rate(now), averageReceivedFps = statistics.averageFps,
             freezes = statistics.freezes, longestGapMillis = statistics.longestGapMillis)
@@ -64,6 +90,7 @@ class DesktopViewModel(
     @Synchronized fun generateQr() {
         if (identity == null) start()
         val key = identity ?: return
+        log.add("Acción: generar QR")
         reset()
         val ticket = tickets.issue(key.publicKey)
         state = state.copy(qrPayload = PairingQr.encode(ticket), qrFingerprint = ticket.desktopFingerprint, status = "QR válido durante cinco minutos. Confirma la huella en Android.")
@@ -72,12 +99,14 @@ class DesktopViewModel(
     @Synchronized fun reconnect() {
         if (identity == null) start()
         val key = identity ?: return
+        log.add("Acción: reconectar teléfono vinculado")
         reset(); tickets.invalidate()
         state = state.copy(status = "Esperando teléfono vinculado. En Android pulsa Reconectar con PC vinculada.")
         usbHost.connect(generation, key.tls, this); publish()
     }
     /** Ends the current attempt without deleting identity or remembered devices. */
     @Synchronized fun resetConnection() {
+        log.add("Acción: restablecer conexión")
         tickets.invalidate()
         try {
             reset()
@@ -94,12 +123,14 @@ class DesktopViewModel(
         generation++; stopAudio()
         val closeFailure = runCatching { usbHost.close() }.exceptionOrNull()
         peer = null; enrolled = false; permitted = false
+        val hadVideo = state.session == SessionState.TRANSMITTING
+        if (hadVideo) { state = state.copy(session = SessionState.UNPAIRED); logSession() }
         receivedRate.reset(); receivedStatistics.reset()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0)
         if (closeFailure != null) throw closeFailure
     }
-    @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { state = state.copy(status = message); publish() } }
+    @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { log.add("USB: $message"); state = state.copy(status = message); publish() } }
     @Synchronized override fun onAuthenticated(id: Long, peer: VerifiedUsbPeer) {
         if (id != generation || stopped()) return
         this.peer = peer
@@ -121,8 +152,8 @@ class DesktopViewModel(
                     if (known?.automaticallyApprove == true) decideAuthorization(true, true)
                     else timer.schedule({ synchronized(this) { if (id == generation && state.authorization != null) decideAuthorization(false, false, id) } }, authorizationTimeoutMillis, TimeUnit.MILLISECONDS)
                 }
-                FrameType.STREAM_STARTED -> { check(permitted); state = state.copy(status = "Cámara iniciada. Esperando primer fotograma.") }
-                FrameType.STOP -> disconnect()
+                FrameType.STREAM_STARTED -> { check(permitted); log.add("El teléfono inició la cámara"); state = state.copy(status = "Cámara iniciada. Esperando primer fotograma.") }
+                FrameType.STOP -> { log.add("El teléfono pidió detener"); disconnect() }
                 FrameType.ERROR -> fail("El teléfono no pudo iniciar o mantener la cámara.")
                 FrameType.CLOCK_PING -> {
                     check(permitted)
@@ -196,7 +227,9 @@ class DesktopViewModel(
     }
     @Synchronized override fun onVideo(id: Long, rgba: ByteArray, rotation: Int) {
         if (id != generation || !permitted) return
-        val now = System.nanoTime()
+        val now = clock()
+        if (stalled) { stalled = false; log.add("La imagen volvió tras ${(now - lastFrameNanos) / 1_000_000} ms.") }
+        lastFrameNanos = now
         receivedRate.mark(now)
         receivedStatistics.mark(now)
         if (state.virtualCameraEnabled) {
@@ -209,6 +242,7 @@ class DesktopViewModel(
     }
     @Synchronized override fun onClosed(id: Long, reason: String) {
         if (id != generation) return
+        log.add("Conexión USB cerrada: $reason")
         generation++
         permitted = false; peer = null; stopAudio()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
@@ -280,6 +314,11 @@ class DesktopViewModel(
         if (state.virtualCameraEnabled) { runCatching { virtualCamera.clear() }; runCatching { virtualCamera.close() } }
         state = state.copy(virtualCameraEnabled = false, virtualCameraBusy = false, virtualCameraStatus = "Cámara virtual desactivada."); publish()
     }
-    private fun publish() { observers.toList().forEach { it(state) } }
+    private fun publish() {
+        logSession()
+        if (state.session != SessionState.TRANSMITTING) stalled = false
+        observers.toList().forEach { it(state) }
+    }
+    private companion object { const val STALL_NANOS = 3_000_000_000L }
     @Synchronized override fun close() { disposed = true; stopAudio(); disableVirtualCamera(); generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
 }
