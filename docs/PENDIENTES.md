@@ -42,12 +42,16 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **23 de diciembre de 2026, diez minutos a 60 FPS en 720p con el audio corregido:** grabado con la cámara trasera y el micrófono del Motorola One Fusion.
+  - **Resultado:** 604,9 s, 59,8 FPS de media, 10 pausas de más de 30 ms y la mayor de 67 ms. Las pistas de audio y vídeo terminan a la vez.
+  - **Sincronía:** en cuatro palmadas, entre los segundos 4,4 y 6,3, el sonido llegó unos 15 a 40 ms después del choque de las manos, con un margen de un fotograma. Antes del arreglo eran entre 50 y 65 ms.
+  - **Límites:** no hubo palmadas al final, así que un desfase creciente solo se descarta por la duración igual de las dos pistas. No se midió con el audio de la PC ni hasta 30 FPS.
 - **23 de diciembre de 2026, retraso del audio al grabar:** corregido en Android.
   - **Causa:** el codificador AAC de Android entrega el sonido 2.048 muestras más tarde (42,7 ms a 48 kHz) sin indicarlo. Se midió en el Motorola con pulsos de tiempo conocido, y el decodificador del teléfono y el de un navegador dieron el mismo valor. El micrófono solo añade entre 1 y 2 ms, que no se descuentan.
   - **Cambio:** `aacDelayUs` en `RecordingState.kt` da ese retraso; lo descuentan `StreamRecorder.kt` (micrófono a 60 FPS) y `PcAudioMuxer.kt` (audio de la PC). Hasta 30 FPS con el micrófono graba CameraX y no se cambió nada.
   - **Pruebas:** `AudioDelayTest.kt` codifica pulsos en el teléfono y comprueba que suenan a su hora, con 3 ms de margen; sin el arreglo falla por 42,6 ms. `RecordingOutcomeTest.kt` cubre qué codificadores se corrigen.
   - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --parallel --console=plain` aprobó 142 pruebas; lint terminó con 0 errores y 37 advertencias. Pasaron las 19 pruebas instrumentadas. No se repitieron las nativas, porque no cambió ese código.
-  - **Límites:** falta medirlo con palmadas; se espera un resto de unos 10 a 20 ms. Los codificadores de otros fabricantes no se han medido y no se corrigen. Las grabaciones anteriores no cambian.
+  - **Límites:** los codificadores de otros fabricantes no se han medido y no se corrigen. Las grabaciones anteriores no cambian.
 - **23 de diciembre de 2026, grabación de 14 minutos a 60 FPS:** hecha con la cámara trasera y el micrófono del Motorola One Fusion, versión 0.2.15.
   - **Resultado:** 838 s en 640 × 480, 59,8 FPS de media. Hubo 12 pausas de más de 30 ms, la mayor de 67 ms. Las pistas de audio y vídeo terminan a la vez, lo que no indica un desfase creciente.
   - **Giro:** el teléfono estaba en horizontal y la pantalla siguió en vertical hasta detener la grabación; giró en ese momento. Confirma el arreglo de `ScreenHold.kt`.
