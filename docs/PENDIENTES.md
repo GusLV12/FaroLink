@@ -42,14 +42,19 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **23 de diciembre de 2026, grabación de 14 minutos a 60 FPS:** hecha con la cámara trasera y el micrófono del Motorola One Fusion, versión 0.2.15.
+  - **Resultado:** 838 s en 640 × 480, 59,8 FPS de media. Hubo 12 pausas de más de 30 ms, la mayor de 67 ms. Las pistas de audio y vídeo terminan a la vez, lo que no indica un desfase creciente.
+  - **Giro:** el teléfono estaba en horizontal y la pantalla siguió en vertical hasta detener la grabación; giró en ese momento. Confirma el arreglo de `ScreenHold.kt`.
+  - **Límites:** no se hizo en 720p. No hubo palmadas, así que la sincronía al final no se midió directamente.
+  - **Pendiente:** el audio a 60 FPS se retrasa unos 50 a 65 ms. `StreamRecorder.kt` fecha el micrófono cuando lee los datos, sin descontar la espera de captura ni la del codificador AAC; es la causa probable, sin confirmar.
 - **23 de diciembre de 2026, sincronía y giro de pantalla a 60 FPS:** probado en el Motorola One Fusion con Desktop 0.2.15.
   - **Vídeo:** el teléfono se vinculó con un QR y Desktop 0.2.15 mostró su cámara.
-  - **Sincronía:** una grabación de 163,6 s en 720p dio 59,9 FPS, con una pausa máxima de 17 ms. En tres palmadas, entre los segundos 22,8 y 25,1, el sonido y el choque de las manos coincidieron con una diferencia de dos fotogramas como máximo (unos 35 ms). No se midió si se desfasa al final de una grabación larga.
+  - **Sincronía:** una grabación de 163,6 s en 720p dio 59,9 FPS, con una pausa máxima de 17 ms. En cuatro palmadas, entre los segundos 22,8 y 25,1, el sonido llegó unos 50 a 65 ms después del choque de las manos, con un margen de un fotograma. La primera medición, de 35 ms como máximo, era incorrecta: no sumaba los 41 ms con que el archivo coloca el inicio del audio.
   - **Fallo encontrado:** la pantalla giró al traer la aplicación al frente con un comando de ADB y la grabación terminó con «cambió el modo de cámara»; el archivo se guardó. Girar la pantalla reconstruye la actividad y, a 60 FPS, eso cierra el codificador.
   - **Arreglo:** `ScreenHold.kt` mantiene la orientación mientras se graba a 60 FPS con la cámara trasera; `FaroLinkAndroidApp.kt` lo aplica. Hasta 30 FPS la pantalla gira como antes.
   - **Pruebas:** `ScreenHoldTest.kt` cubre cuándo se mantiene. `ScreenHoldDeviceTest.kt` comprueba en el teléfono que la pantalla no gira y que vuelve a girar al soltarla; falla si se quita el bloqueo.
   - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --parallel --console=plain` aprobó 141 pruebas; lint terminó con 0 errores y 37 advertencias. Pasaron las 5 pruebas nativas y las 18 instrumentadas.
-  - **Límites:** falta girar el teléfono durante una grabación real. Salir de la aplicación sigue terminando la grabación.
+  - **Límites:** salir de la aplicación sigue terminando la grabación.
 - **23 de diciembre de 2026, revocación y versión 0.2.15:** probadas en la PC de laboratorio con el Motorola One Fusion.
   - **Olvidar desde Desktop:** durante una transmisión a 720p y 60 FPS, la cámara del teléfono se cerró y Desktop quitó la imagen. Al reconectar sin QR, Desktop lo rechazó con «Vínculo desconocido o QR inválido, vencido o reutilizado».
   - **Lista de vinculados:** reinstalar la aplicación deja dos entradas con el mismo nombre. Ahora cada una muestra su huella, también al confirmar **Olvidar** y para lectores de pantalla. Archivos: `Main.kt` y `DesktopScreenTest.kt`.
