@@ -42,10 +42,17 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **23 de diciembre de 2026, segundo corte con error USB 121 al grabar con el audio de la PC:** corregido.
+  - **Causa:** el teléfono guardaba como máximo 8 bloques recibidos. Mientras enviaba vídeo, el audio de la PC llenaba ese espacio, dejaba de leer y los dos equipos se esperaban hasta el límite de un segundo de Desktop.
+  - **Archivos:** `app/src/main/java/com/farolink/app/usb/AndroidAccessoryTransport.kt`, `ForeignGreetingTest.kt` y `AccessoryTransportTest.kt`.
+  - **Pruebas:** dos unitarias y dos instrumentadas nuevas. La del bloqueo falla con el límite anterior y pasa con el nuevo.
+  - **Comandos:** `gradlew.bat test :app:lintDebug :app:assembleDebug`, con 144 pruebas aprobadas y lint sin errores. Una prueba de `WindowsDpapiSecureStoreTest` falló una vez por acceso denegado a un archivo temporal y pasó al repetirla. Las instrumentadas se ejecutaron en una copia aislada de la aplicación.
+  - **Con el teléfono:** la repetición duró 2 min 35 s, con 7.892 fotogramas, y terminó con una parada normal pedida por el teléfono. Antes se había grabado en 1080p a 60 FPS durante 38,3 s, a 59,8 FPS y con una pausa máxima de 33 ms.
+  - **Pendiente:** revisar el vídeo con el audio de la PC y ver el saludo de SuperDisplay descartado en una sesión real.
 - **23 de diciembre de 2026, corte con error USB 121:** una prueba automática reconectó el teléfono para cambiar a 1080p a 60 FPS y grabar con el audio de la PC.
   - **Resultado:** Desktop 0.2.15 llegó a «Cámara iniciada. Esperando primer fotograma» y, menos de 45 segundos después, cerró la sesión con el error Win32 121 al enviar datos. El cable no se tocó.
-  - **Qué indica:** la escritura USB de Desktop tiene un límite de un segundo, así que el teléfono dejó de leer durante ese tiempo. No se sabe por qué ni si ya había cambiado a 1080p. La prueba consultaba la pantalla del teléfono de forma repetida, lo que pudo influir.
-  - **Pendiente:** leer el registro del teléfono y repetirla. 1080p a 60 FPS y el audio de la PC siguen sin comprobar.
+  - **Causa:** falló primero el teléfono con «Unable to parse TLS packet header»: recibió datos ajenos al canal cifrado. En la repetición se vio llegar dos veces, en otro momento, un mensaje de 18 bytes que empieza por `KELOC` y coincide con el saludo `KELOCUBE_MIRR_004` de `MirrorService.exe`, el servicio de SuperDisplay. Es la causa más probable del corte; no se registraron los bytes de esa sesión. No llegó a cambiar a 1080p.
+  - **Arreglo:** `AndroidAccessoryTransport.kt` descarta ese saludo sin cerrar la sesión.
 - **23 de diciembre de 2026, diez minutos a 60 FPS en 720p con el audio corregido:** grabado con la cámara trasera y el micrófono del Motorola One Fusion.
   - **Resultado:** 604,9 s, 59,8 FPS de media, 10 pausas de más de 30 ms y la mayor de 67 ms. Las pistas de audio y vídeo terminan a la vez.
   - **Sincronía:** en cuatro palmadas, entre los segundos 4,4 y 6,3, el sonido llegó unos 15 a 40 ms después del choque de las manos, con un margen de un fotograma. Antes del arreglo eran entre 50 y 65 ms.

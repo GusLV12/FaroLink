@@ -62,9 +62,8 @@ a { color: var(--accent); }
   <p>La primera sesión con el teléfono está completa: el vídeo llega a Desktop 0.2.15, dos grabaciones de 10 y 14 minutos a 60 FPS terminaron bien y girar el teléfono no las corta. El retraso del audio bajó de 50 a 65 ms a unos 15 a 40 ms. Las 19 tareas siguen abiertas; esta es la forma de agruparlas según lo que necesita cada una.</p>
   <h3>Con el teléfono</h3>
   <ul>
-    <li>Investigar un corte de la transmisión con error USB 121 durante una prueba automática que iba a cambiar a 1080p a 60 FPS.</li>
     <li>Videollamada usando la cámara FaroLink.</li>
-    <li>Grabación en 1080p a 60 FPS y grabación con el audio de la PC.</li>
+    <li>Revisar el vídeo grabado con el audio de la PC. La sesión ya no se corta.</li>
     <li>Olvidar la PC desde el teléfono.</li>
     <li>Tiempos de parada y varias repeticiones de la reconexión del cable.</li>
     <li>Otros modelos de teléfono: solo se ha probado el Motorola One Fusion.</li>
@@ -92,6 +91,8 @@ a { color: var(--accent); }
     <li>Grabar a 30 FPS y cambiar de cámara deja un solo vídeo en 720p. Antes la imagen se congelaba en el primer cambio.</li>
     <li>Grabar a 60 FPS con micrófono y zoom: 60,1 FPS en 640 × 480 y en 720p.</li>
     <li>Grabar 14 minutos seguidos a 60 FPS en 640 × 480: 59,8 FPS y una pausa máxima de 67 ms.</li>
+    <li>Grabar 38 segundos en 1080p a 60 FPS: 59,8 FPS y una pausa máxima de 33 ms.</li>
+    <li>Dos cortes con error USB 121, corregidos el 23 de diciembre: el servicio de SuperDisplay escribía en la conexión de FaroLink, y el audio de la PC podía bloquear los dos equipos mientras se enviaba vídeo.</li>
     <li>Grabar 10 minutos seguidos a 60 FPS en 720p con micrófono: 59,8 FPS y una pausa máxima de 67 ms.</li>
     <li>Girar el teléfono mientras se graba a 60 FPS no corta la grabación. La pantalla gira al detenerla.</li>
     <li>Con el audio corregido, el sonido llega unos 15 a 40 ms después de la imagen a 60 FPS, medido con cuatro palmadas. Antes eran entre 50 y 65 ms. Una medición anterior dio menos porque no sumaba el inicio del audio en el archivo. De ese retraso, 42,7 ms venían del codificador de audio y ya se descuentan.</li>
@@ -119,7 +120,6 @@ a { color: var(--accent); }
   </ul>
   <h3>Sin explicar</h3>
   <ul>
-    <li>Una sesión se cortó con el error USB 121 menos de 45 segundos después de iniciarse, el 23 de diciembre. El teléfono dejó de leer datos durante más de un segundo; falta revisar su registro.</li>
     <li>Una sesión dejó de recibir imagen a los siete segundos con el cable conectado. No se ha repetido.</li>
     <li>El error USB 31 que cortó la primera prueba prolongada, el 18 de diciembre.</li>
   </ul>
@@ -136,8 +136,8 @@ a { color: var(--accent); }
       <tr><th scope="row">Autorización y parada</th><td class="part">Parcial</td><td>Permitir, rechazar, detener, bloquear el teléfono, cerrar Desktop y olvidar el teléfono funcionaron en pruebas físicas. La cámara se cerró en menos de 0,2 segundos al detener desde el teléfono.</td><td>Otros tiempos de parada y olvidar la PC desde el teléfono.</td></tr>
       <tr><th scope="row">Reconexión del cable</th><td class="part">Parcial</td><td>El vídeo volvió con Restablecer conexión y Reconectar, en 4,9 segundos en la última prueba.</td><td>Es manual. Falta repetirla varias veces y probar otros equipos.</td></tr>
       <tr><th scope="row">Cámara virtual</th><td class="part">Parcial</td><td>Vídeo visto en Cámara de Windows y en Brave, por separado.</td><td>Videollamadas. Windows permite una aplicación a la vez; falta probar su opción para usar varias.</td></tr>
-      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local, cambio de cámara y micrófono del teléfono confirmados, también a 60 FPS en 720p. Audio de Windows implementado.</td><td>Confirmar los fallos al grabar, 1080p a 60 FPS y el audio de Windows.</td></tr>
-      <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Grabaciones de 14 minutos en 640 × 480 y de 10 minutos en 720p dieron 59,8 FPS. En una prueba anterior en 1080p se midieron unos 59 FPS de captura y 38,5 recibidos en la PC.</td><td>Grabación en 1080p y otros teléfonos.</td></tr>
+      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local, cambio de cámara y micrófono del teléfono confirmados, también a 60 FPS en 720p. Audio de Windows implementado.</td><td>Confirmar los fallos al grabar y el audio de Windows.</td></tr>
+      <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Grabaciones de 14 minutos en 640 × 480, 10 minutos en 720p y 38 segundos en 1080p dieron 59,8 FPS. En una prueba anterior en 1080p se midieron unos 59 FPS de captura y 38,5 recibidos en la PC.</td><td>Grabación larga en 1080p y otros teléfonos.</td></tr>
       <tr><th scope="row">Otros teléfonos</th><td class="open">Pendiente</td><td>Asistente que detecta teléfonos Android candidatos.</td><td>Solo se ha probado el Motorola One Fusion.</td></tr>
       <tr><th scope="row">Webcams USB (UVC)</th><td class="open">Pendiente</td><td>Desktop muestra las webcams que Windows reconoce, sin encenderlas.</td><td>Selección y captura.</td></tr>
       <tr><th scope="row">Instalación y firma</th><td class="open">Pendiente</td><td>MSI y APK de laboratorio. Las actualizaciones sucesivas de 0.2.12 a 0.2.15 funcionaron en la PC de laboratorio.</td><td>PC limpia, retirada del MSI, controlador WinUSB y firma para distribuir.</td></tr>
@@ -164,7 +164,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 23 de diciembre: 142 pruebas aprobadas (22 del protocolo, 87 de Desktop y 33 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada.</p>
+  <p>Ejecutada el 23 de diciembre: 144 pruebas aprobadas (22 del protocolo, 87 de Desktop y 35 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba prolongada con la cámara real. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 19.</p>
@@ -181,9 +181,8 @@ El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue sie
 19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3.
 
 Hace falta con el teléfono
-- Investigar un corte con error USB 121 en la prueba de 1080p a 60 FPS
 - Videollamada
-- Grabar en 1080p a 60 FPS y con el audio de la PC
+- Revisar el vídeo grabado con el audio de la PC
 - Olvidar la PC desde el teléfono
 - Tiempos de parada, repetir la reconexión y otros modelos
 
@@ -209,11 +208,10 @@ Probado en laboratorio
 
 Sin explicar
 - Error USB 31 del 18 de diciembre
-- Error USB 121 del 23 de diciembre, en una prueba automática
 - Una congelación a los siete segundos, no repetida
 
 Verificación automática
-142 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas pasaron en el Motorola el 23 de diciembre. MSI 0.2.15 instalado en la PC de laboratorio.</pre>
+144 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.15 instalado en la PC de laboratorio.</pre>
 </section>
 
 <section>
