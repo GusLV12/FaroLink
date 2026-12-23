@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -55,6 +56,18 @@ class DesktopScreenTest {
         compose.onNodeWithText("Olvidar teléfono").performClick()
         compose.waitForIdle()
         assertTrue(store.devices.isEmpty())
+    }
+
+    @Test fun `phones with the same name are told apart by their fingerprint`() {
+        val other = PairedDevice("other", "Motorola", "0123456789abcdef0123456789abcdef")
+        store.devices = listOf(phone, other)
+        show()
+        compose.onNodeWithText("Huella: fingerprint").assertExists()
+        compose.onNodeWithContentDescription("Olvidar Motorola, huella 0123456789abcdef01234567…").performScrollTo().performClick()
+        compose.onNodeWithText("Huella: 0123456789abcdef01234567…\n\nSi está", substring = true).assertExists()
+        compose.onNodeWithText("Olvidar teléfono").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf(phone), store.devices)
     }
 
     @Test fun `cancelling keeps the phone paired`() {

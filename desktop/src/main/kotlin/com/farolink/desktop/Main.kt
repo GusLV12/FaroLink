@@ -393,6 +393,9 @@ private fun ResponsivePanels(firstWeight: Float = 1f, secondWeight: Float = 1f, 
     }
 }
 
+/** The same start that the permission request shows. */
+private fun com.farolink.protocol.PairedDevice.shortFingerprint() = publicKeyFingerprint.take(24) + if (publicKeyFingerprint.length > 24) "…" else ""
+
 @Composable
 private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
     var forgetting by remember { mutableStateOf<com.farolink.protocol.PairedDevice?>(null) }
@@ -404,8 +407,11 @@ private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
                 Column(Modifier.weight(1f)) {
                     Text(device.displayName)
                     Text(if (device.automaticallyApprove) "Autorización automática activada" else "Pedir permiso en cada sesión", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Huella: ${device.shortFingerprint()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton(onClick = { forgetting = device }, modifier = Modifier.semantics { contentDescription = "Olvidar ${device.displayName}" }) { Text("Olvidar") }
+                // Reinstalling the phone app leaves two entries with the same name; only the fingerprint tells them apart.
+                val label = if (state.devices.count { it.displayName == device.displayName } > 1) "${device.displayName}, huella ${device.shortFingerprint()}" else device.displayName
+                TextButton(onClick = { forgetting = device }, modifier = Modifier.semantics { contentDescription = "Olvidar $label" }) { Text("Olvidar") }
             }
         }
     }
@@ -413,7 +419,7 @@ private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
         AlertDialog(
             onDismissRequest = { forgetting = null },
             title = { Text("¿Olvidar ${device.displayName}?") },
-            text = { Text("Si está transmitiendo, la cámara se detendrá. Para volver a usar este teléfono tendrás que escanear un QR nuevo.", Modifier.verticalScroll(rememberScrollState())) },
+            text = { Text("Huella: ${device.shortFingerprint()}\n\nSi está transmitiendo, la cámara se detendrá. Para volver a usar este teléfono tendrás que escanear un QR nuevo.", Modifier.verticalScroll(rememberScrollState())) },
             confirmButton = { Button(onClick = { forgetting = null; model.forget(device.id) }) { Text("Olvidar teléfono") } },
             dismissButton = { OutlinedButton(onClick = { forgetting = null }) { Text("Cancelar") } },
         )
