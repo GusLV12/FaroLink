@@ -15,13 +15,8 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
         val attempt = generation.incrementAndGet()
         Thread({
             var local: SecureChannel? = null
-            var decoder = 0L
-            var videoWidth = 0
-            var videoHeight = 0
-            var videoFps = 0
-            var rotation = 0
-            var acceptingVideo = false
-            var waitingForFrame: VideoConfiguration? = null
+            var pipeline: VideoPipeline? = null
+            val videoFailure = java.util.concurrent.atomic.AtomicReference<Exception?>()
             var reason = "Desconectado."
             try {
                 NativeLibraries.load()
@@ -73,60 +68,41 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
                 }
                 val active = local
                 var assembler = VideoAssembler()
+                val video = VideoPipeline(NativeVideoCodec, active::send, { rgba, rotation -> if (generation.get() == attempt && !stopping) listener.onVideo(id, rgba, rotation) }) { e ->
+                    videoFailure.set(e); active.close()
+                }
+                pipeline = video
+                var configured = false
                 active.run({ cert -> listener.onAuthenticated(id, VerifiedUsbPeer.afterTls(cert)) }) { frame ->
                     if (generation.get() != attempt) throw java.io.IOException("Sesión sustituida")
                     when (frame.type) {
                         FrameType.VIDEO_CONFIG -> {
                             if (stopping) return@run
                             check(allowed) { "Vídeo sin autorización" }
-                            val configuration = VideoConfiguration.decode(frame.payload)
-                            val profile = configuration.profile
-                            acceptingVideo = false
-                            waitingForFrame = null
-                            val accepted = try {
-                                if (decoder == 0L || videoWidth != profile.width || videoHeight != profile.height || videoFps != profile.fps) {
-                                    val replacement = NativeVideo.create(profile.width, profile.height, profile.fps)
-                                    if (decoder != 0L) NativeVideo.destroy(decoder)
-                                    decoder = replacement
-                                    videoWidth = profile.width; videoHeight = profile.height; videoFps = profile.fps
-                                }
-                                assembler = VideoAssembler()
-                                rotation = configuration.rotation
-                                acceptingVideo = true
-                                waitingForFrame = configuration
-                                true
-                            } catch (_: Exception) { false }
-                            active.send(ProtocolFrame(FrameType.VIDEO_CONFIG_RESULT, VideoConfigurationResult(configuration, accepted).encode()))
+                            assembler = VideoAssembler()
+                            video.configure(VideoConfiguration.decode(frame.payload))
+                            configured = true
                         }
                         FrameType.VIDEO_DATA -> {
                             if (stopping) return@run
                             check(allowed) { "Vídeo no autorizado" }
-                            if (!acceptingVideo) return@run
-                            check(decoder != 0L) { "Vídeo sin configuración" }
-                            assembler.accept(frame.payload)?.let { sample ->
-                                NativeVideo.decode(decoder, sample.bytes, sample.timestampUs)?.let {
-                                    listener.onVideo(id, it, rotation)
-                                    waitingForFrame?.let { configuration ->
-                                        active.send(ProtocolFrame(FrameType.VIDEO_CONFIG_READY, configuration.encode()))
-                                        waitingForFrame = null
-                                    }
-                                }
-                            }
+                            check(configured) { "Vídeo sin configuración" }
+                            assembler.accept(frame.payload)?.let(video::accept)
                         }
                         else -> listener.onFrame(id, frame)
                     }
                 }
-            } catch (e: Exception) { reason = e.message ?: "Fallo de USB seguro" }
+            } catch (e: Exception) { reason = (videoFailure.get() ?: e).message ?: "Fallo de USB seguro" }
             catch (_: LinkageError) { reason = "No se pudo cargar el puente nativo. Reinstala FaroLink." }
             finally {
                 local?.close()
-                if (decoder != 0L) NativeVideo.destroy(decoder)
+                pipeline?.close()
                 val notify = synchronized(this) {
                     if (generation.get() == attempt) { channel = null; allowed = false; true } else false
                 }
                 if (notify) listener.onClosed(id, reason)
             }
-        }, "farolink-usb").apply { isDaemon = true; start() }
+        }, "farolink-usb").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
     }
     override fun send(frame: ProtocolFrame) = (channel ?: throw java.io.IOException("USB sin sesión")).send(frame)
     override fun sendAudio(frame: ProtocolFrame): Boolean = channel?.offerAudio(frame) == true
