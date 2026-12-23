@@ -42,6 +42,12 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **23 de diciembre de 2026, FaroLink en una reunión de Google Meet:** en Brave, sin invitados.
+  - **Resultado:** Meet encontró «FaroLink (Windows Virtual Camera)» y mostró la cámara del teléfono derecha, a 1280 × 720. En los primeros 50 segundos medidos, Meet mostró 15 FPS, unos 10 con imagen nueva, y hubo cinco pausas de alrededor de un segundo en los diez primeros.
+  - **Espejo:** Meet invierte solo la vista propia con una transformación de la página. FaroLink no invierte la imagen.
+  - **Corte:** a los 2 min 53 s Desktop cerró con el error Win32 121 y Meet pasó a negro. Se habían recibido 3.641 fotogramas, a 21 FPS de media, con una pausa de 2,9 s. En ese momento la PC marcaba 100 % de CPU y 0,5 GB de memoria libre.
+  - **Hipótesis:** Desktop descodifica, publica el vídeo y envía su señal de actividad en el mismo hilo. Con la PC saturada esa señal puede retrasarse más de los 4,8 s que espera el teléfono. Falta confirmarlo con el registro del teléfono.
+  - **Pendiente:** cambio de cámara durante la llamada y repetir la prueba.
 - **23 de diciembre de 2026, segundo corte con error USB 121 al grabar con el audio de la PC:** corregido.
   - **Causa:** el teléfono guardaba como máximo 8 bloques recibidos. Mientras enviaba vídeo, el audio de la PC llenaba ese espacio, dejaba de leer y los dos equipos se esperaban hasta el límite de un segundo de Desktop.
   - **Archivos:** `app/src/main/java/com/farolink/app/usb/AndroidAccessoryTransport.kt`, `ForeignGreetingTest.kt` y `AccessoryTransportTest.kt`.
