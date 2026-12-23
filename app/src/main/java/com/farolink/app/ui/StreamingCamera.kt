@@ -103,15 +103,7 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                 boundPreview = preview; boundAnalysis = analysis
                 orientationListener = object : OrientationEventListener(context) {
                     override fun onOrientationChanged(orientation: Int) {
-                        if (orientation == ORIENTATION_UNKNOWN || closed.get()) return
-                        val rotation = when (orientation) {
-                            in 45 until 135 -> Surface.ROTATION_270
-                            in 135 until 225 -> Surface.ROTATION_180
-                            in 225 until 315 -> Surface.ROTATION_90
-                            else -> Surface.ROTATION_0
-                        }
-                        analysis.targetRotation = rotation
-                        preview.targetRotation = rotation
+                        if (!closed.get()) followSensorOrientation(orientation, analysis)
                     }
                 }.also { if (it.canDetectOrientation()) it.enable() }
                 analysis.setAnalyzer(executor) { image ->
@@ -149,6 +141,20 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
         onDispose { camera = null; close(); if (model.closeCapture === close) model.closeCapture = null }
     }
     AndroidView(factory = { view }, modifier = modifier)
+}
+
+/**
+ * The stream follows the phone even while the screen stays still. The preview must not: it is drawn on a screen that has
+ * not turned, so changing its rotation squashes the image. When the screen does turn, the camera is bound again.
+ */
+internal fun followSensorOrientation(orientation: Int, analysis: ImageAnalysis) {
+    if (orientation == OrientationEventListener.ORIENTATION_UNKNOWN) return
+    analysis.targetRotation = when (orientation) {
+        in 45 until 135 -> Surface.ROTATION_270
+        in 135 until 225 -> Surface.ROTATION_180
+        in 225 until 315 -> Surface.ROTATION_90
+        else -> Surface.ROTATION_0
+    }
 }
 
 private class H264Capture(private val model: FaroLinkViewModel, private val profile: VideoProfile) : AutoCloseable {

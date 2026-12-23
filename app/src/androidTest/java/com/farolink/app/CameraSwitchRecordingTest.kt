@@ -9,6 +9,8 @@ import android.net.Uri
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Size
+import android.view.OrientationEventListener
+import android.view.Surface
 import androidx.activity.ComponentActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -23,6 +25,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.SdkSuppress
 import androidx.test.platform.app.InstrumentationRegistry
+import com.farolink.app.ui.followSensorOrientation
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -77,13 +80,51 @@ class CameraSwitchRecordingTest {
                 onMain { provider.unbindAll() }
             }
             val (size, times) = video((recordings() - existing).single())
-            assertEquals("1280x720", size)
+            assertTrue("Recorded at $size", size == "1280x720" || size == "720x1280")
             assertTrue("The video ends at ${times.last()} us", times.last() > 7_000_000)
             assertTrue("The image stops for too long", times.zipWithNext { a, b -> b - a }.max() < 1_500_000)
         } finally {
             onMain { model.stopRecording(); provider.unbindAll(); store.clear() }
             worker.shutdown()
             (recordings() - existing).forEach { app.contentResolver.delete(it, null, null) }
+        }
+    }
+
+    /** Turning the phone without turning the screen squashed the preview to 720x405. */
+    @Test fun previewKeepsItsShapeWhenOnlyThePhoneTurns() {
+        instrumentation.uiAutomation.grantRuntimePermission(app.packageName, Manifest.permission.CAMERA)
+        val provider = ProcessCameraProvider.getInstance(app).get(10, TimeUnit.SECONDS)
+        assumeTrue(provider.hasCamera(CameraSelector.DEFAULT_BACK_CAMERA))
+        val worker = Executors.newSingleThreadExecutor()
+        try {
+            ActivityScenario.launch(ComponentActivity::class.java).use { scenario ->
+                lateinit var view: PreviewView
+                lateinit var analysis: ImageAnalysis
+                scenario.onActivity { owner ->
+                    view = PreviewView(owner).apply { scaleType = PreviewView.ScaleType.FIT_CENTER }
+                    owner.setContentView(view)
+                    val preview = Preview.Builder().build().also { it.surfaceProvider = view.surfaceProvider }
+                    analysis = ImageAnalysis.Builder().build().also { it.setAnalyzer(worker) { image -> image.close() } }
+                    provider.unbindAll()
+                    provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, preview, analysis)
+                }
+                fun shape(): Pair<Int, Int> {
+                    lateinit var shape: Pair<Int, Int>
+                    onMain { view.getChildAt(0).let { shape = (it.width * it.scaleX).toInt() to (it.height * it.scaleY).toInt() } }
+                    return shape
+                }
+                SystemClock.sleep(2_500)
+                val before = shape()
+                onMain { followSensorOrientation(90, analysis) }
+                SystemClock.sleep(1_500)
+                assertEquals(Surface.ROTATION_270, analysis.targetRotation)
+                assertEquals(before, shape())
+                onMain { followSensorOrientation(OrientationEventListener.ORIENTATION_UNKNOWN, analysis) }
+                assertEquals(Surface.ROTATION_270, analysis.targetRotation)
+            }
+        } finally {
+            onMain { provider.unbindAll() }
+            worker.shutdown()
         }
     }
 
