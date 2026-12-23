@@ -21,7 +21,9 @@ internal fun isForeignGreeting(bytes: ByteArray, count: Int): Boolean =
 /** Accessory drivers may ignore O_NONBLOCK. Keep a read posted independently of writes. */
 class AndroidAccessoryTransport(private val descriptor: ParcelFileDescriptor) : DuplexTransport {
     private val closed = AtomicBoolean(false)
-    private val received = ArrayBlockingQueue<ByteArray>(8)
+    // The session cannot read while it is writing video. If this filled up in the meantime, reading would stop, the PC
+    // would block writing its audio and neither side would move again. This holds more than the session's idle limit.
+    private val received = ArrayBlockingQueue<ByteArray>(1024)
     @Volatile private var failure: IOException? = null
     private val reader = Thread({
         try {

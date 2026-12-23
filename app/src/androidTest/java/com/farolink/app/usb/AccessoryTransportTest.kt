@@ -6,6 +6,7 @@ import android.system.OsConstants
 import java.io.FileDescriptor
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class AccessoryTransportTest {
@@ -20,6 +21,19 @@ class AccessoryTransportTest {
             assertArrayEquals(first, transport.next())
             assertArrayEquals(second, transport.next())
             assertEquals(0, transport.read(ByteArray(65536)))
+        } finally { transport.close(); Os.close(phone); Os.close(pc) }
+    }
+
+    /** While the phone writes video nobody takes the received data, and the PC must still be able to send its audio. */
+    @Test fun thePcCanKeepSendingWhileTheSessionIsBusy() {
+        val pc = FileDescriptor(); val phone = FileDescriptor()
+        Os.socketpair(OsConstants.AF_UNIX, OsConstants.SOCK_SEQPACKET, 0, pc, phone)
+        val transport = AndroidAccessoryTransport(ParcelFileDescriptor.dup(phone))
+        try {
+            val sender = Thread { repeat(240) { Os.write(pc, ByteArray(4000) { 0x17 }, 0, 4000) } }.apply { isDaemon = true; start() }
+            sender.join(5_000)
+            assertFalse("La PC quedó bloqueada", sender.isAlive)
+            repeat(240) { assertEquals(4000, transport.next().size) }
         } finally { transport.close(); Os.close(phone); Os.close(pc) }
     }
 
