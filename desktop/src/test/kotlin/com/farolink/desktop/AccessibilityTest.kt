@@ -81,7 +81,17 @@ class AccessibilityTest {
         show()
         compose.onNodeWithContentDescription("Olvidar Motorola").assertHasClickAction()
         compose.onNodeWithContentDescription("Olvidar Otro teléfono").assertHasClickAction()
-        compose.onNodeWithText("● Cámara apagada").assertHasNoClickAction()
+        compose.onNodeWithText("○ Cámara apagada").assertHasNoClickAction()
+    }
+    @Test fun `each connection check says its result, not only its colour`() {
+        val model = DesktopViewModel(host, store).also { it.start() }
+        val assistant = ConnectionAssistant(UsbScanner { emptyList() }, object : AdbMonitor {
+            override fun serverRunning() = false
+            override fun closeServer() = true
+        })
+        val checks = listOf(ConnectionCheck("Uno", CheckStatus.OK, ""), ConnectionCheck("Dos", CheckStatus.INFO, ""), ConnectionCheck("Tres", CheckStatus.WARNING, ""), ConnectionCheck("Cuatro", CheckStatus.PROBLEM, ""))
+        compose.setContent { FaroDesktopTheme { DesktopScreen(model.state(), model, AssistantState(checks = checks), assistant) } }
+        listOf("Correcto", "Información", "Aviso", "Problema").forEach { compose.onNodeWithContentDescription(it).assertExists() }
     }
     @Test fun `the pairing code is described`() {
         show { it.copy(qrPayload = "test", qrFingerprint = "abcd") }

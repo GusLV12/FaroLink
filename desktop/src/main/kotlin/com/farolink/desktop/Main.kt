@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +45,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -73,9 +75,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
+import androidx.compose.ui.unit.min
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
@@ -132,19 +138,24 @@ internal fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assis
         else -> "intro"
     }
     LaunchedEffect(screen) { scroll.scrollTo(0) }
-    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val transmitting = state.session == com.farolink.protocol.SessionState.TRANSMITTING
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
         val padding = if (maxWidth < 600.dp) 16.dp else 28.dp
+        // What the header, the margins and the PC audio notice leave free, so the whole image fits without scrolling.
+        val videoHeight = max(200.dp, maxHeight - padding * 2 - 100.dp * LocalTextScale.current - if (state.audioInUse.isEmpty()) 0.dp else 60.dp * LocalTextScale.current)
         Row(Modifier.fillMaxSize()) {
             Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(padding), verticalArrangement = Arrangement.spacedBy(20.dp)) {
                 DesktopHeader(state, model)
+                if (state.audioInUse.isNotEmpty()) FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    Text("● Audio de la PC en uso por la grabación del teléfono: ${state.audioInUse}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+                    OutlinedButton(onClick = model::stopAudio) { IconLabel(DesktopIcons.MicOff, "Detener audio de la PC") }
+                }
+                if (transmitting) MonitorPane(state, videoHeight)
                 FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     if (state.virtualCameraEnabled) OutlinedButton(onClick = model::disableVirtualCamera) { Text("Desactivar cámara virtual") }
                     else Button(onClick = model::enableVirtualCamera, enabled = !state.virtualCameraBusy) { Text("Activar cámara virtual") }
                     Text(state.virtualCameraStatus, style = MaterialTheme.typography.bodySmall)
-                }
-                if (state.audioInUse.isNotEmpty()) FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Text("● Audio de la PC en uso por la grabación del teléfono: ${state.audioInUse}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
-                    OutlinedButton(onClick = model::stopAudio) { IconLabel(DesktopIcons.MicOff, "Detener audio de la PC") }
                 }
                 if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) {
                     FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
@@ -154,7 +165,7 @@ internal fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assis
                     if (assistantState.notice.isNotEmpty()) StatusNotice(assistantState.notice)
                 }
                 when {
-                    state.session == com.farolink.protocol.SessionState.TRANSMITTING -> { MonitorPane(state, model); DeviceList(state, model) }
+                    transmitting -> DeviceList(state, model)
                     state.selectedMode == ConnectionMode.UVC_WEBCAM -> UvcPane(state, model)
                     state.qrPayload.isNotEmpty() -> { PairingPane(state, model); ConnectionAssistantPane(assistantState, assistant, model::connectionLog) }
                     else -> { PairingIntro(state, model); ConnectionAssistantPane(assistantState, assistant, model::connectionLog) }
@@ -162,6 +173,8 @@ internal fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assis
             }
             VerticalScrollbar(adapter = rememberScrollbarAdapter(scroll), modifier = Modifier.fillMaxHeight().width(12.dp))
         }
+    }
+    if (transmitting) SessionBar(model)
     }
     state.authorization?.let { request -> AuthorizationDialog(request, model) }
     if (state.settingsVisible) SettingsDialog(state, model)
@@ -176,8 +189,9 @@ private fun DesktopHeader(state: DesktopUiState, model: DesktopViewModel) {
             Text("USB · Compilación ${BuildInfo.ID}", color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
-    val status: @Composable () -> Unit = { Surface(shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Text(if (state.session == com.farolink.protocol.SessionState.TRANSMITTING) "● Cámara activa" else "● Cámara apagada", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
+    val active = state.session == com.farolink.protocol.SessionState.TRANSMITTING
+    val status: @Composable () -> Unit = { Surface(color = if (active) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Text(if (active) "● Cámara activa" else "○ Cámara apagada", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
     } }
     val settings: @Composable () -> Unit = { OutlinedButton(onClick = { model.showSettings(true) }) { IconLabel(DesktopIcons.Settings, "Ajustes") } }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
@@ -239,10 +253,18 @@ private fun ConnectionAssistantPane(state: AssistantState, assistant: Connection
             }
             HorizontalDivider()
             state.checks.forEach { check ->
-                val mark = when (check.status) { CheckStatus.OK -> "✔"; CheckStatus.INFO -> "ℹ"; CheckStatus.WARNING -> "⚠"; CheckStatus.PROBLEM -> "✖" }
+                val (icon, meaning) = when (check.status) {
+                    CheckStatus.OK -> DesktopIcons.CheckOk to "Correcto"
+                    CheckStatus.INFO -> DesktopIcons.CheckInfo to "Información"
+                    CheckStatus.WARNING -> DesktopIcons.CheckWarning to "Aviso"
+                    CheckStatus.PROBLEM -> DesktopIcons.CheckProblem to "Problema"
+                }
                 val color = if (check.status == CheckStatus.PROBLEM) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
                 Column {
-                    Text("$mark ${check.title}", fontWeight = FontWeight.SemiBold, color = color)
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(icon, contentDescription = meaning, modifier = Modifier.size(18.dp * LocalTextScale.current), tint = color)
+                        Text(check.title, fontWeight = FontWeight.SemiBold, color = color)
+                    }
                     Text(check.advice, style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -314,17 +336,31 @@ private fun PairingPane(state: DesktopUiState, model: DesktopViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun MonitorPane(state: DesktopUiState, model: DesktopViewModel) {
+private fun SessionBar(model: DesktopViewModel) {
+    HorizontalDivider()
+    FlowRow(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Text("Vídeo local cifrado · USB", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
+        Button(onClick = model::disconnect, modifier = Modifier.heightIn(min = 48.dp)) { IconLabel(DesktopIcons.Stop, "Desconectar") }
+    }
+}
+
+/** Width divided by height of the image as it is shown; 16:9 until the first one arrives. */
+internal fun previewAspect(rgba: ByteArray?, rotation: Int): Float {
+    if (rgba == null || rgba.size < 8) return 16f / 9f
+    val data = ByteBuffer.wrap(rgba)
+    val width = data.int; val height = data.int
+    if (width <= 0 || height <= 0) return 16f / 9f
+    return if (rotation == 90 || rotation == 270) height.toFloat() / width else width.toFloat() / height
+}
+
+@Composable
+private fun MonitorPane(state: DesktopUiState, videoHeight: Dp) {
     ResponsivePanels(firstWeight = 1.7f, first = {
-        ElevatedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.fillMaxWidth().height(280.dp), contentAlignment = Alignment.Center) {
-                    state.rgba?.let { RgbaPreview(it, state.videoRotation) }
-                }
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    Text("● Vídeo local cifrado · USB", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
-                    Button(onClick = model::disconnect) { IconLabel(DesktopIcons.Stop, "Desconectar") }
-                }
+        val aspect = previewAspect(state.rgba, state.videoRotation)
+        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            val height = min(videoHeight, maxWidth / aspect)
+            Box(Modifier.size(height * aspect, height).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.inverseSurface).testTag("video"), contentAlignment = Alignment.Center) {
+                state.rgba?.let { RgbaPreview(it, state.videoRotation) }
             }
         }
     }, secondWeight = .8f, second = {
@@ -428,7 +464,16 @@ private fun SettingsDialog(state: DesktopUiState, model: DesktopViewModel) {
     )
 }
 
-private val FaroDesktopLight = lightColorScheme(primary = Color(0xFF126B4D), primaryContainer = Color(0xFFD7F3E3), secondaryContainer = Color(0xFFE0EEE5), surface = Color(0xFFF8FBF8), surfaceVariant = Color(0xFFE8F0EA), error = Color(0xFFB3261E))
+/** Every role that Desktop shows is set: the ones left out fall back to the lilac tones of Material. Amber means that the camera is on. */
+private val FaroDesktopLight = lightColorScheme(
+    primary = Color(0xFF126B4D), primaryContainer = Color(0xFFD7F3E3), secondaryContainer = Color(0xFFE0EEE5), onSecondaryContainer = Color(0xFF15211B),
+    tertiaryContainer = Color(0xFFFFE3A3), onTertiaryContainer = Color(0xFF3D2B00),
+    background = Color(0xFFF8FBF8), onBackground = Color(0xFF15211B), surface = Color(0xFFF8FBF8), onSurface = Color(0xFF15211B),
+    surfaceVariant = Color(0xFFE8F0EA), onSurfaceVariant = Color(0xFF4D6357), inverseSurface = Color(0xFF101715),
+    surfaceContainerLowest = Color(0xFFFFFFFF), surfaceContainerLow = Color(0xFFF0F5F1), surfaceContainer = Color(0xFFEBF2ED),
+    surfaceContainerHigh = Color(0xFFE8F0EA), surfaceContainerHighest = Color(0xFFE2EBE5),
+    outline = Color(0xFF6B7F74), outlineVariant = Color(0xFFC8D6CC), error = Color(0xFFB3261E),
+)
 
 @Composable
 internal fun FaroDesktopTheme(textScale: Float = 1f, content: @Composable () -> Unit) = CompositionLocalProvider(LocalTextScale provides textScale) {

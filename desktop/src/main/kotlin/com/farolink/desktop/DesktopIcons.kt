@@ -16,6 +16,11 @@ internal object DesktopIcons {
     val MicOff = icon("mic_off", "M9,9V6a3,3 0,0 1,6 0v4 M9,12v1a3,3 0,0 0,4.5 2.6 M6,12a6,6 0,0 0,10.2 4.3 M18,12c0,0.6 -0.1,1.2 -0.3,1.7 M12,18v3 M9,21h6 M4,4l16,16")
     val Stop = icon("stop", "M12,3a9,9 0,1 0,0 18a9,9 0,1 0,0 -18",
         fill = "M9,9h6v6H9z")
+    // Drawn here because Windows shows the ✔ and ✖ characters as emoji, with colours of its own.
+    val CheckOk = icon("check_ok", "M5,12.5l4.5,4.5L19,7.5")
+    val CheckInfo = icon("check_info", "M12,3a9,9 0,1 0,0 18a9,9 0,1 0,0 -18 M12,11v5 M12,8v0.1")
+    val CheckWarning = icon("check_warning", "M12,4l9,16H3z M12,10v4.5 M12,17v0.1")
+    val CheckProblem = icon("check_problem", "M6,6l12,12 M18,6l-12,12")
 
     private fun icon(name: String, stroke: String, fill: String? = null): ImageVector =
         ImageVector.Builder(name, 24.dp, 24.dp, 24f, 24f).apply {

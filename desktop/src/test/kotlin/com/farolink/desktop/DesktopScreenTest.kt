@@ -1,10 +1,16 @@
 package com.farolink.desktop
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import com.farolink.desktop.usb.AdbMonitor
 import com.farolink.desktop.usb.ConnectionAssistant
 import com.farolink.desktop.usb.UsbScanner
@@ -69,6 +75,28 @@ class DesktopScreenTest {
         show { it.copy(selectedMode = ConnectionMode.UVC_WEBCAM, uvcCameras = listOf(UvcCamera("id", "Webcam integrada"))) }
         compose.onNodeWithText("Webcam integrada").assertExists()
         compose.onNodeWithText("Volver al modo seguro").assertExists()
+    }
+
+    /** 800 x 560 is what the first window leaves for the content. */
+    @Test fun `the whole video and the stop button fit in the first window`() {
+        val model = DesktopViewModel(host, store).also { it.start() }
+        val assistant = ConnectionAssistant(UsbScanner { emptyList() }, object : AdbMonitor {
+            override fun serverRunning() = false
+            override fun closeServer() = true
+        })
+        val state = model.state().copy(session = SessionState.TRANSMITTING, audioInUse = "Micrófono")
+        compose.setContent { FaroDesktopTheme { Box(Modifier.requiredSize(800.dp, 560.dp)) { DesktopScreen(state, model, assistant.state(), assistant) } } }
+        val video = compose.onNodeWithTag("video").getUnclippedBoundsInRoot()
+        val stop = compose.onNodeWithText("Desconectar").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("El vídeo termina en ${video.bottom} y el botón empieza en ${stop.top}", video.bottom <= stop.top)
+        assertTrue(video.bottom - video.top >= 200.dp)
+    }
+
+    @Test fun `the preview keeps the proportions of the image`() {
+        val image = java.nio.ByteBuffer.allocate(8).putInt(1280).putInt(720).array()
+        assertEquals(16f / 9f, previewAspect(null, 0), .001f)
+        assertEquals(16f / 9f, previewAspect(image, 180), .001f)
+        assertEquals(9f / 16f, previewAspect(image, 90), .001f)
     }
 
     @Test fun `session panel tells when PC audio is in use`() {
