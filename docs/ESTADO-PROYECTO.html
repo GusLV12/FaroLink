@@ -63,7 +63,6 @@ a { color: var(--accent); }
   <h3>Con el teléfono</h3>
   <ul>
     <li>Videollamada usando la cámara FaroLink.</li>
-    <li>Revisar el vídeo grabado con el audio de la PC. La sesión ya no se corta.</li>
     <li>Olvidar la PC desde el teléfono.</li>
     <li>Tiempos de parada y varias repeticiones de la reconexión del cable.</li>
     <li>Otros modelos de teléfono: solo se ha probado el Motorola One Fusion.</li>
@@ -91,6 +90,7 @@ a { color: var(--accent); }
     <li>Grabar a 30 FPS y cambiar de cámara deja un solo vídeo en 720p. Antes la imagen se congelaba en el primer cambio.</li>
     <li>Grabar a 60 FPS con micrófono y zoom: 60,1 FPS en 640 × 480 y en 720p.</li>
     <li>Grabar 14 minutos seguidos a 60 FPS en 640 × 480: 59,8 FPS y una pausa máxima de 67 ms.</li>
+    <li>Grabar 56 segundos en 720p a 60 FPS con el micrófono de la PC: 59,9 FPS, sin pausas y con el audio completo.</li>
     <li>Grabar 38 segundos en 1080p a 60 FPS: 59,8 FPS y una pausa máxima de 33 ms.</li>
     <li>Dos cortes con error USB 121, corregidos el 23 de diciembre: el servicio de SuperDisplay escribía en la conexión de FaroLink, y el audio de la PC podía bloquear los dos equipos mientras se enviaba vídeo.</li>
     <li>Grabar 10 minutos seguidos a 60 FPS en 720p con micrófono: 59,8 FPS y una pausa máxima de 67 ms.</li>
@@ -114,7 +114,7 @@ a { color: var(--accent); }
   </ul>
   <h3>En Android, sin probar en condiciones reales</h3>
   <ul>
-    <li>Quitar el retraso del codificador al añadir el audio de la PC. Con el micrófono ya se comprobó.</li>
+    <li>Sincronía al grabar con el audio de la PC. La grabación funciona, pero no se ha medido con palmadas.</li>
     <li>Conservar grabaciones que fallan a medias y control del espacio libre.</li>
     <li>Olvidar PC desde el teléfono, con confirmación.</li>
   </ul>
@@ -136,7 +136,7 @@ a { color: var(--accent); }
       <tr><th scope="row">Autorización y parada</th><td class="part">Parcial</td><td>Permitir, rechazar, detener, bloquear el teléfono, cerrar Desktop y olvidar el teléfono funcionaron en pruebas físicas. La cámara se cerró en menos de 0,2 segundos al detener desde el teléfono.</td><td>Otros tiempos de parada y olvidar la PC desde el teléfono.</td></tr>
       <tr><th scope="row">Reconexión del cable</th><td class="part">Parcial</td><td>El vídeo volvió con Restablecer conexión y Reconectar, en 4,9 segundos en la última prueba.</td><td>Es manual. Falta repetirla varias veces y probar otros equipos.</td></tr>
       <tr><th scope="row">Cámara virtual</th><td class="part">Parcial</td><td>Vídeo visto en Cámara de Windows y en Brave, por separado.</td><td>Videollamadas. Windows permite una aplicación a la vez; falta probar su opción para usar varias.</td></tr>
-      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local, cambio de cámara y micrófono del teléfono confirmados, también a 60 FPS en 720p. Audio de Windows implementado.</td><td>Confirmar los fallos al grabar y el audio de Windows.</td></tr>
+      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local, cambio de cámara y micrófono del teléfono confirmados, también a 60 FPS en 720p. El micrófono de la PC también se grabó a 60 FPS.</td><td>Confirmar los fallos al grabar y medir la sincronía del audio de la PC.</td></tr>
       <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Grabaciones de 14 minutos en 640 × 480, 10 minutos en 720p y 38 segundos en 1080p dieron 59,8 FPS. En una prueba anterior en 1080p se midieron unos 59 FPS de captura y 38,5 recibidos en la PC.</td><td>Grabación larga en 1080p y otros teléfonos.</td></tr>
       <tr><th scope="row">Otros teléfonos</th><td class="open">Pendiente</td><td>Asistente que detecta teléfonos Android candidatos.</td><td>Solo se ha probado el Motorola One Fusion.</td></tr>
       <tr><th scope="row">Webcams USB (UVC)</th><td class="open">Pendiente</td><td>Desktop muestra las webcams que Windows reconoce, sin encenderlas.</td><td>Selección y captura.</td></tr>
@@ -182,7 +182,7 @@ El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue sie
 
 Hace falta con el teléfono
 - Videollamada
-- Revisar el vídeo grabado con el audio de la PC
+- Medir la sincronía al grabar con el audio de la PC
 - Olvidar la PC desde el teléfono
 - Tiempos de parada, repetir la reconexión y otros modelos
 

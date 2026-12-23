@@ -48,7 +48,10 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
   - **Pruebas:** dos unitarias y dos instrumentadas nuevas. La del bloqueo falla con el límite anterior y pasa con el nuevo.
   - **Comandos:** `gradlew.bat test :app:lintDebug :app:assembleDebug`, con 144 pruebas aprobadas y lint sin errores. Una prueba de `WindowsDpapiSecureStoreTest` falló una vez por acceso denegado a un archivo temporal y pasó al repetirla. Las instrumentadas se ejecutaron en una copia aislada de la aplicación.
   - **Con el teléfono:** la repetición duró 2 min 35 s, con 7.892 fotogramas, y terminó con una parada normal pedida por el teléfono. Antes se había grabado en 1080p a 60 FPS durante 38,3 s, a 59,8 FPS y con una pausa máxima de 33 ms.
-  - **Pendiente:** revisar el vídeo con el audio de la PC y ver el saludo de SuperDisplay descartado en una sesión real.
+  - **Vídeo con el audio de la PC:** 56,3 s en 720p, a 59,9 FPS, con una pausa máxima de 17 ms y 56,7 s de audio del micrófono predeterminado de Windows. Añadir el audio tardó más de 20 segundos después de detener.
+  - **SuperDisplay:** en esa misma conexión el teléfono descartó dos saludos y la sesión empezó con normalidad.
+  - **Parada:** la cámara ya estaba cerrada en la primera consulta, 1,1 s después de pulsar «Detener transmisión». Ese tiempo incluye el de la propia herramienta de prueba.
+  - **Límites:** no se midió la sincronía con palmadas ni se probó el audio de la PC a 1080p con el arreglo.
 - **23 de diciembre de 2026, corte con error USB 121:** una prueba automática reconectó el teléfono para cambiar a 1080p a 60 FPS y grabar con el audio de la PC.
   - **Resultado:** Desktop 0.2.15 llegó a «Cámara iniciada. Esperando primer fotograma» y, menos de 45 segundos después, cerró la sesión con el error Win32 121 al enviar datos. El cable no se tocó.
   - **Causa:** falló primero el teléfono con «Unable to parse TLS packet header»: recibió datos ajenos al canal cifrado. En la repetición se vio llegar dos veces, en otro momento, un mensaje de 18 bytes que empieza por `KELOC` y coincide con el saludo `KELOCUBE_MIRR_004` de `MirrorService.exe`, el servicio de SuperDisplay. Es la causa más probable del corte; no se registraron los bytes de esa sesión. No llegó a cambiar a 1080p.
