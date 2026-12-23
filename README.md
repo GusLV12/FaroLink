@@ -55,8 +55,8 @@ La lista distingue lo implementado que falta validar de lo que aún es una propu
 
 1. **Compatibilidad con más teléfonos Android:** el asistente ya detecta candidatos y comprueba AOA; falta revisar la instalación acotada del controlador y validar distintos fabricantes y versiones.
 2. **Cámaras USB UVC:** **Ver webcams USB** muestra en Desktop las que Windows ya reconoce, sin abrirlas ni cambiar su controlador. Falta seleccionar una y recibir su imagen.
-3. **Grabación:** implementada en MP4 en `Películas/FaroLink`, solo por acción explícita del usuario. El cambio de cámara hasta 30 FPS y la grabación a 60 FPS en 640 × 480 se probaron con las cámaras reales de un Motorola. Faltan 60 FPS en 720p y 1080p, la sincronía del audio y la recuperación ante fallos.
-4. **Controles de cámara y audio:** la grabación admite el micrófono del teléfono o una entrada de Windows, con silencio; el audio está desactivado hasta que el usuario lo elige. Falta medir los tiempos de parada y validar el audio de Windows y la sincronía.
+3. **Grabación:** implementada en MP4 en `Películas/FaroLink`, solo por acción explícita del usuario. El cambio de cámara hasta 30 FPS y la grabación a 60 FPS en 640 × 480 y 720p, con el audio del micrófono sincronizado, se probaron con las cámaras reales de un Motorola. Faltan 1080p a 60 FPS y la recuperación ante fallos.
+4. **Controles de cámara y audio:** la grabación admite el micrófono del teléfono o una entrada de Windows, con silencio; el audio está desactivado hasta que el usuario lo elige. Falta medir los tiempos de parada y validar el audio de Windows y su sincronía.
 5. **Fondo virtual:** permitir elegir una imagen de fondo y evaluar segmentación, rendimiento, calidad y comportamiento cuando no se detecte correctamente a la persona.
 6. **Reconocimiento de rostros, a futuro:** definir primero su propósito y diferenciar detección de presencia de identificación de personas. Evaluar consentimiento, procesamiento local, almacenamiento y alternativas antes de implementarlo.
 

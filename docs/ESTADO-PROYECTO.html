@@ -59,11 +59,10 @@ a { color: var(--accent); }
 
 <section>
   <h2>Qué hace falta</h2>
-  <p>La primera sesión con el teléfono está casi completa: solo queda medir la sincronía del audio. Hay que vincularlo de nuevo con un QR, porque se probó Olvidar. Las 19 tareas siguen abiertas; esta es la forma de agruparlas según lo que necesita cada una.</p>
+  <p>La primera sesión con el teléfono está completa: el vídeo llega a Desktop 0.2.15 y el audio coincide con la imagen al grabar a 60 FPS. Queda confirmar un arreglo que salió de esa prueba. Las 19 tareas siguen abiertas; esta es la forma de agruparlas según lo que necesita cada una.</p>
   <h3>Con el teléfono, para terminar la primera sesión</h3>
   <ol class="next">
-    <li>Vincular el teléfono con un QR en Desktop 0.2.15.</li>
-    <li>Dar unas palmadas frente a la cámara mientras se graba a 60 FPS con el micrófono, para medir la sincronía.</li>
+    <li>Grabar a 60 FPS y girar el teléfono: la pantalla no debe girar y la grabación debe continuar.</li>
   </ol>
   <h3>Con el teléfono, más adelante</h3>
   <ul>
@@ -84,7 +83,7 @@ a { color: var(--accent); }
     <li>El micrófono virtual de Windows sigue en pausa.</li>
   </ul>
   <h3>Para cerrar esta etapa</h3>
-  <p>La versión 0.2.15 ya está instalada en la PC de laboratorio. Todo el trabajo está en <code>main</code>. Falta ver el vídeo con esa versión y medir la sincronía del audio.</p>
+  <p>La versión 0.2.15 ya está instalada en la PC de laboratorio. Todo el trabajo está en <code>main</code>. El vídeo y la sincronía ya se comprobaron. Falta incorporar a <code>main</code> el arreglo del giro de pantalla y confirmarlo con una grabación real.</p>
 </section>
 
 <section>
@@ -93,6 +92,7 @@ a { color: var(--accent); }
   <ul>
     <li>Grabar a 30 FPS y cambiar de cámara deja un solo vídeo en 720p. Antes la imagen se congelaba en el primer cambio.</li>
     <li>Grabar a 60 FPS con micrófono y zoom: 60,1 FPS en 640 × 480 y en 720p.</li>
+    <li>En una grabación de 2 min 44 s a 60 FPS, el sonido de tres palmadas coincide con la imagen con una diferencia de dos fotogramas como máximo.</li>
     <li>La vista previa conserva su forma en vertical. Antes podía aplastarse al girar el teléfono.</li>
     <li>Olvidar el teléfono durante la transmisión apaga la cámara, y la PC rechaza la reconexión sin QR.</li>
     <li>La pantalla de cámara nueva muestra todos los controles en vertical y en horizontal.</li>
@@ -111,7 +111,8 @@ a { color: var(--accent); }
   </ul>
   <h3>En Android, sin probar en condiciones reales</h3>
   <ul>
-    <li>Sincronía del audio a 60 FPS, conservar grabaciones que fallan a medias y control del espacio libre.</li>
+    <li>Mantener la pantalla sin girar mientras se graba a 60 FPS. Antes, un giro cortaba la grabación; lo grabado se conservaba. Una prueba automática en el teléfono lo confirma.</li>
+    <li>Conservar grabaciones que fallan a medias y control del espacio libre.</li>
     <li>Olvidar PC desde el teléfono, con confirmación.</li>
   </ul>
   <h3>Sin explicar</h3>
@@ -132,7 +133,7 @@ a { color: var(--accent); }
       <tr><th scope="row">Autorización y parada</th><td class="part">Parcial</td><td>Permitir, rechazar, detener, bloquear el teléfono, cerrar Desktop y olvidar el teléfono funcionaron en pruebas físicas. La cámara se cerró en menos de 0,2 segundos al detener desde el teléfono.</td><td>Otros tiempos de parada y olvidar la PC desde el teléfono.</td></tr>
       <tr><th scope="row">Reconexión del cable</th><td class="part">Parcial</td><td>El vídeo volvió con Restablecer conexión y Reconectar, en 4,9 segundos en la última prueba.</td><td>Es manual. Falta repetirla varias veces y probar otros equipos.</td></tr>
       <tr><th scope="row">Cámara virtual</th><td class="part">Parcial</td><td>Vídeo visto en Cámara de Windows y en Brave, por separado.</td><td>Videollamadas. Windows permite una aplicación a la vez; falta probar su opción para usar varias.</td></tr>
-      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local, cambio de cámara y micrófono del teléfono confirmados, también a 60 FPS en 720p. Audio de Windows implementado.</td><td>Confirmar los fallos al grabar, 1080p a 60 FPS, el audio de Windows y la sincronía.</td></tr>
+      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local, cambio de cámara y micrófono del teléfono confirmados, también a 60 FPS en 720p. Audio de Windows implementado.</td><td>Confirmar los fallos al grabar, 1080p a 60 FPS y el audio de Windows.</td></tr>
       <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Se midieron unos 59 FPS de captura y 38,5 recibidos en 1080p.</td><td>Prueba de diez minutos, estabilidad y 1080p.</td></tr>
       <tr><th scope="row">Otros teléfonos</th><td class="open">Pendiente</td><td>Asistente que detecta teléfonos Android candidatos.</td><td>Solo se ha probado el Motorola One Fusion.</td></tr>
       <tr><th scope="row">Webcams USB (UVC)</th><td class="open">Pendiente</td><td>Desktop muestra las webcams que Windows reconoce, sin encenderlas.</td><td>Selección y captura.</td></tr>
@@ -160,7 +161,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 23 de diciembre: 140 pruebas aprobadas (22 del protocolo, 87 de Desktop y 31 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 17 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y con una compilación posterior de la 0.2.14.</p>
+  <p>Ejecutada el 23 de diciembre: 141 pruebas aprobadas (22 del protocolo, 87 de Desktop y 32 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 18 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y con una compilación posterior de la 0.2.14.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 15.</p>
@@ -177,8 +178,7 @@ El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue sie
 19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3.
 
 Hace falta con el teléfono, para terminar la primera sesión
-- Vincular con un QR en Desktop 0.2.15
-- Palmadas grabando a 60 FPS con micrófono, para medir la sincronía
+- Girar el teléfono mientras se graba a 60 FPS: la grabación debe continuar
 
 Hace falta con el teléfono, más adelante
 - Videollamada, diez minutos a 60 FPS y audio de la PC
@@ -193,7 +193,7 @@ Decisiones
 - Fotos, fondo virtual, reconocimiento de rostros y elegir webcams USB
 
 Cierre de la etapa
-- Ver el vídeo con la 0.2.15 y medir la sincronía del audio
+- Llevar a main el arreglo del giro de pantalla y confirmarlo
 
 Probado en laboratorio
 - Vídeo por USB cifrado, más de diez minutos a 30 FPS de promedio
@@ -201,14 +201,14 @@ Probado en laboratorio
 - Olvidar el teléfono: apaga la cámara y no reconecta sin QR
 - Reconexión del cable con Restablecer conexión y Reconectar
 - Cámara virtual en Cámara de Windows y Brave, por separado
-- Grabación local con micrófono, cambio de cámara a 30 FPS y 720p a 60 FPS
+- Grabación local con micrófono, cambio de cámara a 30 FPS y 720p a 60 FPS con el audio sincronizado
 
 Sin explicar
 - Error USB 31 del 18 de diciembre
 - Una congelación a los siete segundos, no repetida
 
 Verificación automática
-140 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 17 pruebas instrumentadas pasaron en el Motorola el 23 de diciembre. MSI 0.2.15 instalado en la PC de laboratorio.</pre>
+141 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 18 pruebas instrumentadas pasaron en el Motorola el 23 de diciembre. MSI 0.2.15 instalado en la PC de laboratorio.</pre>
 </section>
 
 <section>
