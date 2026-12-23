@@ -53,7 +53,7 @@ a { color: var(--accent); }
 <main>
 <header>
   <h1>FaroLink: estado del proyecto</h1>
-  <p class="meta">22 de diciembre de 2026. Versión 0.2.14, rama <code>docs/project-status</code>.</p>
+  <p class="meta">23 de diciembre de 2026. Versión 0.2.14, rama <code>docs/project-status</code>.</p>
   <p class="lead">FaroLink usa la cámara de un teléfono Android como cámara de Windows por USB. El flujo principal funciona en el equipo de laboratorio. Sigue siendo un prototipo: ninguna de las 19 tareas de la lista de pendientes está cerrada y solo se ha probado un modelo de teléfono.</p>
 </header>
 
@@ -65,6 +65,7 @@ a { color: var(--accent); }
     <li>Copiar a la PC los vídeos que se quieran conservar.</li>
     <li>Actualizar la aplicación. La clave que firmó la instalada no apareció en la PC, así que lo previsible es desinstalarla y vincular con un QR nuevo.</li>
     <li>Comprobar el vídeo con Desktop 0.2.14.</li>
+    <li>Revisar la pantalla de cámara nueva en vertical y horizontal: Audio, Grabar, Cambiar cámara y Detener transmisión deben verse sin desplazarse.</li>
     <li>Grabar a 30 FPS y cambiar de cámara: debe quedar un solo vídeo.</li>
     <li>Grabar a 60 FPS con el micrófono, mover el zoom y dar una palmada para comprobar la sincronía. Al intentar cambiar de cámara debe aparecer un aviso.</li>
     <li>Pulsar Olvidar en la PC: la cámara debe apagarse y el teléfono no debe poder reconectar sin un QR.</li>
@@ -111,6 +112,9 @@ a { color: var(--accent); }
   <h3>En el código, sin instalar ni probar en un equipo real</h3>
   <ul>
     <li>Android: un solo vídeo al cambiar de cámara hasta 30 FPS, zoom a 60 FPS, sincronía del audio, conservar grabaciones que fallan a medias, control del espacio libre e icono nuevo.</li>
+    <li>Android: pantalla de cámara con más espacio para la imagen y una barra con Audio, Grabar, Cambiar cámara y Detener transmisión. Olvidar PC pide confirmación.</li>
+    <li>Desktop: el vídeo completo y el botón Desconectar caben en la ventana inicial, sin desplazarse.</li>
+    <li>En los dos: colores verdes de FaroLink en lugar de los tonos lila.</li>
     <li>Desktop: tamaño de texto de Windows y soporte para lectores de pantalla.</li>
   </ul>
   <h3>Sin explicar</h3>
@@ -159,16 +163,16 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 22 de diciembre: 130 pruebas aprobadas (22 del protocolo, 83 de Desktop y 25 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 21, las 10 pruebas instrumentadas pasaron en el Motorola One Fusion, repartidas en dos tandas. También pasaron las 5 pruebas nativas. El MSI 0.2.14 reemplazó a la 0.2.13 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y falta comprobarlo con la 0.2.14.</p>
+  <p>Ejecutada el 22 de diciembre: 137 pruebas aprobadas (22 del protocolo, 86 de Desktop y 29 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 21, las 10 pruebas instrumentadas que había entonces pasaron en el Motorola One Fusion, repartidas en dos tandas. Ahora hay 15; las añadidas o modificadas después solo se han compilado. También pasaron las 5 pruebas nativas. El MSI 0.2.14 reemplazó a la 0.2.13 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y falta comprobarlo con la 0.2.14. El MSI generado es anterior a los cambios de accesibilidad y de interfaz de Desktop.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
-  <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Esta última no se ha ejecutado en un teléfono. Las otras cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 11.</p>
+  <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Esta última no se ha ejecutado en un teléfono. Las otras cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 15.</p>
 </section>
 
 <section>
   <h2>Resumen para copiar</h2>
   <div class="copybar"><button type="button" id="copy">Copiar resumen</button><span id="status" role="status" class="meta"></span></div>
-<pre id="summary" tabindex="0">FaroLink: estado al 22 de diciembre de 2026
+<pre id="summary" tabindex="0">FaroLink: estado al 23 de diciembre de 2026
 Versión 0.2.14, rama docs/project-status
 
 Situación
@@ -179,6 +183,7 @@ Hace falta con el teléfono, primera sesión de unos 15 minutos
 - Copiar los vídeos que se quieran conservar
 - Actualizar la aplicación, previsiblemente desinstalando la actual y con un QR nuevo
 - Vídeo con Desktop 0.2.14
+- Pantalla de cámara nueva, en vertical y horizontal
 - Grabar a 30 FPS y cambiar de cámara: un solo vídeo
 - Grabar a 60 FPS con micrófono y zoom, y comprobar la sincronía
 - Olvidar el teléfono y comprobar que no reconecta sin QR
@@ -210,7 +215,7 @@ Sin explicar
 - Una congelación a los siete segundos, no repetida
 
 Verificación automática
-130 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. 10 de las 11 pruebas instrumentadas aprobadas en el Motorola; la nueva está sin ejecutar. MSI 0.2.14 instalado en la PC de laboratorio.</pre>
+137 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 10 pruebas instrumentadas del 21 de diciembre pasaron en el Motorola; ahora hay 15 y las nuevas o modificadas están sin ejecutar. MSI 0.2.14 instalado en la PC de laboratorio, sin los últimos cambios de interfaz.</pre>
 </section>
 
 <section>
