@@ -59,13 +59,10 @@ a { color: var(--accent); }
 
 <section>
   <h2>Qué hace falta</h2>
-  <p>Lo más importante es probar con el teléfono: hay varios cambios de Android que nadie ha visto funcionar en uno. Las 19 tareas siguen abiertas; esta es la forma de agruparlas según lo que necesita cada una.</p>
-  <h3>Con el teléfono, primera sesión de unos 15 minutos</h3>
+  <p>Lo más importante es terminar la prueba con el teléfono. La aplicación ya está actualizada y vinculada, y el vídeo llega a la PC. Las 19 tareas siguen abiertas; esta es la forma de agruparlas según lo que necesita cada una.</p>
+  <h3>Con el teléfono, para terminar la primera sesión</h3>
   <ol class="next">
-    <li>Copiar a la PC los vídeos que se quieran conservar.</li>
-    <li>Actualizar la aplicación. La firma de la instalada es distinta: hay que desinstalarla y vincular con un QR nuevo.</li>
-    <li>Comprobar el vídeo con Desktop 0.2.14.</li>
-    <li>Revisar la pantalla de cámara nueva en vertical y horizontal: Audio, Grabar, Cambiar cámara y Detener transmisión deben verse sin desplazarse.</li>
+    <li>Revisar la pantalla de cámara nueva en vertical. En horizontal ya se ven todos los controles sin desplazarse.</li>
     <li>Repetir desde la pantalla la grabación a 30 FPS con cambio de cámara. El vídeo se congelaba y ya está corregido con una prueba automática.</li>
     <li>Dar una palmada mientras se graba a 60 FPS con el micrófono, para comprobar la sincronía. La grabación, el zoom y el aviso al cambiar de cámara ya funcionaron a 640 × 480.</li>
     <li>Pulsar Olvidar en la PC: la cámara debe apagarse y el teléfono no debe poder reconectar sin un QR.</li>
@@ -163,7 +160,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 23 de diciembre: 139 pruebas aprobadas (22 del protocolo, 86 de Desktop y 31 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 16 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.14 reemplazó a la 0.2.13 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y falta comprobarlo con la 0.2.14. El MSI generado es anterior a los cambios de accesibilidad y de interfaz de Desktop.</p>
+  <p>Ejecutada el 23 de diciembre: 139 pruebas aprobadas (22 del protocolo, 86 de Desktop y 31 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 16 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.14 reemplazó a la 0.2.13 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y con una compilación posterior de la 0.2.14. El MSI generado es anterior a los cambios de accesibilidad y de interfaz de Desktop.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 15.</p>
@@ -179,13 +176,10 @@ Situación
 El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue siendo un prototipo.
 19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3.
 
-Hace falta con el teléfono, primera sesión de unos 15 minutos
-- Copiar los vídeos que se quieran conservar
-- Actualizar la aplicación: hay que desinstalar la actual y vincular con un QR nuevo
-- Vídeo con Desktop 0.2.14
-- Pantalla de cámara nueva, en vertical y horizontal
+Hace falta con el teléfono, para terminar la primera sesión
+- Pantalla de cámara nueva en vertical
 - Repetir desde la pantalla la grabación a 30 FPS con cambio de cámara (fallo ya corregido)
-- Grabar a 60 FPS con micrófono y zoom, y comprobar la sincronía
+- Palmada grabando a 60 FPS con micrófono, para comprobar la sincronía
 - Olvidar el teléfono y comprobar que no reconecta sin QR
 
 Hace falta con el teléfono, más adelante
