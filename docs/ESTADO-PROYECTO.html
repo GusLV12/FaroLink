@@ -63,7 +63,7 @@ a { color: var(--accent); }
   <h3>Con el teléfono, primera sesión de unos 15 minutos</h3>
   <ol class="next">
     <li>Copiar a la PC los vídeos que se quieran conservar.</li>
-    <li>Actualizar la aplicación. La clave que firmó la instalada no apareció en la PC, así que lo previsible es desinstalarla y vincular con un QR nuevo.</li>
+    <li>Actualizar la aplicación. La firma de la instalada es distinta: hay que desinstalarla y vincular con un QR nuevo.</li>
     <li>Comprobar el vídeo con Desktop 0.2.14.</li>
     <li>Revisar la pantalla de cámara nueva en vertical y horizontal: Audio, Grabar, Cambiar cámara y Detener transmisión deben verse sin desplazarse.</li>
     <li>Grabar a 30 FPS y cambiar de cámara: debe quedar un solo vídeo.</li>
@@ -163,10 +163,10 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 22 de diciembre: 137 pruebas aprobadas (22 del protocolo, 86 de Desktop y 29 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 21, las 10 pruebas instrumentadas que había entonces pasaron en el Motorola One Fusion, repartidas en dos tandas. Ahora hay 15; las añadidas o modificadas después solo se han compilado. También pasaron las 5 pruebas nativas. El MSI 0.2.14 reemplazó a la 0.2.13 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y falta comprobarlo con la 0.2.14. El MSI generado es anterior a los cambios de accesibilidad y de interfaz de Desktop.</p>
+  <p>Ejecutada el 23 de diciembre: 137 pruebas aprobadas (22 del protocolo, 86 de Desktop y 29 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 15 pruebas instrumentadas pasaron en el Motorola One Fusion. También pasaron las 5 pruebas nativas. El MSI 0.2.14 reemplazó a la 0.2.13 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y falta comprobarlo con la 0.2.14. El MSI generado es anterior a los cambios de accesibilidad y de interfaz de Desktop.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
-  <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Esta última no se ha ejecutado en un teléfono. Las otras cuatro fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 15.</p>
+  <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 15.</p>
 </section>
 
 <section>
@@ -181,7 +181,7 @@ El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue sie
 
 Hace falta con el teléfono, primera sesión de unos 15 minutos
 - Copiar los vídeos que se quieran conservar
-- Actualizar la aplicación, previsiblemente desinstalando la actual y con un QR nuevo
+- Actualizar la aplicación: hay que desinstalar la actual y vincular con un QR nuevo
 - Vídeo con Desktop 0.2.14
 - Pantalla de cámara nueva, en vertical y horizontal
 - Grabar a 30 FPS y cambiar de cámara: un solo vídeo
@@ -215,7 +215,7 @@ Sin explicar
 - Una congelación a los siete segundos, no repetida
 
 Verificación automática
-137 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 10 pruebas instrumentadas del 21 de diciembre pasaron en el Motorola; ahora hay 15 y las nuevas o modificadas están sin ejecutar. MSI 0.2.14 instalado en la PC de laboratorio, sin los últimos cambios de interfaz.</pre>
+137 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 15 pruebas instrumentadas pasaron en el Motorola el 23 de diciembre. MSI 0.2.14 instalado en la PC de laboratorio, sin los últimos cambios de interfaz.</pre>
 </section>
 
 <section>

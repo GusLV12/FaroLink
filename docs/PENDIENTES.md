@@ -42,6 +42,13 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **23 de diciembre de 2026, pruebas instrumentadas en el Motorola One Fusion:** ejecutadas en una copia separada de la aplicación, sin tocar la instalada.
+  - **Resultado:** aprobadas las 15, por clases, en Android 11: grabación con codificador (5), interfaz (7), identidad segura (2) y perfiles de cámara (1).
+  - **Pruebas corregidas:** en la primera ejecución fallaron dos por defectos propios, no de la aplicación. `refusesToSwitchCameraWhileRecording` detenía la grabación antes de reunir los fotogramas que exige; `liveScreenFitsLandscapeWithLargeText` pedía un ancho que no cabe en un teléfono en vertical y no llegaba a dibujar la pantalla horizontal.
+  - **Archivos:** `EncoderRecordingTest.kt` y `ResponsiveScreensTest.kt`.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --parallel --continue --console=plain` aprobó 137 pruebas; lint terminó con 0 errores y 37 advertencias. Las instrumentadas se lanzaron con `adb shell am instrument -w -r -e class <clase>`.
+  - **Firma:** se compararon los certificados de la aplicación instalada (0.2.12) y del APK actual, y son distintos. Actualizar exige desinstalar y vincular de nuevo.
+  - **Límites:** las imágenes son sintéticas. Faltan la cámara real, la transmisión a la PC y la revocación.
 - **22 de diciembre de 2026, barra de controles en Android:** la pantalla de transmisión se reorganizó según la revisión de diseño.
   - **Cambio:** la imagen ocupa el espacio que antes usaba una lista con desplazamiento. Audio, **Grabar** y **Cambiar cámara** quedan en una barra, con **Detener transmisión** siempre visible. Los estados y avisos van sobre la imagen, junto a los pasos de zoom. **Calidad** abre la resolución, el zoom continuo, los FPS y la compilación. Durante la transmisión el fondo es oscuro y se ocultan la cabecera y **Ajustes**.
   - **Archivos:** `LiveControls.kt` (nuevo), `FaroLinkAndroidApp.kt`, `FaroLinkTheme.kt`, `RecordingState.kt` y `FaroLinkViewModel.kt` en Android. Se retiraron los iconos `ic_action_record.xml` e `ic_action_zoom.xml`, que quedaron sin uso.
