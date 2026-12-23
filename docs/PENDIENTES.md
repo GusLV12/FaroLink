@@ -42,6 +42,20 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **22 de diciembre de 2026, barra de controles en Android:** la pantalla de transmisión se reorganizó según la revisión de diseño.
+  - **Cambio:** la imagen ocupa el espacio que antes usaba una lista con desplazamiento. Audio, **Grabar** y **Cambiar cámara** quedan en una barra, con **Detener transmisión** siempre visible. Los estados y avisos van sobre la imagen, junto a los pasos de zoom. **Calidad** abre la resolución, el zoom continuo, los FPS y la compilación. Durante la transmisión el fondo es oscuro y se ocultan la cabecera y **Ajustes**.
+  - **Archivos:** `LiveControls.kt` (nuevo), `FaroLinkAndroidApp.kt`, `FaroLinkTheme.kt`, `RecordingState.kt` y `FaroLinkViewModel.kt` en Android. Se retiraron los iconos `ic_action_record.xml` e `ic_action_zoom.xml`, que quedaron sin uso.
+  - **Pruebas:** `LiveControlsTest.kt` comprueba los pasos de zoom según la cámara, qué avisos se muestran y cuándo se oscurece la pantalla. `ResponsiveScreensTest.kt`, que detener siga visible en una pantalla baja y en horizontal con texto al doble, que los botones sigan el estado de la grabación y que se pueda elegir el audio del teléfono o de la PC.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --parallel --continue --console=plain` aprobó 137 pruebas; lint terminó con 0 errores y 37 advertencias, y los APK compilaron. Se revisó visualmente una copia de la barra dibujada en la PC: vertical, horizontal, grabando, con aviso, paneles y texto al doble.
+  - **Límites:** las pruebas instrumentadas solo se compilaron. No se probó en un teléfono, con cámara real ni con TalkBack.
+- **22 de diciembre de 2026, vídeo, confirmación y colores de la interfaz:** primeros arreglos de la revisión de diseño de Desktop y Android.
+  - **Desktop:** durante la transmisión, el vídeo aparece bajo la cabecera, se ajusta al alto de la ventana y conserva sus proporciones. **Desconectar** queda en una barra inferior fija. Antes, en la ventana inicial, el vídeo salía cortado y había que desplazarse para llegar al botón.
+  - **Android:** **Olvidar PC** pide confirmación antes de borrar el vínculo, igual que Desktop.
+  - **Colores:** las tarjetas y fondos usan los verdes de FaroLink en lugar de los tonos lila que Material pone por defecto. El ámbar indica cámara activa; el rojo queda para errores y avisos. Los resultados del asistente usan iconos propios con nombre para lectores de pantalla, porque Windows los mostraba como emoji.
+  - **Archivos:** `Main.kt` y `DesktopIcons.kt` en Desktop; `FaroLinkAndroidApp.kt` y `FaroLinkTheme.kt` en Android.
+  - **Pruebas:** `DesktopScreenTest.kt` comprueba que el vídeo completo y el botón quepan en 800 × 560 con el aviso de audio visible, y las proporciones con la imagen girada; `AccessibilityTest.kt`, que cada resultado del asistente tenga nombre. `ResponsiveScreensTest.kt` comprueba que cancelar conserve el vínculo de la PC y que aceptar lo borre.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --parallel --continue --console=plain` aprobó 133 pruebas; lint terminó con 0 errores y 37 advertencias, y los APK compilaron. Se revisaron visualmente inicio y transmisión de Desktop a 800 y 1280 puntos de ancho, con una imagen simulada.
+  - **Límites:** la prueba nueva de Android solo se compiló. No se probó en un teléfono ni con vídeo real, y no se regeneró el MSI.
 - **22 de diciembre de 2026, casos límite de grabación y cámara:** continuación de la revisión del código de Android.
   - **Vídeo sin sonido recibido:** a 60 FPS, si el micrófono no entregaba ninguna muestra tras empezar el vídeo, el MP4 podía no cerrarse y se descartaba. Ahora se añade la última muestra anterior para poder cerrarlo.
   - **Salir de 60 FPS:** el botón de grabar queda desactivado hasta que la nueva calidad esté lista, porque el codificador anterior ya no entrega imagen.
