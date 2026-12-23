@@ -66,8 +66,10 @@ a { color: var(--accent); }
   </ol>
   <h3>Con el teléfono, más adelante</h3>
   <ul>
+    <li>Diez minutos seguidos a 60 FPS, con palmadas al principio y al final para comprobar que el audio no se desfasa.</li>
     <li>Videollamada usando la cámara FaroLink.</li>
-    <li>Diez minutos a 60 FPS, y grabación con el audio de la PC.</li>
+    <li>Grabación en 1080p a 60 FPS y grabación con el audio de la PC.</li>
+    <li>Olvidar la PC desde el teléfono.</li>
     <li>Tiempos de parada y varias repeticiones de la reconexión del cable.</li>
     <li>Otros modelos de teléfono: solo se ha probado el Motorola One Fusion.</li>
   </ul>
@@ -79,6 +81,7 @@ a { color: var(--accent); }
   <h3>Decisiones pendientes</h3>
   <ul>
     <li>Pagar o no la firma del controlador y del instalador para distribuir FaroLink.</li>
+    <li>Guardar una copia privada de la clave que firma la aplicación de Android. Si se pierde, habrá que desinstalarla para actualizar.</li>
     <li>Si interesan la captura de fotos, el fondo virtual, el reconocimiento de rostros y elegir webcams USB desde FaroLink.</li>
     <li>El micrófono virtual de Windows sigue en pausa.</li>
   </ul>
@@ -134,10 +137,10 @@ a { color: var(--accent); }
       <tr><th scope="row">Reconexión del cable</th><td class="part">Parcial</td><td>El vídeo volvió con Restablecer conexión y Reconectar, en 4,9 segundos en la última prueba.</td><td>Es manual. Falta repetirla varias veces y probar otros equipos.</td></tr>
       <tr><th scope="row">Cámara virtual</th><td class="part">Parcial</td><td>Vídeo visto en Cámara de Windows y en Brave, por separado.</td><td>Videollamadas. Windows permite una aplicación a la vez; falta probar su opción para usar varias.</td></tr>
       <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local, cambio de cámara y micrófono del teléfono confirmados, también a 60 FPS en 720p. Audio de Windows implementado.</td><td>Confirmar los fallos al grabar, 1080p a 60 FPS y el audio de Windows.</td></tr>
-      <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Se midieron unos 59 FPS de captura y 38,5 recibidos en 1080p.</td><td>Prueba de diez minutos, estabilidad y 1080p.</td></tr>
+      <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Una grabación de 2 min 44 s en 720p dio 59,9 FPS. En una prueba anterior en 1080p se midieron unos 59 FPS de captura y 38,5 recibidos en la PC.</td><td>Prueba de diez minutos, estabilidad y grabación en 1080p.</td></tr>
       <tr><th scope="row">Otros teléfonos</th><td class="open">Pendiente</td><td>Asistente que detecta teléfonos Android candidatos.</td><td>Solo se ha probado el Motorola One Fusion.</td></tr>
       <tr><th scope="row">Webcams USB (UVC)</th><td class="open">Pendiente</td><td>Desktop muestra las webcams que Windows reconoce, sin encenderlas.</td><td>Selección y captura.</td></tr>
-      <tr><th scope="row">Instalación y firma</th><td class="open">Pendiente</td><td>MSI y APK de laboratorio. Las actualizaciones sucesivas de 0.2.12 a 0.2.15 funcionaron en la PC de laboratorio.</td><td>PC limpia, retirada del MSI, controlador WinUSB y recuperar la clave de firma de Android.</td></tr>
+      <tr><th scope="row">Instalación y firma</th><td class="open">Pendiente</td><td>MSI y APK de laboratorio. Las actualizaciones sucesivas de 0.2.12 a 0.2.15 funcionaron en la PC de laboratorio.</td><td>PC limpia, retirada del MSI, controlador WinUSB y firma para distribuir.</td></tr>
     </tbody>
   </table>
   </div>
@@ -161,10 +164,10 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 23 de diciembre: 141 pruebas aprobadas (22 del protocolo, 87 de Desktop y 32 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 18 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y con una compilación posterior de la 0.2.14.</p>
+  <p>Ejecutada el 23 de diciembre: 141 pruebas aprobadas (22 del protocolo, 87 de Desktop y 32 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 18 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
-  <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 15.</p>
+  <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba prolongada con la cámara real. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 18.</p>
 </section>
 
 <section>
@@ -181,7 +184,10 @@ Hace falta con el teléfono, para terminar la primera sesión
 - Girar el teléfono mientras se graba a 60 FPS: la grabación debe continuar
 
 Hace falta con el teléfono, más adelante
-- Videollamada, diez minutos a 60 FPS y audio de la PC
+- Diez minutos a 60 FPS, con palmadas al principio y al final
+- Videollamada
+- Grabar en 1080p a 60 FPS y con el audio de la PC
+- Olvidar la PC desde el teléfono
 - Tiempos de parada, repetir la reconexión y otros modelos
 
 Hace falta con otra PC
@@ -190,6 +196,7 @@ Hace falta con otra PC
 
 Decisiones
 - Pagar o no la firma del controlador y del instalador
+- Guardar una copia privada de la clave de firma de Android
 - Fotos, fondo virtual, reconocimiento de rostros y elegir webcams USB
 
 Cierre de la etapa
