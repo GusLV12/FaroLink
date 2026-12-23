@@ -213,6 +213,7 @@ private fun StreamingScreen(
     profilePending: Boolean = false, profileStatus: String = "", sentFps: Double = 0.0,
 ) {
     val state by model.uiState.collectAsState()
+    HoldOrientation(turningWouldEndRecording(state.recordingPhase, facing, selectedProfile.fps))
     val context = LocalContext.current
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) model.chooseAudio(AudioMode.PHONE) else model.microphoneDenied() }
     val recording = RecordingControls(state.recordingPhase, state.recordingMillis, state.recordingMessage, state.recordingSupported,
