@@ -1,6 +1,8 @@
 package com.farolink.app.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -64,9 +66,12 @@ class ResponsiveScreensTest {
 
     @Test fun liveScreenFitsLandscapeWithLargeText() {
         compose.setContent {
-            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
-                FaroLinkTheme(dark = true) {
-                    Box(Modifier.width(640.dp).height(300.dp)) { LiveScreen(true, "", CameraFacing.BACK, {}, {}) {} }
+            // Scaled so that 640 dp fit in any phone held upright; otherwise the portrait layout would be drawn.
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                CompositionLocalProvider(LocalDensity provides Density(constraints.maxWidth / 640f, 2f)) {
+                    FaroLinkTheme(dark = true) {
+                        Box(Modifier.width(640.dp).height(300.dp)) { LiveScreen(true, "", CameraFacing.BACK, {}, {}) {} }
+                    }
                 }
             }
         }

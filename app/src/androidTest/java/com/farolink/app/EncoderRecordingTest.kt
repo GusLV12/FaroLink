@@ -117,6 +117,7 @@ class EncoderRecordingTest {
         assertTrue(message(), message().startsWith("Detén la grabación para cambiar de cámara"))
         assertEquals(CameraFacing.BACK, model.uiState.value.cameraFacing)
         assertEquals(RecordingPhase.RECORDING, model.uiState.value.recordingPhase)
+        SystemClock.sleep(1_000)
         onMain { model.stopRecording() }
         awaitPhase(RecordingPhase.IDLE)
         assertVideo(readTracks(savedRecording()).single())
