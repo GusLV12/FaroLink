@@ -3,6 +3,9 @@ package com.farolink.app
 import androidx.camera.video.AudioStats
 import androidx.camera.video.VideoRecordEvent
 
+/** Says only that recording goes well; the screen already shows it with the timer. */
+internal const val RECORDING_MESSAGE = "Grabando en este teléfono."
+
 enum class RecordingPhase { IDLE, STARTING, RECORDING, STOPPING }
 
 internal fun formatDuration(millis: Long): String {

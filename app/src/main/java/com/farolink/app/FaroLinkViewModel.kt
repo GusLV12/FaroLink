@@ -220,7 +220,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         // A stop requested while starting wins over a first frame that was already on its way.
         if (state.value.recordingPhase != RecordingPhase.STARTING) return
         val startedAt = android.os.SystemClock.elapsedRealtime()
-        update { it.copy(recordingPhase = RecordingPhase.RECORDING, recordingMillis = 0, recordingMessage = recorder.audioNote.ifEmpty { "Grabando en este teléfono." }) }
+        update { it.copy(recordingPhase = RecordingPhase.RECORDING, recordingMillis = 0, recordingMessage = recorder.audioNote.ifEmpty { RECORDING_MESSAGE }) }
         pcSession?.let { session ->
             session.timeline = AudioTimeline(recorder.anchorWallUs)
             runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect(session.device.id, session.generation))) }
@@ -310,7 +310,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     @Synchronized private fun onRecordingEvent(event: VideoRecordEvent) {
         when (event) {
             is VideoRecordEvent.Start -> {
-                update { it.copy(recordingPhase = RecordingPhase.RECORDING, recordingMessage = "Grabando en este teléfono.") }
+                update { it.copy(recordingPhase = RecordingPhase.RECORDING, recordingMessage = RECORDING_MESSAGE) }
                 pcSession?.let { session ->
                     session.timeline = AudioTimeline(nowUs())
                     runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect(session.device.id, session.generation))) }

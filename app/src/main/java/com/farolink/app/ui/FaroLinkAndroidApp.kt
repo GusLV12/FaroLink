@@ -30,13 +30,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.text.font.FontWeight
@@ -54,12 +54,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.farolink.app.CameraFacing
 import com.farolink.app.R
 import com.farolink.app.AudioMode
-import com.farolink.app.RecordingAudio
-import com.farolink.app.RecordingPhase
-import com.farolink.app.recordingAudioLabel
-import com.farolink.app.formatDuration
 import com.farolink.app.FaroLinkViewModel
-import com.farolink.protocol.AudioDevice
 import com.farolink.protocol.SessionReducer
 import com.farolink.protocol.SessionState
 import com.farolink.protocol.UvcCompatibility
@@ -71,16 +66,23 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
 
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
 fun FaroLinkAndroidApp(viewModel: FaroLinkViewModel = viewModel()) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-    FaroLinkTheme {
+    val live = state.cameraScreenVisible
+    val view = LocalView.current
+    LaunchedEffect(live) {
+        val window = (view.context as? android.app.Activity)?.window ?: return@LaunchedEffect
+        WindowCompat.getInsetsController(window, view).run { isAppearanceLightStatusBars = !live; isAppearanceLightNavigationBars = !live }
+    }
+    FaroLinkTheme(dark = live) {
         Scaffold(
             topBar = {
-                TopAppBar(
+                if (!live) TopAppBar(
                     title = { Column { Text("FaroLink ${com.farolink.protocol.BuildInfo.VERSION}", fontWeight = FontWeight.SemiBold); Text(com.farolink.protocol.BuildInfo.ID, style = MaterialTheme.typography.labelSmall) } },
                     actions = { OutlinedButton(onClick = { viewModel.showSettings(true) }) { ActionIcon(R.drawable.ic_action_settings); Text("Ajustes") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -181,11 +183,25 @@ private fun HomeActions(session: SessionState, pairedFingerprint: String?, model
     Button(onClick = onConnect, enabled = session in listOf(SessionState.UNPAIRED, SessionState.DISCONNECTED, SessionState.REJECTED, SessionState.FAILED), modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_usb); Text("Elegir modo de conexión") }
     if (pairedFingerprint != null) {
         OutlinedButton(onClick = model::reconnect, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_reconnect); Text("Reconectar con PC vinculada") }
-        TextButton(onClick = model::forgetPc) { Text("Olvidar PC") }
+        ForgetPcButton(model::forgetPc)
     }
     if (session != SessionState.UNPAIRED && session != SessionState.DISCONNECTED) {
         OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_stop); Text("Detener transmisión") }
     }
+}
+
+/** Forgetting deletes the pairing, so it asks first, as Desktop does. */
+@Composable
+internal fun ForgetPcButton(onForget: () -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { asking = true }) { Text("Olvidar PC") }
+    if (asking) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("¿Olvidar esta PC?") },
+        text = { Text("Para volver a conectar este teléfono tendrás que escanear un QR nuevo.") },
+        confirmButton = { Button(onClick = { asking = false; onForget() }) { Text("Olvidar") } },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancelar") } },
+    )
 }
 
 @Composable
@@ -196,113 +212,22 @@ private fun StreamingScreen(
     profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
     profilePending: Boolean = false, profileStatus: String = "", sentFps: Double = 0.0,
 ) {
-    val zoomState by model.uiState.collectAsState()
-    val recording = RecordingControls(zoomState.recordingPhase, zoomState.recordingMillis, zoomState.recordingMessage, zoomState.recordingSupported, { model.startRecording() }, { model.stopRecording() },
-        zoomState.audioMode, zoomState.pcAudio, zoomState.audioDevices, zoomState.recordingAudio, model::chooseAudio, model::refreshAudioDevices, model::microphoneDenied, model::setMuted)
-    BoxWithConstraints(modifier.fillMaxSize().padding(12.dp)) {
-        val horizontal = maxWidth > maxHeight && maxWidth >= 480.dp
-        if (horizontal) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                StreamingCamera(model, facing, sessionId, Modifier.weight(1.5f).fillMaxHeight(), selectedProfile)
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.weight(1f).fillMaxHeight(), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps, zoomState.zoomRatio, zoomState.zoomMin, zoomState.zoomMax, model::setZoom, recording)
-            }
-        } else {
-            Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                StreamingCamera(model, facing, sessionId, Modifier.fillMaxWidth().weight(1f), selectedProfile)
-                StreamingControls(session, message, facing, { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) }, onStop, Modifier.fillMaxWidth().weight(1f), capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles, sentFps, zoomState.zoomRatio, zoomState.zoomMin, zoomState.zoomMax, model::setZoom, recording)
-            }
-        }
-    }
-}
-
-@Composable
-internal fun StreamingControls(
-    session: SessionState, message: String, facing: CameraFacing, onChangeCamera: () -> Unit,
-    onStop: () -> Unit, modifier: Modifier = Modifier, capturedFps: Double = 0.0, encodedFps: Double = 0.0,
-    profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
-    profilePending: Boolean = false, profileStatus: String = "", onSelectProfile: (VideoProfile) -> Unit = {}, onRefreshProfiles: () -> Unit = {}, sentFps: Double = 0.0,
-    zoomRatio: Float = 1f, zoomMin: Float = 1f, zoomMax: Float = 1f, onZoom: (Float) -> Unit = {},
-    recording: RecordingControls = RecordingControls(),
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.medium) {
-                Text(if (session == SessionState.TRANSMITTING) "● Cámara activa · ${session.label()}" else "Iniciando cámara",
-                    color = MaterialTheme.colorScheme.onErrorContainer,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), fontWeight = FontWeight.SemiBold)
-            }
-            Text(message, style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(onClick = onChangeCamera, enabled = !profilePending, modifier = Modifier.fillMaxWidth()) {
-                ActionIcon(R.drawable.ic_action_switch_camera)
-                Text(if (facing == CameraFacing.BACK) "Cambiar a cámara frontal" else "Cambiar a cámara trasera")
-            }
-            if (zoomMax > zoomMin) {
-                Row(verticalAlignment = Alignment.CenterVertically) { ActionIcon(R.drawable.ic_action_zoom); Text("Zoom: ${"%.1f".format(java.util.Locale.ROOT, zoomRatio)}×") }
-                Slider(value = zoomRatio.coerceIn(zoomMin, zoomMax), onValueChange = onZoom, valueRange = zoomMin..zoomMax, enabled = !profilePending)
-            } else Text("Zoom no disponible en este modo.", style = MaterialTheme.typography.bodySmall)
-            RecordingSection(recording)
-            ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, onSelectProfile, onRefreshProfiles)
-            Text("Captura: ${"%.1f".format(java.util.Locale.ROOT, capturedFps)} fps · Codificados: ${"%.1f".format(java.util.Locale.ROOT, encodedFps)} fps · Enviados: ${"%.1f".format(java.util.Locale.ROOT, sentFps)} fps", style = MaterialTheme.typography.bodySmall)
-            Text("Capturas: próximamente", style = MaterialTheme.typography.bodySmall)
-        }
-        Button(onClick = onStop, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_stop); Text("Detener transmisión") }
-    }
-}
-
-internal data class RecordingControls(
-    val phase: RecordingPhase = RecordingPhase.IDLE, val millis: Long = 0, val message: String = "", val supported: Boolean = false,
-    val onStart: () -> Unit = {}, val onStop: () -> Unit = {},
-    val mode: AudioMode = AudioMode.NONE, val pcDevice: AudioDevice? = null, val devices: List<AudioDevice> = emptyList(),
-    val audio: RecordingAudio = RecordingAudio.OFF,
-    val onChooseAudio: (AudioMode, AudioDevice?) -> Unit = { _, _ -> }, val onRefreshDevices: () -> Unit = {},
-    val onMicrophoneDenied: () -> Unit = {}, val onMute: (Boolean) -> Unit = {},
-)
-
-@Composable
-internal fun RecordingSection(recording: RecordingControls) {
-    val active = recording.phase == RecordingPhase.RECORDING
+    val state by model.uiState.collectAsState()
     val context = LocalContext.current
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) recording.onChooseAudio(AudioMode.PHONE, null) else recording.onMicrophoneDenied() }
-    var menuOpen by remember { mutableStateOf(false) }
-    Text(if (active) "● Grabando · ${formatDuration(recording.millis)}" else "Grabación local", fontWeight = FontWeight.SemiBold)
-    if (recording.phase != RecordingPhase.IDLE) {
-        Button(onClick = recording.onStop, enabled = recording.phase != RecordingPhase.STOPPING, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_stop); Text("Detener grabación") }
-    } else {
-        OutlinedButton(onClick = recording.onStart, enabled = recording.supported && recording.phase == RecordingPhase.IDLE, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_record); Text("Grabar en el teléfono") }
-    }
-    val idle = recording.phase == RecordingPhase.IDLE
-    Box {
-        OutlinedButton(onClick = { menuOpen = true; recording.onRefreshDevices() }, enabled = idle, modifier = Modifier.fillMaxWidth()) {
-            Text("Audio: " + when (recording.mode) {
-                AudioMode.NONE -> "sin audio"
-                AudioMode.PHONE -> "micrófono del teléfono"
-                AudioMode.PC -> "PC · ${recording.pcDevice?.name.orEmpty()}"
-            } + " ▾")
-        }
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-            DropdownMenuItem(text = { Text("Sin audio") }, onClick = { menuOpen = false; recording.onChooseAudio(AudioMode.NONE, null) })
-            DropdownMenuItem(text = { Text("Micrófono del teléfono") }, onClick = {
-                menuOpen = false
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) recording.onChooseAudio(AudioMode.PHONE, null)
-                else permission.launch(Manifest.permission.RECORD_AUDIO)
-            })
-            if (recording.devices.isEmpty()) DropdownMenuItem(text = { Text("PC: sin dispositivos de audio") }, enabled = false, onClick = {})
-            recording.devices.forEach { device ->
-                DropdownMenuItem(text = { Text("PC · ${device.name}") }, onClick = { menuOpen = false; recording.onChooseAudio(AudioMode.PC, device) })
-            }
-        }
-    }
-    if (recording.phase == RecordingPhase.RECORDING || recording.phase == RecordingPhase.STOPPING) {
-        Text(recordingAudioLabel(recording.audio), style = MaterialTheme.typography.bodySmall)
-        if (recording.audio == RecordingAudio.ACTIVE || recording.audio == RecordingAudio.MUTED) {
-            OutlinedButton(onClick = { recording.onMute(recording.audio == RecordingAudio.ACTIVE) }, enabled = active, modifier = Modifier.fillMaxWidth()) {
-                ActionIcon(if (recording.audio == RecordingAudio.MUTED) R.drawable.ic_action_mic else R.drawable.ic_action_mic_off)
-                Text(if (recording.audio == RecordingAudio.MUTED) "Activar micrófono" else "Silenciar micrófono")
-            }
-        }
-    }
-    val note = recording.message.ifEmpty { if (recording.supported) "" else "La grabación no está disponible en este modo." }
-    if (note.isNotEmpty()) Text(note, style = MaterialTheme.typography.bodySmall)
+    val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) model.chooseAudio(AudioMode.PHONE) else model.microphoneDenied() }
+    val recording = RecordingControls(state.recordingPhase, state.recordingMillis, state.recordingMessage, state.recordingSupported,
+        onStart = { model.startRecording() }, onStop = { model.stopRecording() },
+        mode = state.audioMode, devices = state.audioDevices, pcDevice = state.pcAudio, audio = state.recordingAudio,
+        onChooseAudio = { mode, device ->
+            if (mode != AudioMode.PHONE || ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) model.chooseAudio(mode, device)
+            else microphone.launch(Manifest.permission.RECORD_AUDIO)
+        },
+        onRefreshDevices = model::refreshAudioDevices, onMute = model::setMuted)
+    val quality = QualityControls(profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles,
+        state.zoomRatio, state.zoomMin, state.zoomMax, model::setZoom, capturedFps, encodedFps, sentFps)
+    LiveScreen(session == SessionState.TRANSMITTING, message, facing,
+        onChangeCamera = { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) },
+        onStop = onStop, modifier = modifier, recording = recording, quality = quality) { place -> StreamingCamera(model, facing, sessionId, place, selectedProfile) }
 }
 
 @Composable
@@ -405,8 +330,8 @@ private fun UvcGuideScreen(compatibility: UvcCompatibility, onOpenSettings: () -
 @Composable
 private fun StatusCard(session: SessionState, message: String, fingerprint: String?) {
     val active = session == SessionState.TRANSMITTING
-    val container = if (active) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
-    val content = if (active) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+    val container = if (active) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
+    val content = if (active) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
     Card(colors = CardDefaults.cardColors(containerColor = container)) {
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             AssistChip(onClick = {}, label = { Text(session.label()) })
@@ -436,6 +361,10 @@ private fun SettingsScreen(state: com.farolink.app.AndroidUiState, onClose: () -
         Button(onClick = { onDeviceName(name); onClose() }, modifier = Modifier.fillMaxWidth()) { Text("Guardar y volver") }
     }
 }
+
+/** True only while the camera image fills the screen, without another page over it. */
+internal val com.farolink.app.AndroidUiState.cameraScreenVisible: Boolean
+    get() = SessionReducer.mayOpenCamera(session) && !modePickerVisible && !uvcNoticeVisible && !uvcGuideVisible && !scannerVisible && !settingsVisible
 
 private fun SessionState.label(): String = when (this) {
     SessionState.UNPAIRED -> "Sin vincular"
