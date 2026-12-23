@@ -42,6 +42,10 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **23 de diciembre de 2026, corte con error USB 121:** una prueba automática reconectó el teléfono para cambiar a 1080p a 60 FPS y grabar con el audio de la PC.
+  - **Resultado:** Desktop 0.2.15 llegó a «Cámara iniciada. Esperando primer fotograma» y, menos de 45 segundos después, cerró la sesión con el error Win32 121 al enviar datos. El cable no se tocó.
+  - **Qué indica:** la escritura USB de Desktop tiene un límite de un segundo, así que el teléfono dejó de leer durante ese tiempo. No se sabe por qué ni si ya había cambiado a 1080p. La prueba consultaba la pantalla del teléfono de forma repetida, lo que pudo influir.
+  - **Pendiente:** leer el registro del teléfono y repetirla. 1080p a 60 FPS y el audio de la PC siguen sin comprobar.
 - **23 de diciembre de 2026, diez minutos a 60 FPS en 720p con el audio corregido:** grabado con la cámara trasera y el micrófono del Motorola One Fusion.
   - **Resultado:** 604,9 s, 59,8 FPS de media, 10 pausas de más de 30 ms y la mayor de 67 ms. Las pistas de audio y vídeo terminan a la vez.
   - **Sincronía:** en cuatro palmadas, entre los segundos 4,4 y 6,3, el sonido llegó unos 15 a 40 ms después del choque de las manos, con un margen de un fotograma. Antes del arreglo eran entre 50 y 65 ms.
