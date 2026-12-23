@@ -62,7 +62,7 @@ a { color: var(--accent); }
   <p>La primera sesión con el teléfono está completa: el vídeo llega a Desktop 0.2.15, dos grabaciones de 10 y 14 minutos a 60 FPS terminaron bien y girar el teléfono no las corta. El retraso del audio bajó de 50 a 65 ms a unos 15 a 40 ms. Las 19 tareas siguen abiertas; esta es la forma de agruparlas según lo que necesita cada una.</p>
   <h3>Con el teléfono</h3>
   <ul>
-    <li>Repetir la videollamada en Google Meet. La cámara FaroLink se vio bien, pero la transmisión se cortó a los 3 minutos con la PC saturada.</li>
+    <li>Repetir la videollamada en Google Meet y cambiar de cámara. La cámara FaroLink se vio bien, pero la transmisión se cortó a los 3 minutos con la PC saturada; el arreglo ya está en el código.</li>
     <li>Olvidar la PC desde el teléfono.</li>
     <li>Tiempos de parada y varias repeticiones de la reconexión del cable.</li>
     <li>Otros modelos de teléfono: solo se ha probado el Motorola One Fusion.</li>
@@ -120,7 +120,6 @@ a { color: var(--accent); }
   </ul>
   <h3>Sin explicar</h3>
   <ul>
-    <li>Corte con error USB 121 durante la prueba en Google Meet, el 23 de diciembre. La PC estaba al 100 % de CPU y con 0,5 GB de memoria libre; falta el registro del teléfono.</li>
     <li>Una sesión dejó de recibir imagen a los siete segundos con el cable conectado. No se ha repetido.</li>
     <li>El error USB 31 que cortó la primera prueba prolongada, el 18 de diciembre.</li>
   </ul>
@@ -165,7 +164,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 23 de diciembre: 144 pruebas aprobadas (22 del protocolo, 87 de Desktop y 35 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada.</p>
+  <p>Ejecutada el 23 de diciembre: 149 pruebas aprobadas (22 del protocolo, 92 de Desktop y 35 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba prolongada con la cámara real. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 19.</p>
@@ -208,12 +207,11 @@ Probado en laboratorio
 - Grabación local con micrófono, cambio de cámara a 30 FPS y 10 minutos seguidos a 60 FPS en 720p
 
 Sin explicar
-- Corte USB 121 en Google Meet, con la PC saturada
 - Error USB 31 del 18 de diciembre
 - Una congelación a los siete segundos, no repetida
 
 Verificación automática
-144 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.15 instalado en la PC de laboratorio.</pre>
+149 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.15 instalado en la PC de laboratorio.</pre>
 </section>
 
 <section>

@@ -42,11 +42,17 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **23 de diciembre de 2026, una PC saturada ya no corta la conexión:** corregido el corte de la prueba en Google Meet.
+  - **Cambio:** el vídeo se descodifica en un hilo propio. El hilo USB solo mueve datos y responde al teléfono; si el descodificador se retrasa 30 fotogramas, salta al siguiente fotograma clave.
+  - **Archivos:** `VideoPipeline.kt`, `NativeUsbHost.kt` y `VideoPipelineTest.kt`.
+  - **Pruebas:** cinco nuevas; la que mantiene la sesión con el descodificador bloqueado falla con el comportamiento anterior. `gradlew.bat test :app:lintDebug :desktop:createDistributable` terminó bien con 149 pruebas (22 de protocolo, 92 de Desktop y 35 de Android) y sin errores de lint; `ctest` pasó las 5 nativas.
+  - **En el Motorola, a 1280 × 720 y 30 FPS:** 5 min 7 s con la CPU de la PC entre el 90 y el 100 %, 8.344 fotogramas, 27,1 FPS de media, ninguna pausa contada y un intervalo máximo de 991 ms. Terminó con una parada normal.
+  - **Pendiente:** Meet no llegó a recibir la imagen en esta repetición porque faltó aceptar el permiso del navegador; el cambio de cámara programado no se ha confirmado. El FaroLink instalado no incluye el arreglo.
 - **23 de diciembre de 2026, FaroLink en una reunión de Google Meet:** en Brave, sin invitados.
   - **Resultado:** Meet encontró «FaroLink (Windows Virtual Camera)» y mostró la cámara del teléfono derecha, a 1280 × 720. En los primeros 50 segundos medidos, Meet mostró 15 FPS, unos 10 con imagen nueva, y hubo cinco pausas de alrededor de un segundo en los diez primeros.
   - **Espejo:** Meet invierte solo la vista propia con una transformación de la página. FaroLink no invierte la imagen.
   - **Corte:** a los 2 min 53 s Desktop cerró con el error Win32 121 y Meet pasó a negro. Se habían recibido 3.641 fotogramas, a 21 FPS de media, con una pausa de 2,9 s. En ese momento la PC marcaba 100 % de CPU y 0,5 GB de memoria libre.
-  - **Hipótesis:** Desktop descodifica, publica el vídeo y envía su señal de actividad en el mismo hilo. Con la PC saturada esa señal puede retrasarse más de los 4,8 s que espera el teléfono. Falta confirmarlo con el registro del teléfono.
+  - **Causa probable:** Desktop descodificaba y mostraba el vídeo en el mismo hilo que responde al teléfono. El registro del teléfono muestra que este cerró primero, 3,6 s antes de que Desktop lo notara, lo que encaja con su límite de 4,8 s sin respuesta. El motivo exacto que mostró el teléfono no se conserva.
   - **Pendiente:** cambio de cámara durante la llamada y repetir la prueba.
 - **23 de diciembre de 2026, segundo corte con error USB 121 al grabar con el audio de la PC:** corregido.
   - **Causa:** el teléfono guardaba como máximo 8 bloques recibidos. Mientras enviaba vídeo, el audio de la PC llenaba ese espacio, dejaba de leer y los dos equipos se esperaban hasta el límite de un segundo de Desktop.
