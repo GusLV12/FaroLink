@@ -21,8 +21,8 @@ import java.nio.ByteBuffer
  * The original file is deleted only after the merged one has been written completely.
  */
 internal object PcAudioMuxer {
-    private class AacSample(val bytes: ByteArray, val ptsUs: Long)
-    private class AacTrack(val format: MediaFormat, val samples: List<AacSample>)
+    internal class AacSample(val bytes: ByteArray, val ptsUs: Long)
+    internal class AacTrack(val format: MediaFormat, val samples: List<AacSample>)
 
     fun merge(context: Context, videoUri: Uri, pcm: File, sampleRate: Int): Uri {
         val temp = File(context.cacheDir, "farolink-merge-${System.nanoTime()}.mp4")
@@ -91,7 +91,8 @@ internal object PcAudioMuxer {
         } finally { extractor.release() }
     }
 
-    private fun encodeAac(pcm: File, sampleRate: Int): AacTrack {
+    /** Samples are dated by when their sound happens; the encoder's leading silence is left out. */
+    internal fun encodeAac(pcm: File, sampleRate: Int): AacTrack {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
             setInteger(MediaFormat.KEY_BIT_RATE, 96_000)
@@ -103,6 +104,7 @@ internal object PcAudioMuxer {
         try {
             codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
+            val delayUs = aacDelayUs(codec.name, sampleRate)
             val total = pcm.length() / 2 * 2
             var fed = 0L
             var inputDone = false
@@ -125,10 +127,10 @@ internal object PcAudioMuxer {
                     when (val out = codec.dequeueOutputBuffer(info, 10_000)) {
                         MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> outputFormat = codec.outputFormat
                         else -> if (out >= 0) {
-                            if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0) {
+                            if (info.size > 0 && info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG == 0 && info.presentationTimeUs >= delayUs) {
                                 val encoded = codec.getOutputBuffer(out)!!
                                 encoded.position(info.offset); encoded.limit(info.offset + info.size)
-                                samples += AacSample(ByteArray(info.size).also { encoded.get(it) }, info.presentationTimeUs)
+                                samples += AacSample(ByteArray(info.size).also { encoded.get(it) }, info.presentationTimeUs - delayUs)
                             }
                             codec.releaseOutputBuffer(out, false)
                             if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break@loop

@@ -48,6 +48,7 @@ internal class StreamRecorder(
     @Volatile var anchorWallUs = 0L
         private set
     private var audioThread: Thread? = null
+    private var audioDelayUs = 0L
     private val audioGuard = EmptyAudioGuard()
     @Volatile private var audioStop = false
     @Volatile var muted = false
@@ -161,6 +162,7 @@ internal class StreamRecorder(
                 setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16_384)
             }, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             codec.start()
+            audioDelayUs = aacDelayUs(codec.name, AUDIO_RATE)
         } catch (e: Exception) { codec.release(); record.release(); throw e }
         audioThread = Thread({ audioLoop(record, codec) }, "farolink-mic-recorder").apply { start() }
     }
@@ -220,7 +222,7 @@ internal class StreamRecorder(
       synchronized(lock) {
         if (stopped || failure != null) return
         val data = buffer.duplicate().apply { position(info.offset); limit(info.offset + info.size) }
-        val relative = info.presentationTimeUs - anchorWallUs
+        val relative = info.presentationTimeUs - audioDelayUs - anchorWallUs
         if (!started || videoBasePts < 0 || relative < 0) { audioGuard.skipped(ByteArray(info.size).also { data.get(it) }); return }
         val sample = MediaCodec.BufferInfo().apply { set(info.offset, info.size, relative, info.flags) }
         try { muxer!!.writeSampleData(audioTrack, data, sample); audioGuard.written() } catch (e: Exception) { failLocked("No se pudo escribir el audio (${e.message ?: "error"}).") }

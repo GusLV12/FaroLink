@@ -31,6 +31,12 @@ class RecordingOutcomeTest {
         assertEquals(10_000_000L, firstFrameTimeUs(9_499_999, arrivalUs = 10_000_000))
     }
 
+    @Test fun onlyTheMeasuredAacEncoderIsCorrected() {
+        assertEquals(42_666L, aacDelayUs("c2.android.aac.encoder", 48_000))
+        assertEquals(46_439L, aacDelayUs("OMX.google.aac.encoder", 44_100))
+        assertEquals(0L, aacDelayUs("c2.vendor.aac.encoder", 48_000))
+    }
+
     @Test fun aVideoWithoutAudioSamplesGetsTheLastOneSkipped() {
         val guard = EmptyAudioGuard()
         assertEquals(null, guard.missingSample())

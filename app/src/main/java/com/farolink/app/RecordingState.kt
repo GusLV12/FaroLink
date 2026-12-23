@@ -80,6 +80,13 @@ private const val MAX_ENCODER_DELAY_US = 500_000L
 internal fun firstFrameTimeUs(presentationUs: Long, arrivalUs: Long): Long =
     if (arrivalUs - presentationUs in 0..MAX_ENCODER_DELAY_US) presentationUs else arrivalUs
 
+/**
+ * Time by which sound comes out of the AAC encoder later than its timestamps say. Android's own encoder adds 2048
+ * samples and does not report them, so the caller subtracts this. Other encoders have not been measured.
+ */
+internal fun aacDelayUs(encoder: String, sampleRate: Int): Long =
+    if (encoder == "c2.android.aac.encoder" || encoder == "OMX.google.aac.encoder") 2_048 * 1_000_000L / sampleRate else 0
+
 /** Closing an MP4 needs space too, so recording ends before the storage is completely full. */
 internal const val MIN_RECORDING_BYTES = 100L * 1024 * 1024
 /** Unknown space (null) does not block a recording. */
