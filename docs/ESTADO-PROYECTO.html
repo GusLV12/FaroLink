@@ -66,8 +66,8 @@ a { color: var(--accent); }
     <li>Actualizar la aplicación. La firma de la instalada es distinta: hay que desinstalarla y vincular con un QR nuevo.</li>
     <li>Comprobar el vídeo con Desktop 0.2.14.</li>
     <li>Revisar la pantalla de cámara nueva en vertical y horizontal: Audio, Grabar, Cambiar cámara y Detener transmisión deben verse sin desplazarse.</li>
-    <li>Grabar a 30 FPS y cambiar de cámara: debe quedar un solo vídeo.</li>
-    <li>Grabar a 60 FPS con el micrófono, mover el zoom y dar una palmada para comprobar la sincronía. Al intentar cambiar de cámara debe aparecer un aviso.</li>
+    <li>Repetir desde la pantalla la grabación a 30 FPS con cambio de cámara. El vídeo se congelaba y ya está corregido con una prueba automática.</li>
+    <li>Dar una palmada mientras se graba a 60 FPS con el micrófono, para comprobar la sincronía. La grabación, el zoom y el aviso al cambiar de cámara ya funcionaron a 640 × 480.</li>
     <li>Pulsar Olvidar en la PC: la cámara debe apagarse y el teléfono no debe poder reconectar sin un QR.</li>
   </ol>
   <h3>Con el teléfono, más adelante</h3>
@@ -135,7 +135,7 @@ a { color: var(--accent); }
       <tr><th scope="row">Autorización y parada</th><td class="part">Parcial</td><td>Permitir, rechazar, detener, bloquear el teléfono y cerrar Desktop funcionaron en pruebas físicas.</td><td>Revocación física y tiempos de parada.</td></tr>
       <tr><th scope="row">Reconexión del cable</th><td class="part">Parcial</td><td>El vídeo volvió con Restablecer conexión y Reconectar, en 4,9 segundos en la última prueba.</td><td>Es manual. Falta repetirla varias veces y probar otros equipos.</td></tr>
       <tr><th scope="row">Cámara virtual</th><td class="part">Parcial</td><td>Vídeo visto en Cámara de Windows y en Brave, por separado.</td><td>Videollamadas. Windows permite una aplicación a la vez; falta probar su opción para usar varias.</td></tr>
-      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local y micrófono del teléfono confirmados. Audio de Windows implementado.</td><td>Confirmar en el teléfono el cambio de cámara y los fallos al grabar, 60 FPS con cámara real, audio de Windows y sincronía.</td></tr>
+      <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local y micrófono del teléfono confirmados. Audio de Windows implementado.</td><td>Repetir el cambio de cámara desde la pantalla y confirmar los fallos al grabar, 60 FPS en 720p y 1080p, el audio de Windows y la sincronía.</td></tr>
       <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Se midieron unos 59 FPS de captura y 38,5 recibidos en 1080p.</td><td>Prueba de diez minutos, estabilidad y confirmar el zoom en el teléfono.</td></tr>
       <tr><th scope="row">Otros teléfonos</th><td class="open">Pendiente</td><td>Asistente que detecta teléfonos Android candidatos.</td><td>Solo se ha probado el Motorola One Fusion.</td></tr>
       <tr><th scope="row">Webcams USB (UVC)</th><td class="open">Pendiente</td><td>Desktop muestra las webcams que Windows reconoce, sin encenderlas.</td><td>Selección y captura.</td></tr>
@@ -163,7 +163,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 23 de diciembre: 137 pruebas aprobadas (22 del protocolo, 86 de Desktop y 29 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 15 pruebas instrumentadas pasaron en el Motorola One Fusion. También pasaron las 5 pruebas nativas. El MSI 0.2.14 reemplazó a la 0.2.13 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y falta comprobarlo con la 0.2.14. El MSI generado es anterior a los cambios de accesibilidad y de interfaz de Desktop.</p>
+  <p>Ejecutada el 23 de diciembre: 139 pruebas aprobadas (22 del protocolo, 86 de Desktop y 31 de Android), sin fallos ni omisiones. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 16 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.14 reemplazó a la 0.2.13 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.13 y falta comprobarlo con la 0.2.14. El MSI generado es anterior a los cambios de accesibilidad y de interfaz de Desktop.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba con la cámara real a 60 FPS. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 15.</p>
@@ -184,7 +184,7 @@ Hace falta con el teléfono, primera sesión de unos 15 minutos
 - Actualizar la aplicación: hay que desinstalar la actual y vincular con un QR nuevo
 - Vídeo con Desktop 0.2.14
 - Pantalla de cámara nueva, en vertical y horizontal
-- Grabar a 30 FPS y cambiar de cámara: un solo vídeo
+- Repetir desde la pantalla la grabación a 30 FPS con cambio de cámara (fallo ya corregido)
 - Grabar a 60 FPS con micrófono y zoom, y comprobar la sincronía
 - Olvidar el teléfono y comprobar que no reconecta sin QR
 
@@ -215,7 +215,7 @@ Sin explicar
 - Una congelación a los siete segundos, no repetida
 
 Verificación automática
-137 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 15 pruebas instrumentadas pasaron en el Motorola el 23 de diciembre. MSI 0.2.14 instalado en la PC de laboratorio, sin los últimos cambios de interfaz.</pre>
+139 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 16 pruebas instrumentadas pasaron en el Motorola el 23 de diciembre. MSI 0.2.14 instalado en la PC de laboratorio, sin los últimos cambios de interfaz.</pre>
 </section>
 
 <section>

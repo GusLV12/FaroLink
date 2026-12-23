@@ -55,7 +55,7 @@ La lista distingue lo implementado que falta validar de lo que aún es una propu
 
 1. **Compatibilidad con más teléfonos Android:** el asistente ya detecta candidatos y comprueba AOA; falta revisar la instalación acotada del controlador y validar distintos fabricantes y versiones.
 2. **Cámaras USB UVC:** **Ver webcams USB** muestra en Desktop las que Windows ya reconoce, sin abrirlas ni cambiar su controlador. Falta seleccionar una y recibir su imagen.
-3. **Grabación:** implementada en MP4 en `Películas/FaroLink`, solo por acción explícita del usuario. Falta validar el cambio de cámara durante la grabación, los 60 FPS con la cámara real y la recuperación ante fallos.
+3. **Grabación:** implementada en MP4 en `Películas/FaroLink`, solo por acción explícita del usuario. El cambio de cámara hasta 30 FPS y la grabación a 60 FPS en 640 × 480 se probaron con las cámaras reales de un Motorola. Faltan 60 FPS en 720p y 1080p, la sincronía del audio y la recuperación ante fallos.
 4. **Controles de cámara y audio:** la grabación admite el micrófono del teléfono o una entrada de Windows, con silencio; el audio está desactivado hasta que el usuario lo elige. Falta medir los tiempos de parada y validar el audio de Windows y la sincronía.
 5. **Fondo virtual:** permitir elegir una imagen de fondo y evaluar segmentación, rendimiento, calidad y comportamiento cuando no se detecte correctamente a la persona.
 6. **Reconocimiento de rostros, a futuro:** definir primero su propósito y diferenciar detección de presencia de identificación de personas. Evaluar consentimiento, procesamiento local, almacenamiento y alternativas antes de implementarlo.
@@ -64,7 +64,7 @@ Antes de ampliar funciones se mantienen como prioritarias las pruebas de estabil
 
 ### Avance de controles de cámara
 
-Se añadió un control de zoom para la captura CameraX de hasta 30 FPS, limitado al rango informado por la cámara; al cambiar de cámara se restablece. El código afectado está en `FaroLinkViewModel.kt`, `ZoomLimits.kt`, `StreamingCamera.kt` y `FaroLinkAndroidApp.kt`. La ruta experimental de 60 FPS también permite zoom desde el 22 de diciembre de 2026, sin probar todavía en un teléfono.
+Se añadió un control de zoom para la captura CameraX de hasta 30 FPS, limitado al rango informado por la cámara; al cambiar de cámara se restablece. El código afectado está en `FaroLinkViewModel.kt`, `ZoomLimits.kt`, `StreamingCamera.kt` y `FaroLinkAndroidApp.kt`. La ruta experimental de 60 FPS también permite zoom desde el 22 de diciembre de 2026, probado a 640 × 480 en un Motorola.
 
 Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --no-daemon --console=plain` terminó correctamente, y las pruebas instrumentadas se ejecutaron en el Motorola One Fusion con Android 11 sin fallos. El usuario confirmó en el teléfono y en Desktop que el zoom funciona. No se midieron el encuadre ni la latencia, y las pruebas del zoom no forman parte de este cambio.
 
