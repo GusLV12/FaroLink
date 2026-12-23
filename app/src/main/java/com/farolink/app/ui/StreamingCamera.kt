@@ -132,12 +132,13 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                         provider!!.bindToLifecycle(owner, selector, session)
                         boundSession = session
                     } else {
-                        val video = model.videoCapture
-                        camera = try {
+                        fun bindWithRecording() = try {
+                            val video = model.newVideoCapture()
                             provider!!.bindToLifecycle(owner, selector, preview, analysis, video).also { boundVideo = video; model.setRecordingSupported(true) }
-                        } catch (_: IllegalArgumentException) {
+                        } catch (_: IllegalArgumentException) { provider!!.unbindAll(); null }
+                        camera = bindWithRecording() ?: (if (model.lowerRecordingQuality()) bindWithRecording() else null) ?: run {
                             // This camera cannot combine preview, analysis and recording; keep streaming without recording.
-                            provider!!.unbindAll(); boundVideo = null; model.setRecordingSupported(false)
+                            model.setRecordingSupported(false)
                             provider!!.bindToLifecycle(owner, selector, preview, analysis)
                         }
                         camera?.cameraInfo?.zoomState?.value?.let { model.setZoomRange(it.minZoomRatio, it.maxZoomRatio) }

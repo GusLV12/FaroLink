@@ -54,8 +54,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     private val captureRate = FrameRateMeter()
     private val encodeRate = FrameRateMeter()
     private val sentRate = FrameRateMeter()
-    private var sensorAnchor: Long? = null
-    private var clockAnchor: Long = 0
+    private val sensorClock = SensorClock()
     private var lastWorkingProfile = VideoProfile.DEFAULT
     private var fallbackProfile: VideoProfile? = null
     private var stableFallbackProfile: VideoProfile? = null
@@ -84,12 +83,25 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
             }
         }
     }
-    /** One recorder for the whole session so a recording can continue when the camera is rebound. */
-    private val recorder: Recorder by lazy {
-        Recorder.Builder().setQualitySelector(QualitySelector.fromOrderedList(listOf(Quality.HD, Quality.SD), FallbackStrategy.lowerQualityOrHigherThan(Quality.SD))).build()
+    /**
+     * One recorder for the whole session so a recording can continue when the camera is rebound. It asks for HD only:
+     * with any alternative, even a fallback strategy, CameraX records 480p next to the preview and the stream even where 720p works.
+     */
+    private var recorder = newRecorder(QualitySelector.from(Quality.HD))
+    private var lowQualityRecorder = false
+    private fun newRecorder(quality: QualitySelector) = Recorder.Builder().setQualitySelector(quality).build()
+    /**
+     * A new VideoCapture for every camera, over the same recorder. Rebinding the previous one, as CameraX documents,
+     * leaves the video frozen on its last frame when the preview and the recording share a camera stream.
+     */
+    fun newVideoCapture(): VideoCapture<Recorder> = VideoCapture.withOutput(recorder)
+    /** For a camera that cannot record HD next to the stream. False when there is nothing lower or a recording is open. */
+    @Synchronized fun lowerRecordingQuality(): Boolean {
+        if (lowQualityRecorder || activeRecording != null) return false
+        lowQualityRecorder = true
+        recorder = newRecorder(QualitySelector.from(Quality.SD, FallbackStrategy.lowerQualityOrHigherThan(Quality.SD)))
+        return true
     }
-    /** CameraX documents rebinding this same VideoCapture to continue a persistent recording on another camera. */
-    val videoCapture: VideoCapture<Recorder> by lazy { VideoCapture.withOutput(recorder) }
     private var activeRecording: Recording? = null
     private var recordingStopReason: String? = null
     /** The 60 fps route has no CameraX recorder: its encoder output is saved by [StreamRecorder] instead. */
@@ -431,7 +443,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     @Synchronized private fun connect(pin: String, proof: PairingTicket?) {
         val id = attempt.incrementAndGet()
         var peerKey: ByteArray? = null
-        captureRate.reset(); encodeRate.reset(); sentRate.reset(); sensorAnchor = null
+        captureRate.reset(); encodeRate.reset(); sentRate.reset(); sensorClock.reset()
         update { it.copy(sessionId = id, session = SessionState.USB_CONNECTED, fingerprint = pin, message = "Esperando USB.", encodedFrames = 0, capturedFps = 0.0, encodedFps = 0.0) }
         connection.connect(pin, proof, state.value.deviceName,
             { message -> synchronized(this) { if (id == attempt.get()) update { it.copy(message = message) } } },
@@ -477,7 +489,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
             } } },
             { reason -> synchronized(this) { if (id == attempt.get()) {
                 permitted = false; stopRecording("La conexión USB terminó."); closeCapture?.invoke(); pendingConfiguration = null; fallbackProfile = null; stableFallbackProfile = null; captureReady = false
-                captureRate.reset(); encodeRate.reset(); sentRate.reset(); sensorAnchor = null
+                captureRate.reset(); encodeRate.reset(); sentRate.reset(); sensorClock.reset()
                 update { it.copy(session = if (it.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, message = reason, profilePending = false, capturedFps = 0.0, encodedFps = 0.0, sentFps = 0.0, recordingSupported = false,
                     audioDevices = emptyList(), audioMode = if (it.audioMode == AudioMode.PC) AudioMode.NONE else it.audioMode, pcAudio = null) }
             } } })
@@ -486,7 +498,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     @Synchronized fun registerCapture(id: Long, close: () -> Unit): Boolean {
         if (!permitted || attempt.get() != id) return false
         closeCapture = close
-        captureRate.reset(); encodeRate.reset(); sentRate.reset(); sensorAnchor = null; captureReady = false; lastCaptureArrival = 0
+        captureRate.reset(); encodeRate.reset(); sentRate.reset(); sensorClock.reset(); captureReady = false; lastCaptureArrival = 0
         val generation = ++captureGeneration
         val profile = state.value.selectedProfile
         viewModelScope.launch {
@@ -524,11 +536,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         if (!permitted) return
         val now = System.nanoTime()
         lastCaptureArrival = now
-        if (sensorTimestamp == null) captureRate.mark(now) else {
-            val base = sensorAnchor ?: sensorTimestamp.also { sensorAnchor = it; clockAnchor = now }
-            val offset = sensorTimestamp - base
-            if (offset >= 0 && offset < 86_400_000_000_000L) captureRate.mark(clockAnchor + offset)
-        }
+        if (sensorTimestamp == null) captureRate.mark(now) else sensorClock.toNanoTime(sensorTimestamp, now)?.let(captureRate::mark)
     }
     @Synchronized fun sendVideo(sample: VideoSample): Boolean {
         if (!permitted) return false
@@ -548,7 +556,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     @Synchronized fun captureFailed(message: String) { runCatching { connection.send(ProtocolFrame(FrameType.ERROR)) }; stop(); update { it.copy(session = SessionState.FAILED, message = message) } }
     @Synchronized fun stop() {
         attempt.incrementAndGet(); captureGeneration++; permitted = false; stopRecording("La transmisión se detuvo."); closeCapture?.invoke(); connection.stop(); ticket = null
-        captureRate.reset(); encodeRate.reset(); sentRate.reset(); sensorAnchor = null; fallbackProfile = null; stableFallbackProfile = null; pendingConfiguration = null; captureReady = false; lastCaptureArrival = 0
+        captureRate.reset(); encodeRate.reset(); sentRate.reset(); sensorClock.reset(); fallbackProfile = null; stableFallbackProfile = null; pendingConfiguration = null; captureReady = false; lastCaptureArrival = 0
         update { it.copy(session = SessionState.DISCONNECTED, message = "Transmisión detenida.", scannerVisible = false, confirmFingerprint = false, connectionMode = null, capturedFps = 0.0, encodedFps = 0.0, sentFps = 0.0, profilePending = false, recordingSupported = false,
             audioDevices = emptyList(), audioMode = if (it.audioMode == AudioMode.PC) AudioMode.NONE else it.audioMode, pcAudio = null) }
     }
