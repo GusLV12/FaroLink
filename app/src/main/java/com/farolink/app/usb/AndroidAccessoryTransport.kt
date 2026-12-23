@@ -2,11 +2,21 @@ package com.farolink.app.usb
 
 import android.os.ParcelFileDescriptor
 import android.system.Os
+import android.util.Log
 import com.farolink.protocol.DuplexTransport
 import java.io.IOException
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+
+private val foreignGreeting = "KELOCUBE_MIRR_".toByteArray(Charsets.US_ASCII)
+
+/**
+ * SuperDisplay's Windows service greets every accessory, even one that FaroLink is using. Its greeting is a transfer
+ * of its own, so dropping it leaves the TLS bytes intact; passing it on would end the session.
+ */
+internal fun isForeignGreeting(bytes: ByteArray, count: Int): Boolean =
+    count in foreignGreeting.size..32 && foreignGreeting.indices.all { bytes[it] == foreignGreeting[it] }
 
 /** Accessory drivers may ignore O_NONBLOCK. Keep a read posted independently of writes. */
 class AndroidAccessoryTransport(private val descriptor: ParcelFileDescriptor) : DuplexTransport {
@@ -19,6 +29,10 @@ class AndroidAccessoryTransport(private val descriptor: ParcelFileDescriptor) : 
             while (!closed.get()) {
                 val count = Os.read(descriptor.fileDescriptor, buffer, 0, buffer.size)
                 if (count <= 0) throw IOException("USB desconectado")
+                if (isForeignGreeting(buffer, count)) {
+                    Log.i("FaroLink", "Se ignoró el saludo USB de otro programa de la PC")
+                    continue
+                }
                 received.put(buffer.copyOf(count))
             }
         } catch (_: InterruptedException) {
