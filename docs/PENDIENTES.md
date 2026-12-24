@@ -42,6 +42,12 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **24 de diciembre de 2026, cable retirado cuatro veces:** con Desktop 0.2.16 instalado y el Motorola a 30 FPS. Los datos salen del informe de FaroLink.
+  - **Resultado:** el vídeo volvió las cuatro veces con Restablecer conexión, Reconectar teléfono vinculado y Reconectar con PC vinculada.
+  - **Tiempo desde el corte hasta volver a transmitir:** 17,7, 12,9, 17,7 y 12,1 s. Incluye volver a conectar el cable y pulsar los botones.
+  - **Vídeo:** unos 30 FPS en las cinco sesiones, sin pausas; la última duró 46 s y terminó al pulsar Desconectar.
+  - **Error 31:** es el que da Windows en esta PC al quitar el cable durante la lectura. El del 18 de diciembre podría tener el mismo origen, pero no está demostrado.
+  - **Límite:** no se comprobó en cada corte cuándo se apagó la cámara del teléfono.
 - **24 de diciembre de 2026, Google Meet sin cortes y versión 0.2.16:** en Brave, sin invitados, con el arreglo de la descodificación.
   - **Resultado:** la sesión USB duró 15 min 28 s, incluida la reunión de más de 6 minutos, y terminó con una parada normal. Desktop recibió 39.137 fotogramas, a 42,2 FPS de media, sin pausas de más de 2 s; la mayor fue de 1.149 ms.
   - **Cambio de cámara:** dos cambios durante la reunión, sin cortes. Después Meet seguía mostrando la imagen a 1280 × 720.
@@ -49,7 +55,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
   - **Límite de la medida:** la fluidez se midió en el navegador que envía, no en el de otro participante.
   - **Instalador:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --parallel --console=plain` terminó bien con 149 pruebas y sin errores de lint; `ctest` pasó las 5 nativas. El MSI 0.2.16 se extrajo, contiene el arreglo y su ventana abrió bien.
   - **Instalación:** la 0.2.16 reemplazó a la 0.2.15 sin errores, quedó una sola entrada y los datos del vínculo no cambiaron. La ventana y la cámara virtual respondieron.
-  - **Pendiente:** ver el vídeo del teléfono con la 0.2.16 instalada. La aplicación del teléfono sigue en la 0.2.15.
+  - **Teléfono:** la aplicación del teléfono sigue en la 0.2.15.
 - **24 de diciembre de 2026, pruebas manejadas desde la PC:** con la compilación que descodifica en un hilo propio y el Motorola a 1280 × 720 y 30 FPS.
   - **Conexión:** el vídeo llegó 3,3 s después de pulsar Reconectar en el teléfono. Dos cambios de cámara abrieron y cerraron la cámara correcta sin cortar la sesión.
   - **Cámara virtual:** `farolink-camera-diagnostic.exe --read` recibió 89 fotogramas mientras se grababa en el teléfono.
