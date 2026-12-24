@@ -44,7 +44,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 - **24 de diciembre de 2026, grabación con la 0.2.17 y el micrófono de la PC:** 15,2 s a 640 × 480 y 59,8 FPS en el Motorola.
   - **Resultado:** 0 huecos dentro de la voz, frente a 46 en la grabación anterior, y ninguna muestra saturada.
-  - **Sin explicar:** silencio digital exacto entre los segundos 7,8 y 10,8. Puede venir del botón Silenciar o de una pérdida real; no hay registro que lo distinga. Una captura posterior de 30 s en la PC no perdió nada.
+  - **Silenciar:** quien hizo la prueba pulsó el botón a mitad de la grabación. Entre los segundos 7,8 y 10,8 hay silencio digital exacto y después el sonido vuelve.
   - **Inicio:** el sonido empieza a los 1,6 s de vídeo, igual que en la grabación anterior.
   - **Límite:** no hay palmadas en la imagen, así que la sincronía sigue sin medir.
 - **24 de diciembre de 2026, distorsión del audio de la PC corregida:** se oía al grabar con el micrófono de la PC.
