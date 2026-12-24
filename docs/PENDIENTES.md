@@ -42,12 +42,20 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **24 de diciembre de 2026, pruebas manejadas desde la PC:** con la compilación que descodifica en un hilo propio y el Motorola a 1280 × 720 y 30 FPS.
+  - **Conexión:** el vídeo llegó 3,3 s después de pulsar Reconectar en el teléfono. Dos cambios de cámara abrieron y cerraron la cámara correcta sin cortar la sesión.
+  - **Cámara virtual:** `farolink-camera-diagnostic.exe --read` recibió 89 fotogramas mientras se grababa en el teléfono.
+  - **Parada:** la cámara estaba cerrada como máximo 0,9 s después de lanzar el toque, de los que 0,76 s son de la herramienta. El cierre en sí tardó 0,15 s.
+  - **Audio de la PC:** la pista está completa, pero solo tiene señal en los primeros instantes (unos −45 dB) y luego queda en unos −103 dB. Un programa independiente midió lo mismo en el micrófono sin FaroLink, por lo que el silencio procede de Windows o del controlador. Tres pitidos de los altavoces tampoco quedaron grabados. Falta probar con voz.
+  - **Reconexión:** no verificada. `svc usb resetUsbGadget` responde sin error, pero no interrumpe la sesión; quitar el cable a mano sigue siendo necesario.
+  - **Meet:** no se pudo repetir; el navegador pidió permiso para la cámara y no se aceptó.
 - **23 de diciembre de 2026, una PC saturada ya no corta la conexión:** corregido el corte de la prueba en Google Meet.
   - **Cambio:** el vídeo se descodifica en un hilo propio. El hilo USB solo mueve datos y responde al teléfono; si el descodificador se retrasa 30 fotogramas, salta al siguiente fotograma clave.
   - **Archivos:** `VideoPipeline.kt`, `NativeUsbHost.kt` y `VideoPipelineTest.kt`.
   - **Pruebas:** cinco nuevas; la que mantiene la sesión con el descodificador bloqueado falla con el comportamiento anterior. `gradlew.bat test :app:lintDebug :desktop:createDistributable` terminó bien con 149 pruebas (22 de protocolo, 92 de Desktop y 35 de Android) y sin errores de lint; `ctest` pasó las 5 nativas.
   - **En el Motorola, a 1280 × 720 y 30 FPS:** 5 min 7 s con la CPU de la PC entre el 90 y el 100 %, 8.344 fotogramas, 27,1 FPS de media, ninguna pausa contada y un intervalo máximo de 991 ms. Terminó con una parada normal.
-  - **Pendiente:** Meet no llegó a recibir la imagen en esta repetición porque faltó aceptar el permiso del navegador; el cambio de cámara programado no se ha confirmado. El FaroLink instalado no incluye el arreglo.
+  - **Cambio de cámara:** el registro del teléfono confirma dos cambios durante esa sesión, sin cortes.
+  - **Pendiente:** Meet no llegó a recibir la imagen en esta repetición porque faltó aceptar el permiso del navegador. El FaroLink instalado no incluye el arreglo.
 - **23 de diciembre de 2026, FaroLink en una reunión de Google Meet:** en Brave, sin invitados.
   - **Resultado:** Meet encontró «FaroLink (Windows Virtual Camera)» y mostró la cámara del teléfono derecha, a 1280 × 720. En los primeros 50 segundos medidos, Meet mostró 15 FPS, unos 10 con imagen nueva, y hubo cinco pausas de alrededor de un segundo en los diez primeros.
   - **Espejo:** Meet invierte solo la vista propia con una transformación de la página. FaroLink no invierte la imagen.
