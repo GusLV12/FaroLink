@@ -42,8 +42,15 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **24 de diciembre de 2026, distorsión del audio de la PC corregida en el código:** se oía al grabar con el micrófono de la PC.
+  - **Causa:** Windows entrega el sonido en tandas y Desktop fechaba cada bloque de 20 ms al leerlo. El teléfono veía huecos falsos, los llenaba con silencio y recortaba voz. El vídeo de prueba tenía 46 huecos de unos 20 ms; con el micrófono real, el método anterior perdía la mitad de 20 s.
+  - **Cambio:** los bloques se fechan uno tras otro y solo se corrige la deriva lenta o una pérdida real. La memoria de captura pasa de 160 a 400 ms.
+  - **Archivos:** `AudioBlockClock.kt`, `AudioCapture.kt` y `AudioBlockClockTest.kt`, todos de Desktop. El teléfono no necesita cambios.
+  - **Pruebas:** cinco nuevas. Además, tres capturas de 30 s del micrófono real, pasadas por la misma línea de tiempo que usa el teléfono, dieron 0 silencios y 0 recortes.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --parallel --console=plain` terminó bien con 154 pruebas y sin errores de lint; `ctest` pasó las 5 nativas. El MSI 0.2.17 contiene el cambio.
+  - **Límites:** con la PC parada más de 400 ms todavía puede perderse sonido, y puede faltar hasta un octavo de segundo al final. Falta escuchar una grabación nueva.
 - **24 de diciembre de 2026, audio de la PC con voz:** vídeo de 10 s a 640 × 480 y 59,5 FPS, grabado con el Motorola y Desktop 0.2.16.
-  - **Resultado:** la voz quedó grabada entre los segundos 1,6 y 8,2, con niveles de −20 a −40 dB. En las pausas el nivel baja a unos −102 dB.
+  - **Resultado:** la voz quedó grabada, con distorsión, entre los segundos 1,6 y 8,2, con niveles de −20 a −40 dB. En las pausas el nivel baja a unos −102 dB.
   - **Causa del silencio anterior:** un programa independiente midió a la vez el micrófono de la PC y vio lo mismo: señal al hablar y unos −97 dB en las pausas. Corresponde a un filtro de ruido de Windows o del controlador; los pitidos de la prueba anterior no eran voz y se eliminaron.
   - **Límite:** la fuente se dedujo de ese silencio característico; no se leyó en la pantalla del teléfono.
   - **Pendiente:** medir la sincronía. En este vídeo no hay palmadas visibles.
