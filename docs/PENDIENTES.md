@@ -42,13 +42,20 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **24 de diciembre de 2026, Google Meet sin cortes y versión 0.2.16:** en Brave, sin invitados, con el arreglo de la descodificación.
+  - **Resultado:** la sesión USB duró 15 min 28 s, incluida la reunión de más de 6 minutos, y terminó con una parada normal. Desktop recibió 39.137 fotogramas, a 42,2 FPS de media, sin pausas de más de 2 s; la mayor fue de 1.149 ms.
+  - **Cambio de cámara:** dos cambios durante la reunión, sin cortes. Después Meet seguía mostrando la imagen a 1280 × 720.
+  - **Fluidez en Meet:** en 50 s leídos de la pista de la cámara, 19,2 FPS, 16,4 con imagen nueva, y nueve pausas de más de 300 ms; la mayor, de 930 ms. La CPU de la PC marcaba entre el 65 y el 93 %.
+  - **Límite de la medida:** la fluidez se midió en el navegador que envía, no en el de otro participante.
+  - **Instalador:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --parallel --console=plain` terminó bien con 149 pruebas y sin errores de lint; `ctest` pasó las 5 nativas. El MSI 0.2.16 se extrajo, contiene el arreglo y su ventana abrió bien.
+  - **Pendiente:** instalar la 0.2.16. La aplicación del teléfono sigue en la 0.2.15.
 - **24 de diciembre de 2026, pruebas manejadas desde la PC:** con la compilación que descodifica en un hilo propio y el Motorola a 1280 × 720 y 30 FPS.
   - **Conexión:** el vídeo llegó 3,3 s después de pulsar Reconectar en el teléfono. Dos cambios de cámara abrieron y cerraron la cámara correcta sin cortar la sesión.
   - **Cámara virtual:** `farolink-camera-diagnostic.exe --read` recibió 89 fotogramas mientras se grababa en el teléfono.
   - **Parada:** la cámara estaba cerrada como máximo 0,9 s después de lanzar el toque, de los que 0,76 s son de la herramienta. El cierre en sí tardó 0,15 s.
   - **Audio de la PC:** la pista está completa, pero solo tiene señal en los primeros instantes (unos −45 dB) y luego queda en unos −103 dB. Un programa independiente midió lo mismo en el micrófono sin FaroLink, por lo que el silencio procede de Windows o del controlador. Tres pitidos de los altavoces tampoco quedaron grabados. Falta probar con voz.
   - **Reconexión:** no verificada. `svc usb resetUsbGadget` responde sin error, pero no interrumpe la sesión; quitar el cable a mano sigue siendo necesario.
-  - **Meet:** no se pudo repetir; el navegador pidió permiso para la cámara y no se aceptó.
+  - **Meet:** no se pudo repetir en ese momento porque faltaba el permiso del navegador; se hizo después.
 - **23 de diciembre de 2026, una PC saturada ya no corta la conexión:** corregido el corte de la prueba en Google Meet.
   - **Cambio:** el vídeo se descodifica en un hilo propio. El hilo USB solo mueve datos y responde al teléfono; si el descodificador se retrasa 30 fotogramas, salta al siguiente fotograma clave.
   - **Archivos:** `VideoPipeline.kt`, `NativeUsbHost.kt` y `VideoPipelineTest.kt`.
