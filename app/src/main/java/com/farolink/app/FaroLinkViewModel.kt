@@ -128,6 +128,10 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     private class PcAudioSession(val generation: Long, val device: AudioDevice, val file: java.io.File) {
         val out = java.io.BufferedOutputStream(java.io.FileOutputStream(file), 64 * 1024)
         var timeline: AudioTimeline? = null
+        val lead = PcAudioLead()
+        /** True from the request until the video is asked to begin. */
+        var waiting = true
+        var lost = false
         var muted = false
         var failed = false
     }
@@ -178,27 +182,60 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
             update { it.copy(recordingMessage = "No hay espacio suficiente para grabar. Libera al menos ${MIN_RECORDING_BYTES / (1024 * 1024)} MB.") }
             return
         }
+        recordingStopReason = null
+        if (pcDevice != null) { awaitPcAudio(PcAudioSession(++audioCounter, pcDevice, java.io.File(app.cacheDir, "farolink-pcm-${System.nanoTime()}.raw"))); return }
+        beginRecording(null)
+    }
+    /** Asks for the sound first and starts the video when it arrives, so that the first words are not lost. */
+    private fun awaitPcAudio(session: PcAudioSession) {
+        pcSession = session
+        update { it.copy(recordingPhase = RecordingPhase.STARTING, recordingMillis = 0, recordingAudio = RecordingAudio.ACTIVE, recordingMessage = "Preparando el audio de la PC…") }
+        runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect(session.device.id, session.generation))) }
+        viewModelScope.launch { delay(PC_AUDIO_WAIT_MS); beginWithPcAudio(session) }
+    }
+    @Synchronized private fun beginWithPcAudio(session: PcAudioSession) {
+        if (pcSession !== session || !session.waiting) return
+        if (!state.value.recordingSupported) { stopRecording("La cámara dejó de estar lista."); return }
+        session.waiting = false
+        beginRecording(session)
+    }
+    private fun cancelPcAudio(session: PcAudioSession) {
+        pcSession = null
+        runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect("", session.generation))) }
+        runCatching { session.out.close() }
+        session.file.delete()
+    }
+    private fun startTimeline(session: PcAudioSession, startUs: Long) {
+        session.timeline = AudioTimeline(startUs)
+        session.lead.drain().forEach(::onPcAudio)
+    }
+    @android.annotation.SuppressLint("MissingPermission")
+    @androidx.annotation.OptIn(androidx.camera.video.ExperimentalPersistentRecording::class)
+    private fun beginRecording(session: PcAudioSession?) {
+        val current = state.value
+        val app = getApplication<Application>()
         val values = ContentValues().apply {
             put(MediaStore.Video.Media.DISPLAY_NAME, "FaroLink_" + java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT).format(java.util.Date()))
             put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
             put(MediaStore.Video.Media.RELATIVE_PATH, "Movies/FaroLink")
         }
         val options = MediaStoreOutputOptions.Builder(app.contentResolver, MediaStore.Video.Media.EXTERNAL_CONTENT_URI).setContentValues(values).build()
-        recordingStopReason = null
         val withAudio = current.audioMode == AudioMode.PHONE && ContextCompat.checkSelfPermission(app, android.Manifest.permission.RECORD_AUDIO) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        val session = pcDevice?.let { PcAudioSession(++audioCounter, it, java.io.File(app.cacheDir, "farolink-pcm-${System.nanoTime()}.raw")) }
-        update { it.copy(recordingPhase = RecordingPhase.STARTING, recordingMillis = 0, recordingAudio = if (withAudio || session != null) RecordingAudio.ACTIVE else RecordingAudio.OFF,
+        update { it.copy(recordingPhase = RecordingPhase.STARTING, recordingMillis = 0, recordingAudio = when {
+                session?.lost == true -> RecordingAudio.UNAVAILABLE
+                withAudio || session != null -> RecordingAudio.ACTIVE
+                else -> RecordingAudio.OFF
+            },
             recordingMessage = if (current.audioMode == AudioMode.PHONE && !withAudio) "Sin permiso de micrófono: se grabará sin audio." else "Iniciando grabación…") }
         if (encoderMode && Build.VERSION.SDK_INT >= 29) { startEncoderRecording(app, withAudio, session); return }
         activeRecording = try {
             val pending = recorder.prepareRecording(app, options).asPersistentRecording()
             (if (withAudio) pending.withAudioEnabled() else pending).start(ContextCompat.getMainExecutor(app), ::onRecordingEvent)
         } catch (e: Exception) {
-            session?.let { runCatching { it.out.close() }; it.file.delete() }
+            session?.let(::cancelPcAudio)
             update { it.copy(recordingPhase = RecordingPhase.IDLE, recordingAudio = RecordingAudio.OFF, recordingMessage = "No se pudo iniciar la grabación: ${e.message ?: "error desconocido"}") }
             null
         }
-        if (activeRecording != null) pcSession = session
     }
     @androidx.annotation.RequiresApi(29)
     private fun startEncoderRecording(app: Application, withAudio: Boolean, session: PcAudioSession?) {
@@ -211,7 +248,6 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         try {
             recorder.open()
             streamRecorder = recorder
-            pcSession = session
             latestVideoFormat?.let { recorder.onVideoFormat(it) }
             runCatching { requestKeyFrame?.invoke() }
             viewModelScope.launch {
@@ -222,7 +258,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
             }
             if (recorder.audioNote.isNotEmpty()) update { it.copy(recordingAudio = RecordingAudio.OFF, recordingMessage = recorder.audioNote) }
         } catch (e: Exception) {
-            session?.let { runCatching { it.out.close() }; it.file.delete() }
+            session?.let(::cancelPcAudio)
             update { it.copy(recordingPhase = RecordingPhase.IDLE, recordingAudio = RecordingAudio.OFF, recordingMessage = "No se pudo iniciar la grabación: ${e.message ?: "error desconocido"}") }
         }
     }
@@ -234,8 +270,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         val startedAt = android.os.SystemClock.elapsedRealtime()
         update { it.copy(recordingPhase = RecordingPhase.RECORDING, recordingMillis = 0, recordingMessage = recorder.audioNote.ifEmpty { RECORDING_MESSAGE }) }
         pcSession?.let { session ->
-            session.timeline = AudioTimeline(recorder.anchorWallUs)
-            runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect(session.device.id, session.generation))) }
+            startTimeline(session, recorder.anchorWallUs)
         }
         viewModelScope.launch {
             while (streamRecorder === recorder && state.value.recordingPhase == RecordingPhase.RECORDING) {
@@ -272,6 +307,12 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
             (encoder as StreamRecorder).stop()
             return
         }
+        val waiting = pcSession?.takeIf { it.waiting }
+        if (waiting != null) {
+            cancelPcAudio(waiting)
+            update { it.copy(recordingPhase = RecordingPhase.IDLE, recordingAudio = RecordingAudio.OFF, recordingMessage = listOfNotNull(reason, "Grabación cancelada antes de empezar.").joinToString(" ")) }
+            return
+        }
         val active = activeRecording ?: return
         recordingStopReason = reason
         pcSession?.let { runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect("", it.generation))) } }
@@ -280,8 +321,13 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     }
     @Synchronized private fun onPcAudio(chunk: AudioChunk) {
         val session = pcSession ?: return
-        val timeline = session.timeline ?: return
         if (chunk.generation != session.generation || session.failed) return
+        val timeline = session.timeline
+        if (timeline == null) {
+            session.lead.add(chunk)
+            if (session.waiting) viewModelScope.launch { beginWithPcAudio(session) }
+            return
+        }
         val phoneUs = clockSync.toPhoneUs(chunk.ptsUs) ?: return
         val pcm = if (session.muted) ByteArray(chunk.pcm.size) else chunk.pcm
         try { timeline.add(phoneUs, pcm) { bytes, offset, length -> session.out.write(bytes, offset, length) } }
@@ -293,9 +339,13 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     @Synchronized private fun onPcAudioLost(generation: Long) {
         val session = pcSession ?: return
         if (session.generation != generation) return
+        session.lost = true
         update { it.copy(recordingAudio = RecordingAudio.UNAVAILABLE, recordingMessage = "Se perdió la fuente de audio de la PC. La grabación continúa en silencio; elige otra fuente al iniciar la siguiente.") }
+        if (session.waiting) viewModelScope.launch { beginWithPcAudio(session) }
     }
     private fun finishPcAudio(session: PcAudioSession, uri: android.net.Uri, noValidData: Boolean, base: String) {
+        // A recording can also end by itself, and the PC must not keep listening then.
+        runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect("", session.generation))) }
         val samples = session.timeline?.let { timeline ->
             runCatching { timeline.padTo(nowUs()) { bytes, offset, length -> session.out.write(bytes, offset, length) } }
             timeline.writtenSamples
@@ -323,10 +373,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         when (event) {
             is VideoRecordEvent.Start -> {
                 update { it.copy(recordingPhase = RecordingPhase.RECORDING, recordingMessage = RECORDING_MESSAGE) }
-                pcSession?.let { session ->
-                    session.timeline = AudioTimeline(nowUs())
-                    runCatching { connection.send(ProtocolFrame(FrameType.AUDIO_SELECT, AudioMessages.encodeSelect(session.device.id, session.generation))) }
-                }
+                pcSession?.let { startTimeline(it, nowUs()) }
             }
             is VideoRecordEvent.Status -> update {
                 val reported = recordingAudioOf(event.recordingStats.audioStats.audioState)
