@@ -112,7 +112,7 @@ a { color: var(--accent); }
   </ul>
   <h3>En Android, sin probar en condiciones reales</h3>
   <ul>
-    <li>Audio de la PC sin distorsión: el vídeo grabado con la 0.2.16 tenía huecos en la voz. Con la 0.2.17, una grabación nueva de 15 segundos no tiene ninguno. El botón Silenciar también funcionó. Falta medir la sincronía con palmadas. Aparte, cuando nadie habla, el micrófono de la PC de laboratorio entrega silencio total, también fuera de FaroLink.</li>
+    <li>Audio de la PC sin distorsión: el vídeo grabado con la 0.2.16 tenía huecos en la voz. Con la 0.2.17, una grabación nueva de 15 segundos no tiene ninguno. El botón Silenciar también funcionó. La grabación espera ahora a que el micrófono de la PC esté listo, para no perder las primeras palabras; falta probarlo y medir la sincronía con palmadas. Aparte, cuando nadie habla, el micrófono de la PC de laboratorio entrega silencio total, también fuera de FaroLink.</li>
     <li>Conservar grabaciones que fallan a medias y control del espacio libre.</li>
     <li>Olvidar PC desde el teléfono, con confirmación.</li>
   </ul>
@@ -162,7 +162,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 24 de diciembre: 154 pruebas aprobadas (22 del protocolo, 97 de Desktop y 35 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada. El MSI 0.2.16 la reemplazó el 24 de diciembre y Desktop abrió correctamente.</p>
+  <p>Ejecutada el 24 de diciembre: 156 pruebas aprobadas (22 del protocolo, 97 de Desktop y 37 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada. El MSI 0.2.16 la reemplazó el 24 de diciembre y Desktop abrió correctamente.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba prolongada con la cámara real. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 19.</p>
@@ -179,7 +179,7 @@ El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue sie
 19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3.
 
 Hace falta con el teléfono
-- Medir con palmadas la sincronía del audio de la PC; la voz ya no tiene cortes
+- Audio de la PC: comprobar que el sonido entra desde el principio y medir la sincronía con palmadas
 - Olvidar la PC desde el teléfono
 - Probar otros modelos
 
@@ -208,7 +208,7 @@ Sin explicar
 - Una congelación a los siete segundos, no repetida
 
 Verificación automática
-154 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.17 instalado en la PC de laboratorio.</pre>
+156 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.17 instalado en la PC de laboratorio.</pre>
 </section>
 
 <section>

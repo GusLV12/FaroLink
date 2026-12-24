@@ -42,6 +42,13 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **24 de diciembre de 2026, inicio del audio de la PC, sin probar en una grabación real:** el sonido faltaba en los primeros 1,6 s de cada vídeo.
+  - **Causa:** el teléfono pedía el micrófono cuando el vídeo ya había empezado. En la PC de laboratorio, Windows tarda entre 0,9 y 1,2 s en abrirlo si estaba dormido y unos 0,15 s si se usó hace poco.
+  - **Cambio:** el teléfono lo pide al pulsar Grabar y el vídeo empieza cuando llega el primer sonido, o a los 2,5 s si no llega. Detener durante la espera cancela sin crear archivo. Si la grabación termina sola, ahora también se libera el micrófono.
+  - **Descartado:** mantener el micrófono abierto sin iniciarlo no evita la espera, y dejarlo escuchando todo el tiempo no respeta la privacidad.
+  - **Archivos:** `FaroLinkViewModel.kt`, `PcAudioLead.kt` y `PcAudioLeadTest.kt`, de Android. Desktop no cambia.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --parallel --console=plain` terminó bien con 156 pruebas, dos nuevas, y sin errores de lint. En el Motorola pasaron las 5 de `EncoderRecordingTest`, que no usan el audio de la PC.
+  - **Pendiente:** grabar con el micrófono de la PC y comprobar el inicio. El vídeo empezará alrededor de un segundo después de pulsar Grabar.
 - **24 de diciembre de 2026, grabación con la 0.2.17 y el micrófono de la PC:** 15,2 s a 640 × 480 y 59,8 FPS en el Motorola.
   - **Resultado:** 0 huecos dentro de la voz, frente a 46 en la grabación anterior, y ninguna muestra saturada.
   - **Silenciar:** quien hizo la prueba pulsó el botón a mitad de la grabación. Entre los segundos 7,8 y 10,8 hay silencio digital exacto y después el sonido vuelve.
