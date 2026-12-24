@@ -132,7 +132,7 @@ En la PC, abre **Asistente de conexión** y pulsa **Actualizar**. Explica el est
 | Acceso denegado o ADB abierto | Pulsa **Restablecer conexión** y conecta enseguida. Algunos programas, como SuperDisplay, vuelven a abrir ADB a los pocos segundos. |
 | Falta WinUSB o el controlador | Consulta [Controlador USB](#controlador-usb). |
 | El teléfono solo aparece para transferir archivos | Activa la depuración USB. |
-| La grabación con audio de la PC queda en silencio | Comprueba el micrófono con otra aplicación, por ejemplo Grabadora de sonidos. Si tampoco se oye, revisa en Windows las mejoras de audio y el controlador del micrófono. |
+| La grabación con audio de la PC queda en silencio | Haz la prueba hablando: algunos micrófonos eliminan el ruido y no entregan nada cuando nadie habla. Si la voz tampoco se graba, comprueba el micrófono con otra aplicación, por ejemplo Grabadora de sonidos. Si tampoco se oye, revisa en Windows las mejoras de audio y el controlador del micrófono. |
 | Errores 31, 121, 433 o 1167 | Se cortó la comunicación. Revisa el cable y sigue [Volver a conectar](#volver-a-conectar). |
 | «FaroLink Desktop ya está abierto» | Usa la ventana que ya tienes. Si la acabas de cerrar, espera unos segundos y pulsa **Reintentar**. |
 

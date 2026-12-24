@@ -42,6 +42,11 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **24 de diciembre de 2026, audio de la PC con voz:** vídeo de 10 s a 640 × 480 y 59,5 FPS, grabado con el Motorola y Desktop 0.2.16.
+  - **Resultado:** la voz quedó grabada entre los segundos 1,6 y 8,2, con niveles de −20 a −40 dB. En las pausas el nivel baja a unos −102 dB.
+  - **Causa del silencio anterior:** un programa independiente midió a la vez el micrófono de la PC y vio lo mismo: señal al hablar y unos −97 dB en las pausas. Corresponde a un filtro de ruido de Windows o del controlador; los pitidos de la prueba anterior no eran voz y se eliminaron.
+  - **Límite:** la fuente se dedujo de ese silencio característico; no se leyó en la pantalla del teléfono.
+  - **Pendiente:** medir la sincronía. En este vídeo no hay palmadas visibles.
 - **24 de diciembre de 2026, cable retirado cuatro veces:** con Desktop 0.2.16 instalado y el Motorola a 30 FPS. Los datos salen del informe de FaroLink.
   - **Resultado:** el vídeo volvió las cuatro veces con Restablecer conexión, Reconectar teléfono vinculado y Reconectar con PC vinculada.
   - **Tiempo desde el corte hasta volver a transmitir:** 17,7, 12,9, 17,7 y 12,1 s. Incluye volver a conectar el cable y pulsar los botones.
