@@ -42,6 +42,10 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **24 de diciembre de 2026, Olvidar PC desde el teléfono, prueba parcial:** aplicación 0.2.17 en el Motorola, sin transmisión activa.
+  - **Resultado:** el botón pidió confirmación y, al confirmar, los datos del vínculo desaparecieron del almacenamiento de la aplicación.
+  - **Pendiente:** ver en pantalla que ya no se ofrece Reconectar con PC vinculada, y volver a vincular con un QR.
+  - **Límite:** no se probó olvidar la PC durante una transmisión.
 - **24 de diciembre de 2026, inicio del audio de la PC, sin probar en una grabación real:** el sonido faltaba en los primeros 1,6 s de cada vídeo.
   - **Causa:** el teléfono pedía el micrófono cuando el vídeo ya había empezado. En la PC de laboratorio, Windows tarda entre 0,9 y 1,2 s en abrirlo si estaba dormido y unos 0,15 s si se usó hace poco.
   - **Cambio:** el teléfono lo pide al pulsar Grabar y el vídeo empieza cuando llega el primer sonido, o a los 2,5 s si no llega. Detener durante la espera cancela sin crear archivo. Si la grabación termina sola, ahora también se libera el micrófono.
