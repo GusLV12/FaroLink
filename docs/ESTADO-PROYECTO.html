@@ -79,7 +79,7 @@ a { color: var(--accent); }
     <li>El micrófono virtual de Windows sigue en pausa.</li>
   </ul>
   <h3>Para cerrar esta etapa</h3>
-  <p>La PC de laboratorio tiene instalada la 0.2.15. El instalador 0.2.16, que evita los cortes con la PC saturada, está generado y comprobado, pero falta instalarlo. El vídeo, las grabaciones largas, el giro de pantalla y el arreglo del audio ya se comprobaron con el teléfono: la etapa queda cerrada.</p>
+  <p>La PC de laboratorio tiene instalada la 0.2.16, que evita los cortes con la PC saturada. Falta ver el vídeo del teléfono con ella. El vídeo, las grabaciones largas, el giro de pantalla y el arreglo del audio ya se comprobaron con el teléfono: la etapa queda cerrada.</p>
 </section>
 
 <section>
@@ -105,7 +105,7 @@ a { color: var(--accent); }
     <li>Grabar en el teléfono no congela el vídeo en la 0.2.13.</li>
     <li>Windows reserva cada cámara para una aplicación; por eso falla al abrirla desde dos. En modo compartido, dos lectores recibieron imagen a la vez.</li>
   </ul>
-  <h3>Instalado en Desktop 0.2.15, sin probar en condiciones reales</h3>
+  <h3>Instalado en Desktop 0.2.16, sin probar en condiciones reales</h3>
   <ul>
     <li>Revocar un teléfono detiene la cámara aunque no se pueda guardar el cambio.</li>
     <li>Historial de conexión en el informe y aviso cuando deja de llegar imagen.</li>
@@ -139,7 +139,7 @@ a { color: var(--accent); }
       <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Grabaciones de 14 minutos en 640 × 480, 10 minutos en 720p y 38 segundos en 1080p dieron 59,8 FPS. En una prueba anterior en 1080p se midieron unos 59 FPS de captura y 38,5 recibidos en la PC.</td><td>Grabación larga en 1080p y otros teléfonos.</td></tr>
       <tr><th scope="row">Otros teléfonos</th><td class="open">Pendiente</td><td>Asistente que detecta teléfonos Android candidatos.</td><td>Solo se ha probado el Motorola One Fusion.</td></tr>
       <tr><th scope="row">Webcams USB (UVC)</th><td class="open">Pendiente</td><td>Desktop muestra las webcams que Windows reconoce, sin encenderlas.</td><td>Selección y captura.</td></tr>
-      <tr><th scope="row">Instalación y firma</th><td class="open">Pendiente</td><td>MSI y APK de laboratorio. Las actualizaciones sucesivas de 0.2.12 a 0.2.15 funcionaron en la PC de laboratorio.</td><td>PC limpia, retirada del MSI, controlador WinUSB y firma para distribuir.</td></tr>
+      <tr><th scope="row">Instalación y firma</th><td class="open">Pendiente</td><td>MSI y APK de laboratorio. Las actualizaciones sucesivas de 0.2.12 a 0.2.16 funcionaron en la PC de laboratorio.</td><td>PC limpia, retirada del MSI, controlador WinUSB y firma para distribuir.</td></tr>
     </tbody>
   </table>
   </div>
@@ -163,7 +163,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 24 de diciembre: 149 pruebas aprobadas (22 del protocolo, 92 de Desktop y 35 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada. El MSI 0.2.16 se extrajo y su ventana abrió bien; no se ha instalado.</p>
+  <p>Ejecutada el 24 de diciembre: 149 pruebas aprobadas (22 del protocolo, 92 de Desktop y 35 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada. El MSI 0.2.16 la reemplazó el 24 de diciembre y Desktop abrió correctamente.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba prolongada con la cámara real. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 19.</p>
@@ -209,7 +209,7 @@ Sin explicar
 - Una congelación a los siete segundos, no repetida
 
 Verificación automática
-149 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.15 instalado en la PC de laboratorio; el 0.2.16 está generado y falta instalarlo.</pre>
+149 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.16 instalado en la PC de laboratorio.</pre>
 </section>
 
 <section>

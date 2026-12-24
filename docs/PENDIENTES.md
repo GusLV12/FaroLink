@@ -48,7 +48,8 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
   - **Fluidez en Meet:** en 50 s leídos de la pista de la cámara, 19,2 FPS, 16,4 con imagen nueva, y nueve pausas de más de 300 ms; la mayor, de 930 ms. La CPU de la PC marcaba entre el 65 y el 93 %.
   - **Límite de la medida:** la fluidez se midió en el navegador que envía, no en el de otro participante.
   - **Instalador:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --parallel --console=plain` terminó bien con 149 pruebas y sin errores de lint; `ctest` pasó las 5 nativas. El MSI 0.2.16 se extrajo, contiene el arreglo y su ventana abrió bien.
-  - **Pendiente:** instalar la 0.2.16. La aplicación del teléfono sigue en la 0.2.15.
+  - **Instalación:** la 0.2.16 reemplazó a la 0.2.15 sin errores, quedó una sola entrada y los datos del vínculo no cambiaron. La ventana y la cámara virtual respondieron.
+  - **Pendiente:** ver el vídeo del teléfono con la 0.2.16 instalada. La aplicación del teléfono sigue en la 0.2.15.
 - **24 de diciembre de 2026, pruebas manejadas desde la PC:** con la compilación que descodifica en un hilo propio y el Motorola a 1280 × 720 y 30 FPS.
   - **Conexión:** el vídeo llegó 3,3 s después de pulsar Reconectar en el teléfono. Dos cambios de cámara abrieron y cerraron la cámara correcta sin cortar la sesión.
   - **Cámara virtual:** `farolink-camera-diagnostic.exe --read` recibió 89 fotogramas mientras se grababa en el teléfono.
