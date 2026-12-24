@@ -40,11 +40,13 @@ class JavaSoundAudioCapture : AudioCaptureProvider {
             val mixerInfo = AudioSystem.getMixerInfo().firstOrNull { it.name == id } ?: throw IllegalArgumentException("Dispositivo de audio no encontrado")
             AudioSystem.getMixer(mixerInfo).getLine(info) as TargetDataLine
         }
-        line.open(format, AUDIO_FRAME_BYTES * 8)
+        // Enough for a busy PC. Windows delivers about a quarter of it at a time, so a longer line adds delay.
+        line.open(format, AUDIO_FRAME_BYTES * 20)
         line.start()
         val running = java.util.concurrent.atomic.AtomicBoolean(true)
         val thread = Thread({
             val buffer = ByteArray(AUDIO_FRAME_BYTES)
+            val clock = AudioBlockClock(BLOCK_US)
             var lost = false
             try {
                 while (running.get()) {
@@ -55,15 +57,19 @@ class JavaSoundAudioCapture : AudioCaptureProvider {
                         filled += n
                     }
                     if (lost || !running.get()) break
-                    val firstSampleUs = System.nanoTime() / 1_000 - 20_000
-                    sink(firstSampleUs, buffer.copyOf())
+                    // What is still queued was heard after this block.
+                    val queuedUs = line.available() / 2 * 1_000_000L / AUDIO_SAMPLE_RATE
+                    sink(clock.stamp(System.nanoTime() / 1_000 - queuedUs - BLOCK_US), buffer.copyOf())
                 }
             } catch (_: Exception) { lost = true }
             finally { runCatching { line.stop(); line.close() } }
             if (lost && running.compareAndSet(true, false)) onLost()
-        }, "farolink-pc-audio").apply { isDaemon = true; start() }
+        }, "farolink-pc-audio").apply { isDaemon = true; priority = Thread.MAX_PRIORITY; start() }
         return AutoCloseable { running.set(false); runCatching { line.stop(); line.close() }; thread.interrupt() }
     }
 
-    private companion object { const val DEFAULT_ID = "default" }
+    private companion object {
+        const val DEFAULT_ID = "default"
+        const val BLOCK_US = AUDIO_FRAME_BYTES / 2 * 1_000_000L / AUDIO_SAMPLE_RATE
+    }
 }
