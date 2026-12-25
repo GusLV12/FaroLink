@@ -1,0 +1,265 @@
+package com.farolink.desktop
+
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
+import kotlin.math.floor
+
+/** Tells the person from the background in an upright [SIZE] x [SIZE] image. */
+interface PersonSegmenter : AutoCloseable {
+    /** [image] holds the red, green and blue planes from -1 to 1. Fills [person] with 0 (background) to 255 (person). */
+    fun segment(image: FloatBuffer, person: IntArray)
+    companion object { const val SIZE = 192 }
+}
+
+/**
+ * Blurs everything except the person. Frames keep the format of the decoder: width and height as big-endian integers,
+ * then RGBA pixels as the sensor delivers them, before the rotation. Not thread-safe.
+ */
+internal class BackgroundBlur : AutoCloseable {
+    private val image = ByteBuffer.allocateDirect(3 * CELLS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+    private val answer = IntArray(CELLS)
+    private val upright = IntArray(CELLS)
+    private val agreed = IntArray(CELLS)
+    private val joined = BooleanArray(CELLS)
+    private val queue = IntArray(CELLS)
+    /** How sure the model is that each cell of the sensor image shows the person, from 0 to 255. */
+    private val person = IntArray(CELLS)
+    private val mask = IntArray(CELLS)
+    private val helper = Executors.newSingleThreadExecutor { Thread(it, "farolink-background-rows").apply { isDaemon = true } }
+
+    fun apply(frame: ByteArray, rotation: Int, segmenter: PersonSegmenter): ByteArray {
+        val size = FrameSize.of(frame)
+        val turned = rotation == 90 || rotation == 270
+        val width = if (turned) size.height else size.width; val height = if (turned) size.width else size.height
+        val views = views(width, height)
+        upright.fill(0); agreed.fill(255)
+        for (view in views) {
+            look(frame, size, rotation, width, height, view)
+            segmenter.segment(image, answer)
+            for (v in 0 until N) for (u in 0 until N) {
+                val seen = view.read(answer, (u + .5f) * width / N, (v + .5f) * height / N)
+                if (seen > upright[v * N + u]) upright[v * N + u] = seen
+                if (seen < agreed[v * N + u]) agreed[v * N + u] = seen
+            }
+        }
+        if (views.size > 1) dropLoose()
+        for (v in 0 until N) for (u in 0 until N) person[sensorCell(u, v, rotation)] = upright[v * N + u]
+        for (i in 0 until CELLS) mask[i] = solid(person[i])
+        return compose(frame, size)
+    }
+
+    /**
+     * Two views also add up their mistakes, such as a pattern on the wall taken for clothes. Keeps only what is joined to
+     * a part that both recognize.
+     */
+    private fun dropLoose() {
+        var count = 0
+        for (i in 0 until CELLS) if (agreed[i] >= 128) { joined[i] = true; queue[count++] = i } else joined[i] = false
+        var next = 0
+        while (next < count) {
+            val i = queue[next++]; val u = i % N
+            for (step in 0 until 4) {
+                val near = when (step) { 0 -> if (u > 0) i - 1 else -1; 1 -> if (u < N - 1) i + 1 else -1; 2 -> i - N; else -> i + N }
+                if (near in 0 until CELLS && !joined[near] && solid(upright[near]) > 0) { joined[near] = true; queue[count++] = near }
+            }
+        }
+        for (i in 0 until CELLS) if (!joined[i]) upright[i] = 0
+    }
+
+    /**
+     * Copies one view of the upright image for the model, repeating the edges where the view is larger than the image.
+     * Averages four points per cell: a single one turns fine patterns into shapes that are not there.
+     */
+    private fun look(frame: ByteArray, size: FrameSize, rotation: Int, width: Int, height: Int, view: View) {
+        val columns = IntArray(2 * N) { floor(view.left + (it + .5f) * view.width / (2 * N)).toInt().coerceIn(0, width - 1) }
+        val rows = IntArray(2 * N) { floor(view.top + (it + .5f) * view.height / (2 * N)).toInt().coerceIn(0, height - 1) }
+        for (v in 0 until N) for (u in 0 until N) {
+            var red = 0; var green = 0; var blue = 0
+            for (point in 0 until 4) {
+                val x = columns[2 * u + (point and 1)]; val y = rows[2 * v + (point shr 1)]
+                val sensorX: Int; val sensorY: Int
+                when (rotation) {
+                    90 -> { sensorX = y; sensorY = size.height - 1 - x }
+                    180 -> { sensorX = size.width - 1 - x; sensorY = size.height - 1 - y }
+                    270 -> { sensorX = size.width - 1 - y; sensorY = x }
+                    else -> { sensorX = x; sensorY = y }
+                }
+                val pixel = HEADER + (sensorY * size.width + sensorX) * 4
+                red += frame[pixel].toInt() and 255; green += frame[pixel + 1].toInt() and 255; blue += frame[pixel + 2].toInt() and 255
+            }
+            val cell = v * N + u
+            image.put(cell, red / 510f - 1f); image.put(CELLS + cell, green / 510f - 1f); image.put(2 * CELLS + cell, blue / 510f - 1f)
+        }
+        image.rewind()
+    }
+
+    /** Blurs the whole image, for when nobody can tell where the person is. */
+    fun hide(frame: ByteArray): ByteArray { mask.fill(0); person.fill(0); return compose(frame, FrameSize.of(frame)) }
+
+    override fun close() { helper.shutdown() }
+
+    private fun compose(frame: ByteArray, size: FrameSize): ByteArray {
+        val blurred = blur(frame, size)
+        val output = ByteArray(frame.size)
+        frame.copyInto(output, 0, 0, HEADER)
+        val half = size.height / 2
+        val top = helper.submit(Callable { rows(frame, output, size, blurred, 0, half) })
+        rows(frame, output, size, blurred, half, size.height)
+        top.get()
+        return output
+    }
+
+    private class Small(val width: Int, val height: Int, val rgb: IntArray)
+
+    /**
+     * Three box passes over a reduced image look like a wide Gaussian blur and cost far less than blurring every pixel.
+     * Cells that may show the person do not count, or the colours of the clothes would spread around them.
+     */
+    private fun blur(frame: ByteArray, size: FrameSize): Small {
+        val factor = maxOf(4, size.width / BLUR_WIDTH); val step = factor / 4
+        val width = maxOf(1, size.width / factor); val height = maxOf(1, size.height / factor)
+        var from = IntArray(width * height * 4); var to = IntArray(from.size)
+        val average = LongArray(4)
+        // When nothing is clearly the room, every cell counts: a blurred image is better than a black one.
+        val limit = if (person.any { it <= ROOM }) ROOM else 255
+        for (y in 0 until height) for (x in 0 until width) {
+            var red = 0; var green = 0; var blue = 0
+            for (j in 0 until 4) for (i in 0 until 4) {
+                val pixel = HEADER + ((y * factor + j * step) * size.width + x * factor + i * step) * 4
+                red += frame[pixel].toInt() and 255; green += frame[pixel + 1].toInt() and 255; blue += frame[pixel + 2].toInt() and 255
+            }
+            val place = (y * 2 + 1) * N / (2 * height) * N + (x * 2 + 1) * N / (2 * width)
+            if (person[place] <= limit) {
+                val cell = (y * width + x) * 4
+                // Kept as large sums: the extra precision hides steps in smooth areas.
+                from[cell] = red * WEIGHT; from[cell + 1] = green * WEIGHT; from[cell + 2] = blue * WEIGHT; from[cell + 3] = WEIGHT
+                average[0] += red.toLong(); average[1] += green.toLong(); average[2] += blue.toLong(); average[3]++
+            }
+        }
+        repeat(3) {
+            for (y in 0 until height) line(from, to, y * width * 4, 4, width)
+            for (x in 0 until width) line(to, from, x * 4, width * 4, height)
+        }
+        val rgb = IntArray(width * height * 3)
+        for (i in 0 until width * height) for (channel in 0 until 3) {
+            val weight = from[i * 4 + 3]
+            // Deep inside the person there is no room nearby to copy, so the average of the room is used.
+            rgb[i * 3 + channel] = if (weight >= WEIGHT / 64) (from[i * 4 + channel] + weight / 2) / weight else if (average[3] > 0) (average[channel] / average[3]).toInt() else 0
+        }
+        return Small(width, height, rgb)
+    }
+
+    /** Averages 2 * [RADIUS] + 1 neighbours along one row or column, repeating the edges. */
+    private fun line(from: IntArray, to: IntArray, start: Int, step: Int, count: Int) {
+        for (channel in 0 until 4) {
+            val first = start + channel; val last = count - 1
+            var sum = 0
+            for (d in -RADIUS..RADIUS) sum += from[first + d.coerceIn(0, last) * step]
+            for (i in 0 until count) {
+                to[first + i * step] = sum / (2 * RADIUS + 1)
+                sum += from[first + minOf(last, i + RADIUS + 1) * step] - from[first + maxOf(0, i - RADIUS) * step]
+            }
+        }
+    }
+
+    /** Position on a smaller grid of the centre of a pixel: the cell, and how far it is from the next one, up to 256. */
+    private class Scale(pixels: Int, cells: Int) {
+        val cell = IntArray(pixels); val next = IntArray(pixels); val part = IntArray(pixels)
+        init {
+            for (i in 0 until pixels) {
+                val position = (((2L * i + 1) * cells * 128) / pixels - 128).toInt().coerceIn(0, (cells - 1) * 256)
+                cell[i] = position shr 8; next[i] = minOf(cells - 1, cell[i] + 1); part[i] = position and 255
+            }
+        }
+    }
+
+    private fun rows(frame: ByteArray, output: ByteArray, size: FrameSize, blurred: Small, first: Int, end: Int) {
+        val maskX = Scale(size.width, N); val maskY = Scale(size.height, N)
+        val blurX = Scale(size.width, blurred.width); val blurY = Scale(size.height, blurred.height)
+        val people = IntArray(N); val background = IntArray(blurred.width * 3)
+        for (y in first until end) {
+            // Mix the two nearest rows once; every pixel then only mixes columns.
+            val maskPart = maskY.part[y]; val maskTop = maskY.cell[y] * N; val maskBottom = maskY.next[y] * N
+            for (i in 0 until N) people[i] = mask[maskTop + i] * (256 - maskPart) + mask[maskBottom + i] * maskPart
+            val blurPart = blurY.part[y]; val blurTop = blurY.cell[y] * background.size; val blurBottom = blurY.next[y] * background.size
+            for (i in background.indices) background[i] = blurred.rgb[blurTop + i] * (256 - blurPart) + blurred.rgb[blurBottom + i] * blurPart
+            var pixel = HEADER + y * size.width * 4
+            for (x in 0 until size.width) {
+                val part = maskX.part[x]
+                val alpha = (people[maskX.cell[x]] * (256 - part) + people[maskX.next[x]] * part) shr 16
+                val left = blurX.cell[x] * 3; val right = blurX.next[x] * 3; val mix = blurX.part[x]
+                for (channel in 0 until 3) {
+                    val behind = (background[left + channel] * (256 - mix) + background[right + channel] * mix + HALF) shr 20
+                    output[pixel + channel] = (((frame[pixel + channel].toInt() and 255) * alpha + behind * (255 - alpha) + 127) / 255).toByte()
+                }
+                output[pixel + 3] = -1
+                pixel += 4
+            }
+        }
+    }
+
+    /** A part of the upright image, or a larger area around it, that the model looks at on its own. */
+    internal class View(val left: Float, val top: Float, val width: Float, val height: Float) {
+        /** The answer at one point of the upright image, mixing the four nearest cells; 0 outside the view. */
+        fun read(answer: IntArray, x: Float, y: Float): Int {
+            val u = (x - left) * N / width; val v = (y - top) * N / height
+            if (u < 0 || v < 0 || u >= N || v >= N) return 0
+            val column = (u - .5f).coerceIn(0f, N - 1f); val row = (v - .5f).coerceIn(0f, N - 1f)
+            val c = column.toInt(); val r = row.toInt(); val right = minOf(c + 1, N - 1); val below = minOf(r + 1, N - 1)
+            val a = column - c; val b = row - r
+            val top = answer[r * N + c] * (1 - a) + answer[r * N + right] * a
+            val bottom = answer[below * N + c] * (1 - a) + answer[below * N + right] * a
+            return (top * (1 - b) + bottom * b + .5f).toInt()
+        }
+    }
+
+    private class FrameSize(val width: Int, val height: Int) {
+        companion object {
+            fun of(frame: ByteArray): FrameSize {
+                require(frame.size > HEADER) { "Fotograma incompleto" }
+                val header = ByteBuffer.wrap(frame); val width = header.int; val height = header.int
+                require(width in 4..1920 && height in 4..1080 && frame.size == HEADER + width * height * 4) { "Dimensiones de fotograma inválidas" }
+                return FrameSize(width, height)
+            }
+        }
+    }
+
+    internal companion object {
+        private const val N = PersonSegmenter.SIZE
+        private const val CELLS = N * N
+        private const val HEADER = 8
+        private const val BLUR_WIDTH = 160
+        private const val RADIUS = 4
+        /** Half certain is still the room; the edge of the person ends [SOFT] later. */
+        private const val EDGE = 128
+        private const val SOFT = 90
+        private const val HALF = 1 shl 19
+        private const val WEIGHT = 4096
+        /** Up to one tenth of certainty the cell is taken for the room when its colours are blurred. */
+        private const val ROOM = 25
+
+        /**
+         * The model learned from landscape images and loses most of a person in a tall one. There it looks twice: at the
+         * lower part, where the body is, and at the whole image with its proportions.
+         */
+        fun views(width: Int, height: Int): List<View> {
+            if (width >= height) return listOf(View(0f, 0f, width.toFloat(), height.toFloat()))
+            val lower = minOf(height.toFloat(), width * 4f / 3f)
+            return listOf(View(0f, height - lower, width.toFloat(), lower), View((width - height) / 2f, 0f, height.toFloat(), height.toFloat()))
+        }
+
+        /** The cell of the sensor image that is seen at column [u] and row [v] once the image is upright. */
+        fun sensorCell(u: Int, v: Int, rotation: Int): Int = when (rotation) {
+            90 -> (N - 1 - u) * N + v
+            180 -> (N - 1 - v) * N + N - 1 - u
+            270 -> u * N + N - 1 - v
+            else -> v * N + u
+        }
+
+        /** A doubtful cell would let the room show through, so only a likely person is kept, with a short soft edge. */
+        private fun solid(person: Int): Int = ((person - EDGE) * 255 / SOFT).coerceIn(0, 255)
+    }
+}

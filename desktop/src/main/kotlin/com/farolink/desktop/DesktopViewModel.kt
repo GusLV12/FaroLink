@@ -17,6 +17,8 @@ data class DesktopUiState(
     val virtualCameraEnabled: Boolean = false, val virtualCameraBusy: Boolean = false,
     val virtualCameraStatus: String = "Cámara virtual desactivada.",
     val audioInUse: String = "",
+    val backgroundBlur: Boolean = false, val backgroundStatus: String = "", val backgroundFps: Double = 0.0,
+    val faces: FaceUiState = FaceUiState(),
 )
 class DesktopViewModel(
     private val usbHost: UsbAccessoryHost,
@@ -25,11 +27,16 @@ class DesktopViewModel(
     private val authorizationTimeoutMillis: Long = 60_000,
     private val virtualCamera: VirtualCameraOutput = UnavailableVirtualCameraOutput,
     private val audio: AudioCaptureProvider = UnavailableAudioCapture,
+    private val segmenter: () -> PersonSegmenter = { throw UnsupportedOperationException("Fondo no disponible") },
+    faceReader: () -> FaceReader = { throw UnsupportedOperationException("Rostros no disponibles") },
+    faceVault: FaceVault = UnavailableFaceVault,
     private val clock: () -> Long = System::nanoTime,
 ) : UsbHostListener, AutoCloseable {
     private val tickets = PairingTicketRegistry()
     private val receivedRate = FrameRateMeter()
     private val receivedStatistics = VideoStatisticsMeter()
+    private val backgroundRate = FrameRateMeter()
+    private var background: BackgroundStage? = null
     @Volatile private var state = DesktopUiState()
     private var identity: DesktopIdentity? = null
     private var generation = 0L
@@ -44,10 +51,11 @@ class DesktopViewModel(
     private val observers = mutableSetOf<(DesktopUiState) -> Unit>()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "farolink-deadlines").apply { isDaemon = true } }
     private val log = ConnectionLog()
+    private val faceWatch = FaceWatch(faceReader, faceVault, log = log::add, changed = ::onFaces)
     private var loggedSession = SessionState.UNPAIRED
     private var lastFrameNanos = 0L
     private var stalled = false
-    init { timer.scheduleWithFixedDelay({ checkStall() }, 1, 1, TimeUnit.SECONDS) }
+    init { timer.scheduleWithFixedDelay({ checkStall() }, 1, 1, TimeUnit.SECONDS); timer.scheduleWithFixedDelay({ runCatching { faceWatch.purge() } }, 1, 1, TimeUnit.HOURS) }
     fun connectionLog(): String = log.text()
     /** The USB channel can stay open while no image arrives; say so instead of still claiming that video is being received. */
     @Synchronized internal fun checkStall() {
@@ -77,6 +85,7 @@ class DesktopViewModel(
             identity = secureStore.loadIdentity()
             state = state.copy(devices = secureStore.loadPairedDevices())
         } catch (_: Exception) { state = state.copy(session = SessionState.FAILED, status = "No se pudo abrir la identidad DPAPI. No borres el almacén; revisa el usuario de Windows.") }
+        faceWatch.load()
         publish()
     }
     fun state(): DesktopUiState {
@@ -120,14 +129,14 @@ class DesktopViewModel(
     /** The channel stays open briefly after a stop to deliver it; nothing received meanwhile may act on the session. */
     private fun stopped() = state.session == SessionState.DISCONNECTED
     private fun reset() {
-        generation++; stopAudio()
+        generation++; stopAudio(); faceWatch.sessionEnded()
         val closeFailure = runCatching { usbHost.close() }.exceptionOrNull()
         peer = null; enrolled = false; permitted = false
         val hadVideo = state.session == SessionState.TRANSMITTING
         if (hadVideo) { state = state.copy(session = SessionState.UNPAIRED); logSession() }
-        receivedRate.reset(); receivedStatistics.reset()
+        receivedRate.reset(); receivedStatistics.reset(); backgroundRate.reset()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
-        state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0)
+        state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0, backgroundFps = 0.0)
         if (closeFailure != null) throw closeFailure
     }
     @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { log.add("USB: $message"); state = state.copy(status = message); publish() } }
@@ -232,25 +241,65 @@ class DesktopViewModel(
         lastFrameNanos = now
         receivedRate.mark(now)
         receivedStatistics.mark(now)
+        // Faces are read from the original image; nothing of it is kept or shown.
+        faceWatch.submit(rgba, rotation)
+        val stage = background
+        if (stage == null) show(rgba, rotation) else stage.submit(id, rgba, rotation)
+        state = state.copy(framesReceived = state.framesReceived + 1, receivedFps = receivedRate.rate(now), session = SessionState.TRANSMITTING, status = "Recibiendo vídeo local cifrado."); publish()
+    }
+    /** The only way an image reaches the window and the other applications. */
+    private fun show(rgba: ByteArray, rotation: Int) {
         if (state.virtualCameraEnabled) {
             runCatching { virtualCamera.publish(rgba, rotation) }.onFailure {
                 runCatching { virtualCamera.clear() }
                 state = state.copy(virtualCameraStatus = "No se pudo enviar video a la cámara virtual.")
             }
         }
-        state = state.copy(rgba = rgba, videoRotation = rotation, framesReceived = state.framesReceived + 1, receivedFps = receivedRate.rate(now), session = SessionState.TRANSMITTING, status = "Recibiendo vídeo local cifrado."); publish()
+        state = state.copy(rgba = rgba, videoRotation = rotation)
     }
+    @Synchronized fun setBackgroundBlur(enabled: Boolean) {
+        if (disposed || enabled == (background != null)) return
+        background?.close(); backgroundRate.reset()
+        background = if (enabled) BackgroundStage(segmenter, ::onBackground) else null
+        // The last image still shows the room, and the virtual camera would keep repeating it for a second.
+        if (enabled) { if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }; state = state.copy(rgba = null) }
+        state = state.copy(backgroundBlur = enabled, backgroundFps = 0.0, backgroundStatus = if (enabled) BLUR_WAITING else "")
+        publish()
+    }
+    @Synchronized private fun onBackground(stage: BackgroundStage, result: BackgroundStage.Result) {
+        if (stage !== background || result.session != generation || !permitted) return
+        if (result.rgba == null) {
+            if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
+            state = state.copy(rgba = null)
+        } else {
+            show(result.rgba, result.rotation)
+            val now = clock(); backgroundRate.mark(now)
+            state = state.copy(backgroundFps = backgroundRate.rate(now))
+        }
+        val status = when { result.rgba == null -> BLUR_BLANK; result.recognized -> BLUR_ACTIVE; else -> BLUR_WHOLE }
+        if (status != state.backgroundStatus) { if (status != BLUR_ACTIVE) log.add("Fondo: $status Causa: ${result.problem}"); state = state.copy(backgroundStatus = status) }
+        publish()
+    }
+    /** Reads the newest state here, because two threads may report theirs in the wrong order. */
+    @Synchronized private fun onFaces() { state = state.copy(faces = faceWatch.state); publish() }
+    // Not synchronized: the watch has its own lock and reports back through onFaces.
+    fun setFaceDetection(enabled: Boolean) { if (!disposed) { log.add("Rostros: ${if (enabled) "activar" else "desactivar"}"); faceWatch.setEnabled(enabled) } }
+    fun enrollFace(name: String) = faceWatch.enroll(name)
+    fun cancelFaceEnrollment() = faceWatch.cancelEnroll()
+    fun removeFace(id: String) = faceWatch.remove(id)
+    fun forgetFaceVisits() = faceWatch.forgetVisits()
+    fun eraseFaces() = faceWatch.eraseAll()
     @Synchronized override fun onClosed(id: Long, reason: String) {
         if (id != generation) return
         log.add("Conexión USB cerrada: $reason")
         generation++
-        permitted = false; peer = null; stopAudio()
+        permitted = false; peer = null; stopAudio(); faceWatch.sessionEnded()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
         state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else usbErrorMessage(reason), authorization = null, qrPayload = "", rgba = null); publish()
     }
     private fun fail(reason: String) {
-        generation++; permitted = false; peer = null; stopAudio(); usbHost.close(); tickets.invalidate()
+        generation++; permitted = false; peer = null; stopAudio(); faceWatch.sessionEnded(); usbHost.close(); tickets.invalidate()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         state = state.copy(session = SessionState.FAILED, authorization = null, qrPayload = "", rgba = null, status = reason)
         publish()
@@ -258,7 +307,7 @@ class DesktopViewModel(
     @Synchronized fun disconnect() {
         runCatching { usbHost.send(ProtocolFrame(FrameType.STOP)) }
         val current = generation
-        permitted = false; stopAudio(); usbHost.authorizeVideo(false)
+        permitted = false; stopAudio(); faceWatch.sessionEnded(); usbHost.authorizeVideo(false)
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
         state = state.copy(session = SessionState.DISCONNECTED, authorization = null, qrPayload = "", rgba = null, status = "Desconectado.")
@@ -319,6 +368,12 @@ class DesktopViewModel(
         if (state.session != SessionState.TRANSMITTING) stalled = false
         observers.toList().forEach { it(state) }
     }
-    private companion object { const val STALL_NANOS = 3_000_000_000L }
-    @Synchronized override fun close() { disposed = true; stopAudio(); disableVirtualCamera(); generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
+    private companion object {
+        const val STALL_NANOS = 3_000_000_000L
+        const val BLUR_WAITING = "El fondo se desenfocará en cuanto llegue la imagen del teléfono."
+        const val BLUR_ACTIVE = "Fondo desenfocado. Lo ven así las aplicaciones que usan la cámara FaroLink."
+        const val BLUR_WHOLE = "No se pudo separar a la persona. Se desenfoca toda la imagen para no mostrar el lugar real; desactiva el desenfoque y vuelve a activarlo."
+        const val BLUR_BLANK = "No se pudo desenfocar la imagen. No se muestra para no enseñar el lugar real."
+    }
+    @Synchronized override fun close() { disposed = true; background?.close(); background = null; faceWatch.close(); stopAudio(); disableVirtualCamera(); generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
 }

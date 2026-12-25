@@ -308,6 +308,85 @@ class DesktopViewModelTest {
         }
     }
 
+    @Test fun `with the background blurred the original image never leaves`() {
+        val host = Host(); val published = java.util.concurrent.LinkedBlockingQueue<ByteArray>()
+        val started = java.util.concurrent.Semaphore(0); val release = java.util.concurrent.Semaphore(0)
+        val camera = object : VirtualCameraOutput {
+            @Volatile var clears = 0
+            override fun start() = Unit
+            override fun publish(rgba: ByteArray, rotation: Int) { published += rgba }
+            override fun clear() { clears++ }
+            override fun close() = Unit
+        }
+        val segmenter = FakeSegmenter { _, mask -> started.release(); release.acquire(); mask.fill(0) }
+        DesktopViewModel(host, Store(), virtualCamera = camera, segmenter = { segmenter }).use { model ->
+            val active = java.util.concurrent.CountDownLatch(1)
+            model.observe { if (it.virtualCameraEnabled) active.countDown() }.use {
+                model.enableVirtualCamera()
+                assertTrue(active.await(3, java.util.concurrent.TimeUnit.SECONDS))
+                approve(model, host, false)
+                val frame = detailedFrame()
+                model.onVideo(host.id, frame)
+                assertSame(frame, published.poll()); assertSame(frame, model.state().rgba)
+
+                val clears = camera.clears
+                model.setBackgroundBlur(true)
+                assertTrue(camera.clears > clears); assertNull(model.state().rgba)
+                assertTrue(model.state().backgroundStatus.contains("en cuanto llegue"))
+                model.onVideo(host.id, frame)
+                assertEquals(2, model.state().framesReceived)
+                assertTrue(started.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS))
+                assertTrue(published.isEmpty()); assertNull(model.state().rgba)
+                release.release()
+                val blurred = published.poll(5, java.util.concurrent.TimeUnit.SECONDS)!!
+                BackgroundBlur().use { assertArrayEquals(it.hide(frame), blurred) }
+
+                // An image still being processed when the session ends must not appear afterwards.
+                model.onVideo(host.id, frame)
+                assertTrue(started.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS))
+                model.disconnect(); release.release()
+                assertNull(published.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS))
+                assertNull(model.state().rgba)
+            }
+        }
+    }
+
+    @Test fun `without a model the session goes on with the whole image blurred`() {
+        val host = Host()
+        DesktopViewModel(host, Store(), segmenter = { throw IllegalStateException("missing") }).use { model ->
+            approve(model, host, false)
+            model.setBackgroundBlur(true)
+            val warned = java.util.concurrent.CountDownLatch(1)
+            model.observe { if (it.backgroundStatus.contains("toda la imagen")) warned.countDown() }.use {
+                val frame = detailedFrame(); model.onVideo(host.id, frame)
+                assertTrue(warned.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                assertTrue(model.connectionLog().contains("IllegalStateException: missing"))
+                BackgroundBlur().use { assertArrayEquals(it.hide(frame), model.state().rgba) }
+                assertEquals(SessionState.TRANSMITTING, model.state().session)
+                model.setBackgroundBlur(false); model.onVideo(host.id, frame)
+                assertSame(frame, model.state().rgba)
+            }
+        }
+    }
+
+    @Test fun `faces are read only from an authorized phone and only while asked`() {
+        val host = Host(); val reader = FakeFaceReader().also { it.people = listOf(1) }
+        DesktopViewModel(host, Store(), faceReader = { reader }, faceVault = MemoryVault()).use { model ->
+            fun await(check: (FaceUiState) -> Boolean) {
+                val done = java.util.concurrent.CountDownLatch(1)
+                model.observe { if (check(it.faces)) done.countDown() }.use { assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS)) }
+            }
+            assertFalse(model.state().faces.enabled)
+            val frame = detailedFrame()
+            model.setFaceDetection(true); model.onVideo(host.id, frame)
+            assertNull(model.state().faces.faces)
+            approve(model, host, false); model.onVideo(host.id, frame); await { it.faces == 1 }
+            assertSame("the image itself is not touched", frame, model.state().rgba)
+            model.disconnect(); assertNull(model.state().faces.faces); assertTrue(model.state().faces.enabled)
+            model.setFaceDetection(false); await { !it.enabled }
+        }
+    }
+
     @Test fun `unanswered authorization expires as rejection`() {
         val host = Host()
         DesktopViewModel(host, Store(), authorizationTimeoutMillis = 50).use { model ->

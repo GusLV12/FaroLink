@@ -1,0 +1,51 @@
+package com.farolink.desktop
+
+/**
+ * Applies the background on its own thread, because the decoder must not wait for it. Only the newest frame is kept:
+ * a slow PC shows fewer images instead of adding delay. The original image is never handed out, not even after a failure.
+ */
+internal class BackgroundStage(
+    private val open: () -> PersonSegmenter,
+    private val onFrame: (BackgroundStage, Result) -> Unit,
+) : AutoCloseable {
+    /** [rgba] is null when the image could not even be blurred. [recognized] is false when the whole image was blurred, and [problem] says why. */
+    class Result(val session: Long, val rgba: ByteArray?, val rotation: Int, val recognized: Boolean, val problem: String)
+    private class Frame(val session: Long, val rgba: ByteArray, val rotation: Int)
+
+    private val lock = Object()
+    private var pending: Frame? = null
+    private var closed = false
+    private var problem = ""
+
+    init { Thread(::work, "farolink-background").apply { isDaemon = true; start() } }
+
+    /** Never blocks. */
+    fun submit(session: Long, rgba: ByteArray, rotation: Int) = synchronized(lock) {
+        if (!closed) { pending = Frame(session, rgba, rotation); lock.notifyAll() }
+    }
+
+    override fun close() = synchronized(lock) { closed = true; pending = null; lock.notifyAll() }
+
+    private fun work() {
+        val blur = BackgroundBlur()
+        var segmenter = attempt(open)
+        try {
+            while (true) {
+                val frame = synchronized(lock) {
+                    while (!closed && pending == null) lock.wait()
+                    if (closed) null else pending.also { pending = null }
+                } ?: break
+                val recognized = segmenter?.let { active -> attempt { blur.apply(frame.rgba, frame.rotation, active) } }
+                if (recognized == null && segmenter != null) { attempt(segmenter::close); segmenter = null }
+                val result = recognized ?: attempt { blur.hide(frame.rgba) }
+                attempt { onFrame(this, Result(frame.session, result, frame.rotation, recognized != null, problem)) }
+            }
+        } finally { segmenter?.let { attempt(it::close) }; blur.close() }
+    }
+
+    /** Errors count too: a missing library or a PC without free memory must not end this thread and freeze the image. */
+    private fun <T> attempt(action: () -> T): T? = try { action() } catch (e: Throwable) { failed(e) }
+
+    /** Keeps the first cause; the later ones only follow from it. */
+    private fun failed(error: Throwable): Nothing? { if (problem.isEmpty()) problem = "${error.javaClass.simpleName}: ${error.message}"; return null }
+}

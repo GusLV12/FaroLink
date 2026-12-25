@@ -16,6 +16,7 @@ composeMultiplatform = "1.8.2"
 zxing = "3.5.3"
 jna = "5.16.0"
 bc = "1.80"
+onnxruntime = "1.32.0"
 conscrypt = "2.5.2"
 
 [libraries]
@@ -47,6 +48,7 @@ google-mlkit-barcode = { group = "com.google.mlkit", name = "barcode-scanning", 
 zxing-core = { group = "com.google.zxing", name = "core", version.ref = "zxing" }
 jna-platform = { group = "net.java.dev.jna", name = "jna-platform", version.ref = "jna" }
 bc-pkix = { group = "org.bouncycastle", name = "bcpkix-jdk18on", version.ref = "bc" }
+onnxruntime = { group = "com.microsoft.onnxruntime", name = "onnxruntime", version.ref = "onnxruntime" }
 conscrypt-android = { group = "org.conscrypt", name = "conscrypt-android", version.ref = "conscrypt" }
 
 [plugins]

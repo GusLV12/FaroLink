@@ -1,0 +1,183 @@
+package com.farolink.desktop
+
+import org.junit.Assert.*
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import java.awt.Color
+import java.awt.image.BufferedImage
+import java.nio.ByteBuffer
+import java.nio.FloatBuffer
+import java.nio.file.Files
+import java.nio.file.Path
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+/** A frame in the format of the decoder; [pixel] gives each colour as 0xRRGGBB. */
+internal fun testFrame(width: Int = 64, height: Int = 48, pixel: (Int, Int) -> Int): ByteArray {
+    val frame = ByteBuffer.allocate(8 + width * height * 4).putInt(width).putInt(height)
+    for (y in 0 until height) for (x in 0 until width) frame.putInt(pixel(x, y) shl 8 or 255)
+    return frame.array()
+}
+/** Fine detail, so a blurred copy cannot look like the original. */
+internal fun detailedFrame() = testFrame { x, y -> if ((x + y) % 2 == 0) 0xFFFFFF else 0x000000 }
+
+internal class FakeSegmenter(private val action: (FloatBuffer, IntArray) -> Unit) : PersonSegmenter {
+    @Volatile var closed = false
+    override fun segment(image: FloatBuffer, person: IntArray) = action(image, person)
+    override fun close() { closed = true }
+}
+
+class BackgroundBlurTest {
+    private val size = PersonSegmenter.SIZE
+    private fun pixel(frame: ByteArray, x: Int, y: Int, width: Int = 64) = ByteBuffer.wrap(frame).getInt(8 + (y * width + x) * 4)
+
+    @Test fun `keeps the person and blurs the rest in every orientation`() {
+        // The person fills the upper half of the upright image; these are the sensor points where it and the room are.
+        val places = mapOf(0 to ((32 to 8) to (32 to 40)), 90 to ((8 to 24) to (56 to 24)), 180 to ((32 to 40) to (32 to 8)), 270 to ((56 to 24) to (8 to 24)))
+        val frame = detailedFrame()
+        for ((rotation, points) in places) BackgroundBlur().use { blur ->
+            val (person, room) = points
+            val result = blur.apply(frame, rotation, FakeSegmenter { _, mask -> for (i in mask.indices) mask[i] = if (i / size < size / 2) 255 else 0 })
+            for (offset in 0..1) {
+                assertEquals("$rotation", pixel(frame, person.first + offset, person.second), pixel(result, person.first + offset, person.second))
+                val level = pixel(result, room.first + offset, room.second) ushr 24
+                assertTrue("$rotation: $level", level in 90..165)
+            }
+            assertArrayEquals(frame.copyOf(8), result.copyOf(8))
+        }
+    }
+
+    @Test fun `the model sees an upright image`() {
+        // The bright side of the sensor image that must end up on top.
+        val bright = mapOf<Int, (Int, Int) -> Boolean>(0 to { _, y -> y < 24 }, 90 to { x, _ -> x < 32 }, 180 to { _, y -> y >= 24 }, 270 to { x, _ -> x >= 32 })
+        for ((rotation, side) in bright) BackgroundBlur().use { blur ->
+            blur.apply(testFrame { x, y -> if (side(x, y)) 0xFF0000 else 0 }, rotation, FakeSegmenter { image, _ ->
+                assertEquals("$rotation", 1f, image.get(20 * size + 96), 0f)
+                assertEquals("$rotation", -1f, image.get(170 * size + 96), 0f)
+                assertEquals("only red", -1f, image.get(size * size + 20 * size + 96), 0f)
+            })
+        }
+    }
+
+    @Test fun `the colours of the person do not spread over the room`() {
+        val frame = testFrame(640, 480) { x, _ -> if (x < 320) 0xFF0000 else 0x0000FF }
+        BackgroundBlur().use { blur ->
+            val result = blur.apply(frame, 0, FakeSegmenter { _, mask -> for (i in mask.indices) mask[i] = if (i % size < size / 2) 255 else 0 })
+            for (x in 332 until 640) assertEquals("$x", 0x0000FFFF, pixel(result, x, 240, 640))
+        }
+    }
+
+    @Test fun `a tall image is seen twice and a wide one once`() {
+        assertEquals(1, BackgroundBlur.views(1280, 720).size)
+        val (lower, whole) = BackgroundBlur.views(720, 1280)
+        assertEquals(320f, lower.top, 0f); assertEquals(960f, lower.height, 0f)
+        assertEquals(-280f, whole.left, 0f); assertEquals(1280f, whole.width, 0f)
+        val answer = IntArray(size * size) { if (it % size < size / 2) 200 else 0 }
+        assertEquals(200, whole.read(answer, 100f, 640f)); assertEquals(0, whole.read(answer, 700f, 640f))
+        assertEquals("outside the view", 0, lower.read(answer, 100f, 319f))
+    }
+
+    @Test fun `in a tall image a patch that only one view sees is blurred`() {
+        val frame = detailedFrame(); var look = 0
+        BackgroundBlur().use { blur ->
+            // Both views see a body in the lower half; the second one also takes a corner of the wall for a person.
+            val result = blur.apply(frame, 90, FakeSegmenter { _, mask ->
+                look++
+                for (i in mask.indices) mask[i] = if (i / size > size / 2 || look == 2 && i / size < size / 4) 255 else 0
+            })
+            assertEquals(2, look)
+            assertEquals("body", pixel(frame, 56, 24), pixel(result, 56, 24))
+            assertTrue("wall", (pixel(result, 4, 24) ushr 24) in 90..165)
+        }
+    }
+
+    @Test fun `hiding removes the detail and keeps a plain colour`() = BackgroundBlur().use { blur ->
+        val hidden = blur.hide(detailedFrame())
+        for (y in 0 until 48) for (x in 0 until 64) assertTrue((pixel(hidden, x, y) ushr 24) in 90..165)
+        val plain = testFrame { _, _ -> 0x64C832 }
+        assertArrayEquals(plain, blur.hide(plain))
+    }
+
+    @Test fun `a doubtful cell counts as background`() = BackgroundBlur().use { blur ->
+        val frame = detailedFrame()
+        assertArrayEquals(blur.hide(frame), blur.apply(frame, 0, FakeSegmenter { _, mask -> mask.fill(100) }))
+    }
+
+    @Test fun `a slow model skips to the newest frame`() {
+        val started = CountDownLatch(1); val release = CountDownLatch(1)
+        val results = LinkedBlockingQueue<BackgroundStage.Result>()
+        val model = FakeSegmenter { _, mask -> started.countDown(); release.await(10, TimeUnit.SECONDS); mask.fill(255) }
+        val stage = BackgroundStage({ model }) { _, result -> results.add(result) }
+        stage.submit(1, detailedFrame(), 0)
+        assertTrue(started.await(5, TimeUnit.SECONDS))
+        for (session in 2L..9L) stage.submit(session, detailedFrame(), 0)
+        release.countDown()
+        assertEquals(1L, results.poll(5, TimeUnit.SECONDS)!!.session)
+        assertEquals(9L, results.poll(5, TimeUnit.SECONDS)!!.session)
+        stage.close()
+        stage.submit(10, detailedFrame(), 0)
+        assertNull(results.poll(200, TimeUnit.MILLISECONDS))
+        assertTrue(model.closed)
+    }
+
+    @Test fun `without a working model the whole image is blurred`() {
+        val broken = FakeSegmenter { _, _ -> throw IllegalStateException("model") }
+        for (open in listOf<() -> PersonSegmenter>({ broken }, { throw UnsatisfiedLinkError("library") })) {
+            val results = LinkedBlockingQueue<BackgroundStage.Result>()
+            BackgroundStage(open) { _, result -> results.add(result) }.use { stage ->
+                stage.submit(1, detailedFrame(), 90)
+                val result = results.poll(5, TimeUnit.SECONDS)!!
+                assertFalse(result.recognized)
+                BackgroundBlur().use { assertArrayEquals(it.hide(detailedFrame()), result.rgba) }
+            }
+        }
+        assertTrue(broken.closed)
+    }
+
+    @Test fun `running out of memory does not stop the later images`() {
+        val results = LinkedBlockingQueue<BackgroundStage.Result>()
+        BackgroundStage({ FakeSegmenter { _, _ -> throw OutOfMemoryError("full") } }) { _, result ->
+            results.add(result)
+            throw IllegalStateException("observer")
+        }.use { stage ->
+            for (session in 1L..2L) {
+                stage.submit(session, detailedFrame(), 0)
+                val result = results.poll(5, TimeUnit.SECONDS)!!
+                assertEquals(session, result.session); assertFalse(result.recognized)
+                assertEquals("OutOfMemoryError: full", result.problem)
+            }
+        }
+    }
+
+    @Test fun `a damaged frame is not shown`() {
+        val results = LinkedBlockingQueue<BackgroundStage.Result>()
+        BackgroundStage({ FakeSegmenter { _, _ -> } }) { _, result -> results.add(result) }.use { stage ->
+            stage.submit(1, byteArrayOf(1), 0)
+            assertNull(results.poll(5, TimeUnit.SECONDS)!!.rgba)
+        }
+    }
+
+    /** Needs the model that scripts/build-native.ps1 downloads. */
+    @Test fun `the real model finds a drawn person`() {
+        val model = Path.of("..", "build", "native", "Release", OnnxPersonSegmenter.FILE)
+        assumeTrue("Falta el modelo: ejecuta scripts/build-native.ps1", Files.isRegularFile(model))
+        val drawing = BufferedImage(1280, 720, BufferedImage.TYPE_INT_RGB)
+        drawing.createGraphics().apply {
+            color = Color(190, 198, 205); fillRect(0, 0, 1280, 720)
+            color = Color(40, 60, 120); fillRoundRect(270, 470, 740, 340, 300, 190)
+            color = Color(205, 150, 120); fillRect(560, 375, 160, 130); fillOval(440, 150, 400, 295)
+            color = Color(50, 32, 22); fillArc(415, 120, 450, 240, 0, 180)
+            color = Color.BLACK; fillOval(535, 270, 45, 20); fillOval(700, 270, 45, 20); fillArc(560, 345, 160, 38, 180, 180)
+            dispose()
+        }
+        val frame = testFrame(1280, 720) { x, y -> (drawing.getRGB(x, y) and 0xFFFFFF) xor (if ((x + y) % 2 == 0) 0x080808 else 0) }
+        OnnxPersonSegmenter(model, Path.of("build", "onnxruntime")).use { segmenter -> BackgroundBlur().use { blur ->
+            val result = blur.apply(frame, 0, segmenter)
+            assertEquals("face", pixel(frame, 640, 320, 1280), pixel(result, 640, 320, 1280))
+            assertEquals("body", pixel(frame, 640, 620, 1280), pixel(result, 640, 620, 1280))
+            assertEquals("room", pixel(result, 100, 100, 1280), pixel(result, 101, 100, 1280))
+            assertNotEquals("room", pixel(frame, 100, 100, 1280), pixel(frame, 101, 100, 1280))
+        } }
+    }
+}

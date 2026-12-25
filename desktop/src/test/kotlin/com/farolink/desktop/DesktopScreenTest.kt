@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import com.farolink.desktop.usb.AdbMonitor
 import com.farolink.desktop.usb.ConnectionAssistant
@@ -46,6 +49,35 @@ class DesktopScreenTest {
         })
         compose.setContent { FaroDesktopTheme { DesktopScreen(change(model.state()), model, assistant.state(), assistant) } }
         return model
+    }
+
+    @Test fun `the background can be blurred from the window`() {
+        val model = show()
+        compose.onNodeWithText("Desenfocar fondo").performScrollTo().performClick()
+        assertTrue(model.state().backgroundBlur)
+        model.setBackgroundBlur(false)
+        assertEquals("", model.state().backgroundStatus)
+        model.close()
+    }
+
+    @Test fun `nobody is registered without a name and consent`() {
+        show { it.copy(session = SessionState.TRANSMITTING, faces = FaceUiState(enabled = true, faces = 1)) }
+        compose.onNodeWithText("● Detección de rostros activa").assertExists()
+        compose.onNodeWithText("Registrar persona").performScrollTo().performClick()
+        compose.onNodeWithText("Registrar").assertIsNotEnabled()
+        compose.onNodeWithText("Nombre").performTextInput("Ana")
+        compose.onNodeWithText("Registrar").assertIsNotEnabled()
+        compose.onNodeWithText("Esta persona está aquí", substring = true).performClick()
+        compose.onNodeWithText("Registrar").assertIsEnabled()
+    }
+
+    @Test fun `the history and the deletion of a person are in the window`() {
+        val visit = FaceVisitRow("Ana", 1_800_000_000_000, 1_800_000_060_000, false)
+        show { it.copy(faces = FaceUiState(people = listOf(FacePersonRow("a", "Ana", 1_800_000_000_000)), visits = listOf(visit))) }
+        compose.onNodeWithText("Ver historial").performScrollTo().performClick()
+        compose.onNodeWithText("Ana · ${visitTime(visit)}").assertExists()
+        compose.onNodeWithContentDescription("Borrar a Ana").performScrollTo().performClick()
+        compose.onNodeWithText("¿Borrar a Ana?").assertIsDisplayed()
     }
 
     @Test fun `a phone can be forgotten while it transmits, after confirming`() {

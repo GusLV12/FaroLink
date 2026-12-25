@@ -65,6 +65,11 @@ class AccessibilityTest {
         assertEquals(1.5f, textScale(150)); assertEquals(2.25f, textScale(225))
         listOf(null, 0, 99, 226, -1).forEach { assertEquals(1f, textScale(it)) }
     }
+    @Test fun `largest text is not cut with faces registered`() {
+        show(2.25f) { it.copy(session = SessionState.TRANSMITTING, faces = FaceUiState(enabled = true, status = FaceWatch.ACTIVE, notice = FaceWatch.UNREADABLE, faces = 3, present = listOf("Ana"),
+            people = listOf(FacePersonRow("a", "Ana", 0)), visits = listOf(FaceVisitRow("Ana", 0, 1, true)))) }
+        assertNoClippedText()
+    }
     @Test fun `largest text is not cut on the start screen`() { show(2.25f); assertNoClippedText() }
     @Test fun `largest text is not cut while transmitting`() {
         show(2.25f) { it.copy(session = SessionState.TRANSMITTING, audioInUse = "Micrófono", status = "No llega imagen del teléfono, aunque la conexión sigue abierta. Si no vuelve, pulsa Desconectar y reconecta.") }

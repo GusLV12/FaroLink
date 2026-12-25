@@ -34,6 +34,24 @@ val generateWindowsIcon = tasks.register<JavaExec>("generateWindowsIcon") {
 }
 tasks.matching { it.name in listOf("packageMsi", "createDistributable") }.configureEach { dependsOn(generateWindowsIcon) }
 
+// The published engine carries the libraries of every system. Only those of Windows are installed, next to the other
+// native files, so nothing has to be unpacked when FaroLink runs.
+val onnxRuntime = configurations.create("onnxRuntime") { isTransitive = false }
+val onnxClasses = tasks.register<Jar>("onnxClasses") {
+    archiveBaseName.set("onnxruntime-classes")
+    from({ onnxRuntime.map(::zipTree) }) { exclude("ai/onnxruntime/native/**", "META-INF/MANIFEST.MF") }
+}
+val onnxLibraries = tasks.register<Copy>("onnxLibraries") {
+    from({ onnxRuntime.map(::zipTree) }) {
+        include("ai/onnxruntime/native/win-x64/onnxruntime.dll", "ai/onnxruntime/native/win-x64/onnxruntime4j_jni.dll")
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    into(layout.buildDirectory.dir("onnxruntime"))
+}
+buildUsbNative.configure { dependsOn(onnxLibraries) }
+tasks.test { dependsOn(onnxLibraries) }
+
 dependencies {
     implementation(project(":protocol"))
     implementation(compose.desktop.currentOs)
@@ -42,6 +60,8 @@ dependencies {
     implementation(libs.zxing.core)
     implementation(libs.jna.platform)
     implementation(libs.bc.pkix)
+    onnxRuntime(libs.onnxruntime)
+    implementation(files(onnxClasses))
     testImplementation(libs.junit)
     testImplementation(compose.desktop.uiTestJUnit4)
 }

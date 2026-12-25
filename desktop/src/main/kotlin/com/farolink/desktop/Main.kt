@@ -22,6 +22,7 @@ import com.farolink.desktop.usb.LocalAdbMonitor
 import com.farolink.desktop.usb.NativeUsbHost
 import com.farolink.desktop.usb.NativeUsbScanner
 import com.farolink.desktop.usb.WindowsUvcCameras
+import com.farolink.desktop.usb.NativeLibraries
 import com.farolink.desktop.usb.WindowsVirtualCameraOutput
 import java.nio.ByteBuffer
 import androidx.compose.foundation.layout.Arrangement
@@ -117,7 +118,9 @@ private fun AlreadyOpenWindow(onRetry: () -> Unit, onClose: () -> Unit) {
 @Composable
 private fun DesktopWindow(onClose: () -> Unit) {
     val assistant = remember { ConnectionAssistant(NativeUsbScanner, LocalAdbMonitor(), accessory = NativeAccessoryInspector).also { it.refresh() } }
-    val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), uvcProvider = WindowsUvcCameras, virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture()).also { it.start(); it.enableVirtualCamera() } }
+    val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), uvcProvider = WindowsUvcCameras, virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture(),
+        segmenter = { NativeLibraries.load(); NativeLibraries.directory().let { OnnxPersonSegmenter(it.resolve(OnnxPersonSegmenter.FILE), it) } },
+        faceReader = { NativeLibraries.load(); OnnxFaceReader(NativeLibraries.directory()) }, faceVault = DpapiFaceVault()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
     var assistantState by remember { mutableStateOf(assistant.state()) }
     DisposableEffect(model) {
@@ -157,6 +160,11 @@ internal fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assis
                     else Button(onClick = model::enableVirtualCamera, enabled = !state.virtualCameraBusy) { Text("Activar cámara virtual") }
                     Text(state.virtualCameraStatus, style = MaterialTheme.typography.bodySmall)
                 }
+                if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(onClick = { model.setBackgroundBlur(!state.backgroundBlur) }) { Text(if (state.backgroundBlur) "Quitar desenfoque" else "Desenfocar fondo") }
+                    Text(state.backgroundStatus.ifEmpty { "Oculta el lugar en la cámara FaroLink. Los vídeos grabados en el teléfono conservan el fondo real." }, style = MaterialTheme.typography.bodySmall)
+                }
+                if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) FacesPane(state.faces, transmitting, model)
                 if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) {
                     FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                         OutlinedButton(onClick = { model.resetConnection(); assistant.recover() }, enabled = !assistantState.busy) { Text("Restablecer conexión") }
@@ -370,6 +378,7 @@ private fun MonitorPane(state: DesktopUiState, videoHeight: Dp) {
                 Text(state.status)
                 Text("Fotogramas recibidos: ${state.framesReceived}")
                 Text("FPS recibidos: ${"%.1f".format(java.util.Locale.ROOT, state.receivedFps)}")
+                if (state.backgroundBlur) Text("FPS con fondo: ${"%.1f".format(java.util.Locale.ROOT, state.backgroundFps)}")
                 Text("Promedio: ${"%.1f".format(java.util.Locale.ROOT, state.averageReceivedFps)} fps · Pausas >2 s: ${state.freezes} · Mayor pausa: ${state.longestGapMillis} ms")
                 HorizontalDivider()
                 Text("La cámara está activa únicamente durante esta sesión.")
