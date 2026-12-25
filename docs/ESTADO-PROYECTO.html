@@ -53,7 +53,7 @@ a { color: var(--accent); }
 <main>
 <header>
   <h1>FaroLink: estado del proyecto</h1>
-  <p class="meta">24 de diciembre de 2026. Versión 0.2.17, rama <code>main</code>.</p>
+  <p class="meta">24 de diciembre de 2026. Versión 0.2.18, rama <code>main</code>.</p>
   <p class="lead">FaroLink usa la cámara de un teléfono Android como cámara de Windows por USB. El flujo principal funciona en el equipo de laboratorio. Sigue siendo un prototipo: ninguna de las 19 tareas de la lista de pendientes está cerrada y solo se ha probado un modelo de teléfono.</p>
 </header>
 
@@ -62,7 +62,8 @@ a { color: var(--accent); }
   <p>La primera sesión con el teléfono está completa: el vídeo llega a Desktop 0.2.15, dos grabaciones de 10 y 14 minutos a 60 FPS terminaron bien y girar el teléfono no las corta. El retraso del audio bajó de 50 a 65 ms a unos 15 a 40 ms. El 24 de diciembre, FaroLink funcionó como cámara en Google Meet, con dos cambios de cámara y sin cortes. Las 19 tareas siguen abiertas; esta es la forma de agruparlas según lo que necesita cada una.</p>
   <h3>Con el teléfono</h3>
   <ul>
-    <li>Olvidar la PC desde el teléfono.</li>
+    <li>Terminar la prueba de Olvidar PC: el vínculo ya se borra; falta ver la pantalla y vincular con un QR.</li>
+    <li>Instalar la 0.2.18 y probar el desenfoque del fondo y los rostros, estos con al menos dos personas que acepten.</li>
     <li>Otros modelos de teléfono: solo se ha probado el Motorola One Fusion.</li>
   </ul>
   <h3>Con otra PC con Windows</h3>
@@ -74,7 +75,7 @@ a { color: var(--accent); }
   <ul>
     <li>Pagar o no la firma del controlador y del instalador para distribuir FaroLink.</li>
     <li>Guardar una copia privada de la clave que firma la aplicación de Android. Si se pierde, habrá que desinstalarla para actualizar.</li>
-    <li>Si interesan la captura de fotos, el fondo virtual, el reconocimiento de rostros y elegir webcams USB desde FaroLink.</li>
+    <li>Si interesan la captura de fotos, una imagen de fondo y elegir webcams USB desde FaroLink.</li>
     <li>El micrófono virtual de Windows sigue en pausa.</li>
   </ul>
   <h3>Para cerrar esta etapa</h3>
@@ -162,7 +163,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 24 de diciembre: 156 pruebas aprobadas (22 del protocolo, 97 de Desktop y 37 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada. El MSI 0.2.16 la reemplazó el 24 de diciembre y Desktop abrió correctamente.</p>
+  <p>Ejecutada el 24 de diciembre: 193 pruebas aprobadas (22 del protocolo, 134 de Desktop y 37 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada. El MSI 0.2.16 la reemplazó el 24 de diciembre y Desktop abrió correctamente.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba prolongada con la cámara real. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 19.</p>
@@ -172,7 +173,7 @@ a { color: var(--accent); }
   <h2>Resumen para copiar</h2>
   <div class="copybar"><button type="button" id="copy">Copiar resumen</button><span id="status" role="status" class="meta"></span></div>
 <pre id="summary" tabindex="0">FaroLink: estado al 24 de diciembre de 2026
-Versión 0.2.17, rama main
+Versión 0.2.18, rama main
 
 Situación
 El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue siendo un prototipo.
@@ -180,7 +181,8 @@ El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue sie
 
 Hace falta con el teléfono
 - Audio de la PC: comprobar que el sonido entra desde el principio y medir la sincronía con palmadas
-- Olvidar la PC desde el teléfono
+- Terminar la prueba de Olvidar PC y vincular con un QR
+- Instalar la 0.2.18 y probar el desenfoque del fondo y los rostros, con dos personas que acepten
 - Probar otros modelos
 
 Hace falta con otra PC
@@ -190,7 +192,7 @@ Hace falta con otra PC
 Decisiones
 - Pagar o no la firma del controlador y del instalador
 - Guardar una copia privada de la clave de firma de Android
-- Fotos, fondo virtual, reconocimiento de rostros y elegir webcams USB
+- Fotos, imagen de fondo y elegir webcams USB
 
 Etapa de la 0.2.15
 - Cerrada: vídeo, grabaciones largas, giro y audio comprobados con el teléfono
@@ -208,7 +210,7 @@ Sin explicar
 - Una congelación a los siete segundos, no repetida
 
 Verificación automática
-156 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.17 instalado en la PC de laboratorio.</pre>
+193 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.17 instalado en la PC de laboratorio.</pre>
 </section>
 
 <section>
