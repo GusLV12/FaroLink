@@ -166,7 +166,7 @@ private fun RegisterDialog(onCancel: () -> Unit, onRegister: (String) -> Unit) {
                     Checkbox(agreed, onCheckedChange = null)
                     Text("Esta persona está aquí, sabe lo que se guarda y lo acepta. Si es menor de edad, lo acepta quien la tiene a su cargo.")
                 }
-                Text("Debe mirar a la cámara del teléfono, sola en la imagen, durante unos segundos.")
+                Text("Debe mirar a la cámara, sola en la imagen, durante unos segundos.")
             }
         },
         confirmButton = { Button(onClick = { onRegister(name) }, enabled = agreed && name.isNotBlank()) { Text("Registrar") } },

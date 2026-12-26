@@ -49,6 +49,12 @@ object NativeVideo {
     external fun decode(handle: Long, bytes: ByteArray, timestampUs: Long): ByteArray?
     external fun destroy(handle: Long)
 }
+object NativeWebcam {
+    external fun open(link: String): Long
+    external fun read(handle: Long): ByteArray?
+    external fun cancel(handle: Long)
+    external fun close(handle: Long)
+}
 object NativeVirtualCamera {
     external fun start()
     external fun publish(pixels: ByteArray, rotation: Int)

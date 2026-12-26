@@ -26,7 +26,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.farolink.desktop.usb.NativePictureDialog
-import com.farolink.protocol.ConnectionMode
 import com.farolink.protocol.SessionState
 
 /** What the blur switch says. Without a session nothing is being blurred, whatever the last image was. */
@@ -47,7 +46,7 @@ internal fun imageDetail(state: DesktopUiState): String = when {
 
 internal fun facesDetail(faces: FaceUiState): String = when {
     !faces.enabled -> "Cuenta a las personas y reconoce a quienes aceptaron registrarse. Se guarda cifrado en esta PC, sin fotos. Puede equivocarse: no lo uses como control de seguridad."
-    else -> facesSummary(faces).ifEmpty { "Empezará a contar cuando llegue la imagen del teléfono." }
+    else -> facesSummary(faces).ifEmpty { "Empezará a contar cuando llegue la imagen." }
 }
 
 /** The switches that change what other applications see. They stay in the same place with and without a session. */
@@ -58,20 +57,18 @@ internal fun ControlsPane(state: DesktopUiState, model: DesktopViewModel) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
             Text("Cámara y efectos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             SwitchRow("Cámara virtual", state.virtualCameraStatus, state.virtualCameraEnabled, enabled = !state.virtualCameraBusy) { if (it) model.enableVirtualCamera() else model.disableVirtualCamera() }
-            if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) {
-                HorizontalDivider()
-                SwitchRow("Desenfocar fondo", blurDetail(state), state.backgroundBlur, onChange = model::setBackgroundBlur)
-                HorizontalDivider()
-                SwitchRow("Fondo con imagen", imageDetail(state), state.backgroundImage, enabled = !state.pictureBusy) { if (it && state.backgroundPicture == null) pick() else model.setBackgroundImage(it) }
-                Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    state.backgroundPicture?.let { picture ->
-                        Image(remember(picture) { picture.image.toComposeImageBitmap() }, contentDescription = "Imagen de fondo elegida", contentScale = ContentScale.Crop, modifier = Modifier.size(80.dp, 45.dp).clip(MaterialTheme.shapes.small))
-                    }
-                    OutlinedButton(onClick = pick, enabled = !state.pictureBusy) { Text(if (state.backgroundPicture == null) "Elegir imagen" else "Cambiar imagen") }
+            HorizontalDivider()
+            SwitchRow("Desenfocar fondo", blurDetail(state), state.backgroundBlur, onChange = model::setBackgroundBlur)
+            HorizontalDivider()
+            SwitchRow("Fondo con imagen", imageDetail(state), state.backgroundImage, enabled = !state.pictureBusy) { if (it && state.backgroundPicture == null) pick() else model.setBackgroundImage(it) }
+            Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                state.backgroundPicture?.let { picture ->
+                    Image(remember(picture) { picture.image.toComposeImageBitmap() }, contentDescription = "Imagen de fondo elegida", contentScale = ContentScale.Crop, modifier = Modifier.size(80.dp, 45.dp).clip(MaterialTheme.shapes.small))
                 }
-                HorizontalDivider()
-                SwitchRow("Detectar rostros", facesDetail(state.faces), state.faces.enabled, onChange = model::setFaceDetection)
+                OutlinedButton(onClick = pick, enabled = !state.pictureBusy) { Text(if (state.backgroundPicture == null) "Elegir imagen" else "Cambiar imagen") }
             }
+            HorizontalDivider()
+            SwitchRow("Detectar rostros", facesDetail(state.faces), state.faces.enabled, onChange = model::setFaceDetection)
         }
     }
 }

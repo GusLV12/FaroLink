@@ -20,6 +20,7 @@ import com.farolink.desktop.usb.LocalAdbMonitor
 import com.farolink.desktop.usb.NativeUsbHost
 import com.farolink.desktop.usb.NativeUsbScanner
 import com.farolink.desktop.usb.WindowsUvcCameras
+import com.farolink.desktop.usb.WindowsWebcamSource
 import com.farolink.desktop.usb.NativeLibraries
 import com.farolink.desktop.usb.WindowsVirtualCameraOutput
 import java.nio.ByteBuffer
@@ -119,7 +120,7 @@ private fun AlreadyOpenWindow(onRetry: () -> Unit, onClose: () -> Unit) {
 @Composable
 private fun DesktopWindow(onClose: () -> Unit) {
     val assistant = remember { ConnectionAssistant(NativeUsbScanner, LocalAdbMonitor(), accessory = NativeAccessoryInspector).also { it.refresh() } }
-    val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), uvcProvider = WindowsUvcCameras, virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture(),
+    val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), uvcProvider = WindowsUvcCameras, webcams = WindowsWebcamSource(), virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture(),
         segmenter = { NativeLibraries.load(); NativeLibraries.directory().let { OnnxPersonSegmenter(it.resolve(OnnxPersonSegmenter.FILE), it) } },
         faceReader = { NativeLibraries.load(); OnnxFaceReader(NativeLibraries.directory()) }, faceVault = DpapiFaceVault(), backgroundChoice = FileBackgroundChoice(), pictures = FileBackgroundPictures()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
@@ -165,7 +166,8 @@ internal fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assis
                 }
                 if (screen != "uvc") {
                     FacesPane(state.faces, transmitting, model)
-                    if (transmitting) DeviceList(state, model)
+                    if (state.webcam != null) Unit
+                    else if (transmitting) DeviceList(state, model)
                     else ResponsivePanels(first = { DeviceList(state, model) }, second = { ConnectionAssistantPane(assistantState, assistant, model) })
                 }
             }
@@ -289,19 +291,25 @@ private fun UvcPane(state: DesktopUiState, model: DesktopViewModel) {
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Webcams USB (UVC)", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Text("Estas son las webcams que Windows ya reconoce, integradas o conectadas por USB. Puedes elegirlas directamente en otras aplicaciones; FaroLink solo las muestra, no las enciende ni recibe su imagen.")
-            StatusNotice(state.uvcStatus)
+            Text("Estas son las webcams que Windows ya reconoce, integradas o conectadas por USB. Elige una para usarla con el fondo, los rostros y la cámara FaroLink. No se enciende hasta que pulses Usar.")
+            StatusNotice(if (state.webcam != null) state.status else state.uvcStatus)
             if (state.uvcCameras.isEmpty() && !state.uvcBusy) {
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
                     Text("Conecta una webcam USB y pulsa Actualizar detección. Con Android 14 o posterior, algunos teléfonos también pueden aparecer aquí si eliges Webcam en sus Preferencias USB.", modifier = Modifier.padding(18.dp))
                 }
             } else {
                 state.uvcCameras.forEach { camera ->
-                    Card(Modifier.fillMaxWidth()) { Text(camera.displayName, modifier = Modifier.padding(18.dp), fontWeight = FontWeight.SemiBold) }
+                    Card(Modifier.fillMaxWidth()) {
+                        FlowRow(Modifier.fillMaxWidth().padding(18.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+                            Text(camera.displayName, fontWeight = FontWeight.SemiBold)
+                            Button(onClick = { model.useWebcam(camera.id) }, enabled = !state.connecting, modifier = Modifier.semantics { contentDescription = "Usar ${camera.displayName}" }) { Text("Usar") }
+                        }
+                    }
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = model::refreshUvc, enabled = !state.uvcBusy) { Text("Actualizar detección") }
+                if (state.connecting) OutlinedButton(onClick = model::disconnect) { Text("Cancelar") }
+                OutlinedButton(onClick = model::refreshUvc, enabled = !state.uvcBusy && !state.connecting) { Text("Actualizar detección") }
                 OutlinedButton(onClick = { model.selectMode(ConnectionMode.SECURE_FAROLINK) }) { Text("Volver al modo seguro") }
             }
         }
@@ -380,7 +388,7 @@ private fun SessionPane(state: DesktopUiState) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Sesión actual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("Recibidos: ${state.receivedFps.fps()}" + if (state.backgroundBlur || state.backgroundImage) " · ${if (state.backgroundImage) "Con tu imagen" else "Con desenfoque"}: ${state.backgroundFps.fps()}" else "", style = MaterialTheme.typography.bodySmall)
-            Text(if (state.audioInUse.isEmpty()) "Audio de la PC: desactivado" else "Audio de la PC: en uso", style = MaterialTheme.typography.bodySmall)
+            if (state.webcam == null) Text(if (state.audioInUse.isEmpty()) "Audio de la PC: desactivado" else "Audio de la PC: en uso", style = MaterialTheme.typography.bodySmall)
             if (details) {
                 Text("Fotogramas: ${state.framesReceived} · Promedio: ${state.averageReceivedFps.fps()}", style = MaterialTheme.typography.bodySmall)
                 Text("Pausas de más de 2 s: ${state.freezes} · Mayor pausa: ${state.longestGapMillis} ms", style = MaterialTheme.typography.bodySmall)
@@ -524,6 +532,6 @@ private fun RgbaPreview(bytes: ByteArray, rotation: Int) {
         val visualWidth = if (portrait) image.height else image.width
         val visualHeight = if (portrait) image.width else image.height
         val scale = minOf(maxWidth.value / visualWidth, maxHeight.value / visualHeight)
-        Image(image.toComposeImageBitmap(), "Cámara del teléfono", Modifier.requiredSize((image.width * scale).dp, (image.height * scale).dp).graphicsLayer(rotationZ = rotation.toFloat()), filterQuality = FilterQuality.Medium)
+        Image(image.toComposeImageBitmap(), "Imagen de la cámara", Modifier.requiredSize((image.width * scale).dp, (image.height * scale).dp).graphicsLayer(rotationZ = rotation.toFloat()), filterQuality = FilterQuality.Medium)
     }
 }

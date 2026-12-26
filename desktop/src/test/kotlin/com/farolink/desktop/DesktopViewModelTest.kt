@@ -506,4 +506,57 @@ class DesktopViewModelTest {
             assertEquals("New", model.state().uvcCameras.single().displayName)
         }
     }
+    private class Webcams : WebcamSource {
+        var id = 0L
+        var opened: UvcCamera? = null
+        var closes = 0
+        override fun open(id: Long, camera: UvcCamera, listener: CameraListener) { this.id = id; opened = camera }
+        override fun close() { closes++; opened = null }
+    }
+    private fun withWebcam(host: Host, webcams: Webcams, camera: Camera = Camera(), action: (DesktopViewModel) -> Unit) =
+        DesktopViewModel(host, Store(), uvcProvider = { listOf(UvcCamera("id", "Webcam HD")) }, virtualCamera = camera, webcams = webcams).use { model ->
+            model.selectMode(ConnectionMode.UVC_WEBCAM); waitForWebcams(model)
+            assertNull(webcams.opened)
+            model.useWebcam("id")
+            action(model)
+        }
+    @Test fun `a chosen webcam reaches the virtual camera and stops at once`() {
+        val host = Host(); val webcams = Webcams(); val camera = Camera()
+        withWebcam(host, webcams, camera) { model ->
+            assertEquals("Webcam HD", webcams.opened!!.displayName)
+            assertTrue(model.state().connecting)
+            model.enableVirtualCamera()
+            val end = System.nanoTime() + 3_000_000_000L; while (!model.state().virtualCameraEnabled && System.nanoTime() < end) Thread.sleep(5)
+            host.sent.clear()
+            model.onVideo(webcams.id, byteArrayOf(1))
+            assertEquals(SessionState.TRANSMITTING, model.state().session); assertFalse(model.state().connecting)
+            assertEquals("Usando Webcam HD.", model.state().status); assertEquals(1, camera.frames)
+            model.disconnect()
+            assertNull(webcams.opened)
+            model.onVideo(webcams.id, byteArrayOf(1)); assertEquals(1, camera.frames)
+            assertTrue("nothing is sent to a phone", host.sent.isEmpty())
+            assertEquals(SessionState.DISCONNECTED, model.state().session)
+        }
+    }
+    @Test fun `a lost webcam says why and can be chosen again`() {
+        val webcams = Webcams()
+        withWebcam(Host(), webcams) { model ->
+            model.onVideo(webcams.id, byteArrayOf(1))
+            model.onClosed(webcams.id, "La webcam se desconectó.")
+            assertEquals("La webcam se desconectó.", model.state().status); assertNull(model.state().rgba)
+            val old = webcams.id
+            model.useWebcam("id"); assertNotEquals(old, webcams.id); assertTrue(model.state().connecting)
+        }
+    }
+    @Test fun `connecting a phone turns the webcam off and an unknown webcam is ignored`() {
+        val host = Host(); val webcams = Webcams()
+        withWebcam(host, webcams) { model ->
+            model.useWebcam("other"); assertEquals("id", webcams.opened!!.id)
+            model.onVideo(webcams.id, byteArrayOf(1))
+            model.generateQr()
+            assertNull(webcams.opened); assertNull(model.state().webcam)
+            model.onVideo(host.id, byteArrayOf(1))
+            assertEquals("the phone still needs permission", 0, model.state().framesReceived)
+        }
+    }
 }

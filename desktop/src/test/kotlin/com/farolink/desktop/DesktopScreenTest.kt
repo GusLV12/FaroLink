@@ -184,6 +184,8 @@ class DesktopScreenTest {
     @Test fun `webcam screen lists cameras and returns`() {
         show { it.copy(selectedMode = ConnectionMode.UVC_WEBCAM, uvcCameras = listOf(UvcCamera("id", "Webcam integrada"))) }
         compose.onNodeWithText("Webcam integrada").assertExists()
+        compose.onNodeWithContentDescription("Usar Webcam integrada").assertIsEnabled()
+        compose.onNodeWithText("Desenfocar fondo").assertExists()
         compose.onNodeWithText("Volver al modo seguro").assertExists()
     }
 

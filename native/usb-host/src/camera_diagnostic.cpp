@@ -5,10 +5,27 @@
 #include <wrl/client.h>
 #include <iostream>
 #include <string>
+#include "webcam_capture.hpp"
 #include "webcams.hpp"
 
 namespace {
 constexpr DWORD readMillis = 6000;
+
+// Reads the camera the way that FaroLink reads a webcam. Counts and measures; no image is kept, shown or saved.
+HRESULT capture(IMFActivate* device, unsigned int& frames) {
+    WCHAR* link = nullptr;
+    UINT32 length = 0;
+    const HRESULT hr = device->GetAllocatedString(MF_DEVSOURCE_ATTRIBUTE_SOURCE_TYPE_VIDCAP_SYMBOLIC_LINK, &link, &length);
+    if (FAILED(hr)) return hr;
+    const std::wstring name(link, length);
+    CoTaskMemFree(link);
+    try {
+        farolink::WebcamCapture camera(name);
+        const ULONGLONG end = GetTickCount64() + readMillis;
+        while (GetTickCount64() < end) if (!camera.read().empty()) ++frames;
+        return S_OK;
+    } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return E_FAIL; }
+}
 
 // Counts frames only; no image is kept, shown or saved.
 HRESULT readFrames(IMFMediaSource* source, unsigned int& frames) {
@@ -41,9 +58,10 @@ int main(int argc, char** argv) {
         } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
     }
     const bool shared = mode == "--read-shared";
-    const bool read = shared || mode == "--read";
+    const bool webcam = mode == "--capture";
+    const bool read = shared || webcam || mode == "--read";
     const bool openSource = read || mode == "--open";
-    if (argc > 2 || (argc == 2 && !openSource)) { std::cerr << "Uso: farolink-camera-diagnostic [--open | --read | --read-shared | --webcams]\n"; return 1; }
+    if (argc > 2 || (argc == 2 && !openSource)) { std::cerr << "Uso: farolink-camera-diagnostic [--open | --read | --read-shared | --capture | --webcams]\n"; return 1; }
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (FAILED(com)) { std::cerr << "No se pudo iniciar COM.\n"; return 1; }
     const HRESULT started = MFStartup(MF_VERSION);
@@ -67,7 +85,8 @@ int main(int argc, char** argv) {
                 // Windows appends a virtual-camera suffix to the requested friendly name.
                 if (label == L"FaroLink" || label.rfind(L"FaroLink ", 0) == 0) {
                     ++found;
-                    if (openSource && !opened) {
+                    if (webcam && !opened) { openResult = capture(devices[i], frames); opened = SUCCEEDED(openResult); }
+                    else if (openSource && !opened) {
                         Microsoft::WRL::ComPtr<IMFMediaSource> source;
                         Microsoft::WRL::ComPtr<IMFPresentationDescriptor> descriptor;
                         // Without this attribute Windows opens the camera in controlling mode, one application at a time.

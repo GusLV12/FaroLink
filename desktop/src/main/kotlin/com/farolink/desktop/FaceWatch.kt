@@ -304,7 +304,7 @@ internal class FaceWatch(
         private const val FOLLOW_MILLIS = 120L
         private const val SAVE_MILLIS = 60_000L
         private const val SHOWN = 100
-        const val WAITING = "Se buscarán rostros en cuanto llegue la imagen del teléfono."
+        const val WAITING = "Se buscarán rostros en cuanto llegue la imagen."
         const val ACTIVE = "Buscando rostros en la imagen."
         const val FAILED = "No se pudieron analizar los rostros. La detección se desactivó; el vídeo continúa."
         const val CUT_OFF = "Registro cancelado: dejó de llegar la imagen. No se guardó nada."

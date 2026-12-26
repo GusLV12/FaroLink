@@ -13,6 +13,8 @@ data class DesktopUiState(
     val connecting: Boolean = false, val devices: List<PairedDevice> = emptyList(),
     val authorization: AuthorizationRequest? = null, val status: String = "Genera un QR o reconecta un teléfono vinculado.",
     val settingsVisible: Boolean = false, val selectedMode: ConnectionMode = ConnectionMode.SECURE_FAROLINK,
+    /** The webcam that was chosen, until another camera is; null means the phone. */
+    val webcam: UvcCamera? = null,
     val uvcCameras: List<UvcCamera> = emptyList(), val uvcStatus: String = "", val uvcBusy: Boolean = false, val rgba: ByteArray? = null,
     val framesReceived: Long = 0, val receivedFps: Double = 0.0, val averageReceivedFps: Double = 0.0,
     val freezes: Long = 0, val longestGapMillis: Long = 0, val videoRotation: Int = 0,
@@ -38,6 +40,7 @@ class DesktopViewModel(
     private val backgroundChoice: BackgroundChoice = ForgottenBackgroundChoice,
     private val pictures: BackgroundPictures = NoBackgroundPictures,
     private val clock: () -> Long = System::nanoTime,
+    private val webcams: WebcamSource = UnavailableWebcamSource,
 ) : UsbHostListener, AutoCloseable {
     private val tickets = PairingTicketRegistry()
     private val receivedRate = FrameRateMeter()
@@ -50,6 +53,8 @@ class DesktopViewModel(
     @Volatile private var state = DesktopUiState()
     private var identity: DesktopIdentity? = null
     private var generation = 0L
+    /** The camera of this session: the phone or a webcam. */
+    private var source: CameraSource = usbHost
     private var peer: VerifiedUsbPeer? = null
     private var enrolled = false
     private var permitted = false
@@ -72,7 +77,8 @@ class DesktopViewModel(
         if (stalled || state.session != SessionState.TRANSMITTING || clock() - lastFrameNanos < STALL_NANOS) return
         stalled = true
         log.add("Sin imagen desde hace ${STALL_NANOS / 1_000_000_000} s, con la conexión abierta. Fotogramas: ${state.framesReceived}.")
-        state = state.copy(status = "No llega imagen del teléfono, aunque la conexión sigue abierta. Si no vuelve, pulsa Desconectar y reconecta.")
+        state = state.copy(status = if (state.webcam == null) "No llega imagen del teléfono, aunque la conexión sigue abierta. Si no vuelve, pulsa Desconectar y reconecta."
+            else "No llega imagen de la webcam. Si no vuelve, pulsa Desconectar y elígela otra vez.")
         publish()
     }
     private fun logSession() {
@@ -124,6 +130,21 @@ class DesktopViewModel(
         state = state.copy(connecting = true, status = "Esperando teléfono vinculado. En Android pulsa Reconectar con PC vinculada.")
         usbHost.connect(generation, key.tls, this); publish()
     }
+    /** Turns on one of the webcams of the list. Its images follow the same path as those of the phone. */
+    @Synchronized fun useWebcam(cameraId: String) {
+        val camera = state.uvcCameras.firstOrNull { it.id == cameraId } ?: return
+        if (disposed) return
+        log.add("Acción: usar una webcam")
+        reset(); tickets.invalidate()
+        source = webcams; permitted = true
+        val id = generation
+        state = state.copy(connecting = true, webcam = camera, status = "Encendiendo ${camera.displayName}…")
+        try {
+            webcams.open(id, camera, this)
+            timer.schedule({ synchronized(this) { if (id == generation && state.connecting) fail("La webcam no envió ninguna imagen. Desconéctala, vuelve a conectarla e inténtalo de nuevo.") } }, WEBCAM_START_MILLIS, TimeUnit.MILLISECONDS)
+        } catch (e: Exception) { fail(e.message ?: "No se pudo usar la webcam.") }
+        publish()
+    }
     /** Ends the current attempt without deleting identity or remembered devices. */
     @Synchronized fun resetConnection() {
         log.add("Acción: restablecer conexión")
@@ -141,13 +162,13 @@ class DesktopViewModel(
     private fun stopped() = state.session == SessionState.DISCONNECTED
     private fun reset() {
         generation++; stopAudio(); faceWatch.sessionEnded()
-        val closeFailure = runCatching { usbHost.close() }.exceptionOrNull()
-        peer = null; enrolled = false; permitted = false
+        val closeFailure = runCatching { source.close() }.exceptionOrNull()
+        source = usbHost; peer = null; enrolled = false; permitted = false
         val hadVideo = state.session == SessionState.TRANSMITTING
         if (hadVideo) { state = state.copy(session = SessionState.UNPAIRED); logSession() }
         receivedRate.reset(); receivedStatistics.reset(); backgroundRate.reset()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
-        state = state.copy(session = SessionState.UNPAIRED, connecting = false, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0, backgroundFps = 0.0)
+        state = state.copy(session = SessionState.UNPAIRED, connecting = false, webcam = null, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0, backgroundFps = 0.0)
         if (closeFailure != null) throw closeFailure
     }
     @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { log.add("USB: $message"); state = state.copy(status = message); publish() } }
@@ -266,7 +287,7 @@ class DesktopViewModel(
         faceWatch.submit(rgba, rotation)
         val stage = background
         if (stage == null) show(rgba, rotation) else stage.submit(id, rgba, rotation)
-        state = state.copy(framesReceived = state.framesReceived + 1, receivedFps = receivedRate.rate(now), session = SessionState.TRANSMITTING, connecting = false, status = "Recibiendo vídeo local cifrado."); publish()
+        state = state.copy(framesReceived = state.framesReceived + 1, receivedFps = receivedRate.rate(now), session = SessionState.TRANSMITTING, connecting = false, status = state.webcam?.let { "Usando ${it.displayName}." } ?: "Recibiendo vídeo local cifrado."); publish()
     }
     /** The only way an image reaches the window and the other applications. */
     private fun show(rgba: ByteArray, rotation: Int) {
@@ -368,27 +389,30 @@ class DesktopViewModel(
     fun eraseFaces() = faceWatch.eraseAll()
     @Synchronized override fun onClosed(id: Long, reason: String) {
         if (id != generation) return
-        log.add("Conexión USB cerrada: $reason")
+        log.add(if (state.webcam == null) "Conexión USB cerrada: $reason" else "Webcam cerrada: $reason")
         generation++
         permitted = false; peer = null; stopAudio(); faceWatch.sessionEnded()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
-        state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else usbErrorMessage(reason), connecting = false, authorization = null, qrPayload = "", rgba = null); publish()
+        state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else if (state.webcam != null) reason else usbErrorMessage(reason), connecting = false, authorization = null, qrPayload = "", rgba = null); publish()
     }
     private fun fail(reason: String) {
-        generation++; permitted = false; peer = null; stopAudio(); faceWatch.sessionEnded(); usbHost.close(); tickets.invalidate()
+        generation++; permitted = false; peer = null; stopAudio(); faceWatch.sessionEnded(); source.close(); tickets.invalidate()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         state = state.copy(session = SessionState.FAILED, connecting = false, authorization = null, qrPayload = "", rgba = null, status = reason)
         publish()
     }
     @Synchronized fun disconnect() {
-        runCatching { usbHost.send(ProtocolFrame(FrameType.STOP)) }
+        val phone = source === usbHost
+        if (phone) runCatching { usbHost.send(ProtocolFrame(FrameType.STOP)) }
         val current = generation
         permitted = false; stopAudio(); faceWatch.sessionEnded(); usbHost.authorizeVideo(false)
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
-        state = state.copy(session = SessionState.DISCONNECTED, connecting = false, authorization = null, qrPayload = "", rgba = null, status = "Desconectado.")
-        timer.schedule({ synchronized(this) { if (generation == current) { generation++; usbHost.close() } } }, 150, TimeUnit.MILLISECONDS)
+        state = state.copy(session = SessionState.DISCONNECTED, connecting = false, authorization = null, qrPayload = "", rgba = null, status = if (phone) "Desconectado." else "Webcam apagada.")
+        // The phone needs a moment to receive the stop; a webcam is turned off at once.
+        if (!phone) { generation++; runCatching { source.close() } }
+        else timer.schedule({ synchronized(this) { if (generation == current) { generation++; usbHost.close() } } }, 150, TimeUnit.MILLISECONDS)
         publish()
     }
     @Synchronized fun forget(id: String) {
@@ -400,7 +424,7 @@ class DesktopViewModel(
         } catch (_: Exception) { state = state.copy(status = "No se pudo guardar la revocación. El teléfono sigue vinculado; vuelve a pulsar Olvidar.") }
         publish()
     }
-    @Synchronized fun selectMode(mode: ConnectionMode) { disconnect(); state = state.copy(selectedMode = mode); if (mode == ConnectionMode.UVC_WEBCAM) refreshUvc() else publish() }
+    @Synchronized fun selectMode(mode: ConnectionMode) { disconnect(); state = state.copy(selectedMode = mode, webcam = null); if (mode == ConnectionMode.UVC_WEBCAM) refreshUvc() else publish() }
     @Synchronized fun refreshUvc() {
         if (disposed) return
         val id = ++uvcGeneration
@@ -446,15 +470,16 @@ class DesktopViewModel(
         observers.toList().forEach { it(state) }
     }
     internal companion object {
+        const val WEBCAM_START_MILLIS = 12_000L
         const val STALL_NANOS = 3_000_000_000L
-        const val BLUR_WAITING = "El fondo se desenfocará en cuanto llegue la imagen del teléfono."
+        const val BLUR_WAITING = "El fondo se desenfocará en cuanto llegue la imagen."
         const val BLUR_ACTIVE = "Fondo desenfocado. Lo ven así las aplicaciones que usan la cámara FaroLink."
         const val BLUR_WHOLE = "No se pudo separar a la persona. Se desenfoca toda la imagen para no mostrar el lugar real; FaroLink volverá a intentarlo cada pocos segundos."
         const val BLUR_BLANK = "No se pudo ocultar el fondo. La imagen no se muestra para no enseñar el lugar real."
-        const val IMAGE_WAITING = "Tu imagen aparecerá detrás de ti en cuanto llegue el vídeo del teléfono."
+        const val IMAGE_WAITING = "Tu imagen aparecerá detrás de ti en cuanto llegue el vídeo."
         const val IMAGE_ACTIVE = "Tu imagen sustituye el lugar real. Lo ven así las aplicaciones que usan la cámara FaroLink."
         const val IMAGE_WHOLE = "No se pudo separar a la persona. Solo se muestra tu imagen, para no enseñar el lugar real; FaroLink volverá a intentarlo cada pocos segundos."
         const val PICTURE_LOST = "No se pudo abrir la imagen guardada, así que se desenfoca el fondo. Elige otra imagen."
     }
-    @Synchronized override fun close() { disposed = true; background?.close(); background = null; faceWatch.close(); stopAudio(); disableVirtualCamera(); generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
+    @Synchronized override fun close() { disposed = true; background?.close(); background = null; faceWatch.close(); stopAudio(); disableVirtualCamera(); generation++; permitted = false; source.close(); timer.shutdownNow() }
 }
