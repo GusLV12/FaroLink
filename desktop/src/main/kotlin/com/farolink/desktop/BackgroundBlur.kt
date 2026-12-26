@@ -36,6 +36,7 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
     private val mask = IntArray(CELLS)
     private val sums = IntArray(CELLS)
     private val refiner = EdgeRefiner(N)
+    private val people = ConfirmedPeople()
     /** Whether the last image missed a large part of the person. It ends later than it starts, so that part does not blink. */
     private var close = false
     /** The size and rotation of the frame that [person] belongs to, or null when there is nothing to compare the next one with. */
@@ -45,7 +46,8 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
     private var filledFor = Triple(0, 0, 0)
     private val helper = Executors.newFixedThreadPool(HELPERS) { Thread(it, "farolink-background-rows").apply { isDaemon = true } }
 
-    fun apply(frame: ByteArray, rotation: Int, segmenter: PersonSegmenter): ByteArray {
+    /** [faces] are those of the newest look at the image, or null when nobody looks for them; then only the model decides. */
+    fun apply(frame: ByteArray, rotation: Int, segmenter: PersonSegmenter, faces: List<FaceMark>? = null): ByteArray {
         val size = FrameSize.of(frame)
         val turned = rotation == 90 || rotation == 270
         val width = if (turned) size.height else size.width; val height = if (turned) size.width else size.height
@@ -70,10 +72,11 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
         }
         if (main.size > 1) dropLoose()
         if (further != null) fillMissing(extra.first(), width, height)
+        guide(frame, size)
+        if (faces == null) people.forget() else people.keep(upright, faces) { val cell = sensorCell(it % N, it / N, rotation); (refiner.guide[0][cell] + refiner.guide[1][cell] + refiner.guide[2][cell]) / 3 }
         for (v in 0 until N) for (u in 0 until N) answer[sensorCell(u, v, rotation)] = upright[v * N + u]
         steady(Triple(size.width, size.height, rotation))
         round()
-        guide(frame, size)
         refiner.refine(person, mask)
         return compose(frame, size, rotation)
     }

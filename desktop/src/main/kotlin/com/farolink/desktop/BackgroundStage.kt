@@ -8,6 +8,8 @@ internal class BackgroundStage(
     private val open: () -> PersonSegmenter,
     private val retryMillis: Long = 5_000,
     private val picture: BackgroundPicture? = null,
+    /** Where the faces are now, or null while nobody looks for them. */
+    private val faces: () -> List<FaceMark>? = { null },
     private val onFrame: (BackgroundStage, Result) -> Unit,
 ) : AutoCloseable {
     /** [rgba] is null when the image could not even be hidden. [recognized] is false when the whole image was hidden, and [problem] says why. */
@@ -40,7 +42,7 @@ internal class BackgroundStage(
                 } ?: break
                 // One failure may be momentary. The model is opened again after a pause; meanwhile the whole image is hidden.
                 if (segmenter == null && System.nanoTime() - failedAt >= retryMillis * 1_000_000) { segmenter = attempt(open); failedAt = System.nanoTime() }
-                val recognized = segmenter?.let { active -> attempt { blur.apply(frame.rgba, frame.rotation, active) } }
+                val recognized = segmenter?.let { active -> attempt { blur.apply(frame.rgba, frame.rotation, active, faces()) } }
                 if (recognized == null && segmenter != null) { attempt(segmenter::close); segmenter = null; failedAt = System.nanoTime() }
                 if (recognized != null) problem = ""
                 val result = recognized ?: attempt { blur.hide(frame.rgba, frame.rotation) }

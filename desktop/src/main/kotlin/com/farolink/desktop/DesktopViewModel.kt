@@ -357,7 +357,7 @@ class DesktopViewModel(
         val enabled = mode != BackgroundMode.REAL
         backgroundMode = mode
         background?.close(); backgroundRate.reset()
-        background = if (enabled) BackgroundStage(segmenter, picture = if (mode == BackgroundMode.IMAGE) state.backgroundPicture else null, onFrame = ::onBackground) else null
+        background = if (enabled) BackgroundStage(segmenter, picture = if (mode == BackgroundMode.IMAGE) state.backgroundPicture else null, faces = { faceWatch.state.run { if (enabled && faces != null) marks else null } }, onFrame = ::onBackground) else null
         // The last image still shows the room, and the virtual camera would keep repeating it for a second.
         if (enabled) { if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }; state = state.copy(rgba = null) }
         state = state.copy(backgroundBlur = mode == BackgroundMode.BLUR, backgroundImage = mode == BackgroundMode.IMAGE, backgroundFps = 0.0,

@@ -188,6 +188,16 @@ class BackgroundBlurTest {
         }
     }
 
+    @Test fun `while faces are looked for only a shape with a face stays, in every orientation`() {
+        // The model takes both sides of the upright image for people; the face is on the left.
+        for (rotation in listOf(0, 90, 180, 270)) for (faces in listOf(null, emptyList(), listOf(FaceMark(.15f, .2f, .1f, .2f, null)))) BackgroundBlur(black()).use { blur ->
+            val frame = testFrame(768, 768) { _, _ -> 0x808080 }
+            val result = blur.apply(frame, rotation, FakeSegmenter { _, mask -> for (i in mask.indices) mask[i] = if (i % size !in 80 until 112) 255 else 0 }, faces)
+            fun shown(u: Int): Boolean { val cell = BackgroundBlur.sensorCell(u, 96, rotation); return pixel(result, cell % size * 4 + 2, cell / size * 4 + 2, 768) == 0x808080FF.toInt() }
+            assertEquals("$rotation $faces", faces == null || faces.isNotEmpty(), shown(40)); assertEquals("$rotation $faces", faces == null, shown(150))
+        }
+    }
+
     @Test fun `hiding removes the detail and keeps a plain colour`() = BackgroundBlur().use { blur ->
         val hidden = blur.hide(detailedFrame())
         for (y in 0 until 48) for (x in 0 until 64) assertTrue((pixel(hidden, x, y) ushr 24) in 90..165)
