@@ -42,12 +42,23 @@ class FreshSessionTransportTest {
         assertEquals("STREAM_STARTED", connect(listOf(old(65_536), old(16_384), byteArrayOf(0x16), old(700))))
         assertEquals("STREAM_STARTED", connect(listOf(old(16_384)), joined = true))
     }
+    /** The greeting of a phone that gave up before Desktop answered. */
+    private fun abandonedGreeting(): ByteArray {
+        val sent = LinkedBlockingQueue<ByteArray>()
+        val client = SecureChannel(Cable(LinkedBlockingQueue(), sent), TlsEngines.create(phone.tls, true, KeyFingerprints.sha256(desktop.publicKey)))
+        val thread = Thread { try { client.run({}) {} } catch (_: Exception) { } }.also { it.isDaemon = true; it.start() }
+        try { return sent.poll(10, TimeUnit.SECONDS)!! } finally { client.close(); thread.join(2_000) }
+    }
+    @Test fun `the greetings of attempts that expired are not answered`() {
+        assertEquals("STREAM_STARTED", connect(listOf(abandonedGreeting())))
+        assertEquals("STREAM_STARTED", connect(listOf(old(700), abandonedGreeting(), abandonedGreeting())))
+    }
     @Test fun `a greeting split between reads arrives whole and in order`() {
         val greeting = byteArrayOf(0x16, 3, 1, 0, 8, 1, 0, 0, 4, 3, 3, 7, 9)
         for (cut in 1 until greeting.size) {
             val reads = LinkedBlockingQueue(listOf(old(40) + greeting.copyOf(cut), greeting.copyOfRange(cut, greeting.size), byteArrayOf(5)))
             val transport = FreshSessionTransport(Cable(reads, LinkedBlockingQueue())); val buffer = ByteArray(64); var received = ByteArray(0)
-            repeat(6) { received += buffer.copyOf(transport.read(buffer)) }
+            repeat(60) { if (received.size <= greeting.size) received += buffer.copyOf(transport.read(buffer)) }
             assertArrayEquals("$cut", greeting + 5, received)
         }
     }
