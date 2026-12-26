@@ -13,8 +13,8 @@ android {
         applicationId = "com.farolink.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 30
-        versionName = "0.2.28"
+        versionCode = 33
+        versionName = "0.2.31"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
