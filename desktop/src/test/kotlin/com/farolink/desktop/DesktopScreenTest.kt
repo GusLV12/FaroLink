@@ -67,7 +67,7 @@ class DesktopScreenTest {
         val on = DesktopUiState(backgroundBlur = true, backgroundStatus = DesktopViewModel.BLUR_ACTIVE)
         assertEquals(DesktopViewModel.BLUR_ACTIVE, blurDetail(on.copy(session = SessionState.TRANSMITTING)))
         assertEquals(DesktopViewModel.BLUR_WAITING, blurDetail(on.copy(session = SessionState.DISCONNECTED)))
-        assertTrue("mira a la cámara" in blurDetail(on.copy(session = SessionState.TRANSMITTING, faces = FaceUiState(enabled = true, faces = 0))))
+        assertTrue("mira a la cámara" in blurDetail(on.copy(session = SessionState.TRANSMITTING, backgroundNobody = true)))
     }
 
     @Test fun `the chosen picture is shown and can be turned off`() {

@@ -8,12 +8,12 @@ internal class BackgroundStage(
     private val open: () -> PersonSegmenter,
     private val retryMillis: Long = 5_000,
     private val picture: BackgroundPicture? = null,
-    /** Where the faces are now, or null while nobody looks for them. */
-    private val faces: () -> List<FaceMark>? = { null },
+    /** Where the faces are in this image and rotation, or null when they cannot be looked for. */
+    private val faces: (ByteArray, Int) -> List<FaceMark>? = { _, _ -> null },
     private val onFrame: (BackgroundStage, Result) -> Unit,
 ) : AutoCloseable {
-    /** [rgba] is null when the image could not even be hidden. [recognized] is false when the whole image was hidden, and [problem] says why. */
-    class Result(val session: Long, val rgba: ByteArray?, val rotation: Int, val recognized: Boolean, val problem: String)
+    /** [rgba] is null when the image could not even be hidden. [recognized] is false when the whole image was hidden, and [problem] says why. [nobody]: no face was seen, so nobody is shown. */
+    class Result(val session: Long, val rgba: ByteArray?, val rotation: Int, val recognized: Boolean, val problem: String, val nobody: Boolean = false)
     private class Frame(val session: Long, val rgba: ByteArray, val rotation: Int)
 
     private val lock = Object()
@@ -42,11 +42,11 @@ internal class BackgroundStage(
                 } ?: break
                 // One failure may be momentary. The model is opened again after a pause; meanwhile the whole image is hidden.
                 if (segmenter == null && System.nanoTime() - failedAt >= retryMillis * 1_000_000) { segmenter = attempt(open); failedAt = System.nanoTime() }
-                val recognized = segmenter?.let { active -> attempt { blur.apply(frame.rgba, frame.rotation, active, faces()) } }
+                val recognized = segmenter?.let { active -> attempt { blur.apply(frame.rgba, frame.rotation, active, faces(frame.rgba, frame.rotation)) } }
                 if (recognized == null && segmenter != null) { attempt(segmenter::close); segmenter = null; failedAt = System.nanoTime() }
                 if (recognized != null) problem = ""
                 val result = recognized ?: attempt { blur.hide(frame.rgba, frame.rotation) }
-                attempt { onFrame(this, Result(frame.session, result, frame.rotation, recognized != null, problem)) }
+                attempt { onFrame(this, Result(frame.session, result, frame.rotation, recognized != null, problem, recognized != null && blur.nobody)) }
             }
         } finally { segmenter?.let { attempt(it::close) }; blur.close() }
     }

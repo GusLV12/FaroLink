@@ -24,6 +24,8 @@ data class DesktopUiState(
     /** At most one of the two is on. */
     val backgroundBlur: Boolean = false, val backgroundImage: Boolean = false,
     val backgroundPicture: BackgroundPicture? = null, val pictureBusy: Boolean = false, val pictureProblem: String = "",
+    /** Whether the background waits for a face to show someone. */
+    val backgroundNobody: Boolean = false,
     val backgroundStatus: String = "", val backgroundFps: Double = 0.0,
     val faces: FaceUiState = FaceUiState(),
 )
@@ -37,6 +39,7 @@ class DesktopViewModel(
     private val segmenter: () -> PersonSegmenter = { throw UnsupportedOperationException("Fondo no disponible") },
     faceReader: () -> FaceReader = { throw UnsupportedOperationException("Rostros no disponibles") },
     faceVault: FaceVault = UnavailableFaceVault,
+    private val faceFinder: () -> FaceFinder = { throw UnsupportedOperationException("Rostros no disponibles") },
     private val backgroundChoice: BackgroundChoice = ForgottenBackgroundChoice,
     private val pictures: BackgroundPictures = NoBackgroundPictures,
     private val clock: () -> Long = System::nanoTime,
@@ -47,6 +50,7 @@ class DesktopViewModel(
     private val receivedStatistics = VideoStatisticsMeter()
     private val backgroundRate = FrameRateMeter()
     private var background: BackgroundStage? = null
+    private var backgroundFaces: BackgroundFaces? = null
     private var backgroundMode = BackgroundMode.REAL
     private var backgroundRestored = false
     private var pictureGeneration = 0L
@@ -356,11 +360,13 @@ class DesktopViewModel(
     private fun switchBackground(mode: BackgroundMode) {
         val enabled = mode != BackgroundMode.REAL
         backgroundMode = mode
-        background?.close(); backgroundRate.reset()
-        background = if (enabled) BackgroundStage(segmenter, picture = if (mode == BackgroundMode.IMAGE) state.backgroundPicture else null, faces = { faceWatch.state.run { if (enabled && faces != null) marks else null } }, onFrame = ::onBackground) else null
+        background?.close(); backgroundFaces?.close(); backgroundRate.reset()
+        val finder = if (enabled) BackgroundFaces(faceFinder, log = log::add) else null
+        backgroundFaces = finder
+        background = if (enabled) BackgroundStage(segmenter, picture = if (mode == BackgroundMode.IMAGE) state.backgroundPicture else null, faces = { rgba, rotation -> faceWatch.state.run { if (this.enabled && faces != null) marks else null } ?: finder?.near(rgba, rotation) }, onFrame = ::onBackground) else null
         // The last image still shows the room, and the virtual camera would keep repeating it for a second.
         if (enabled) { if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }; state = state.copy(rgba = null) }
-        state = state.copy(backgroundBlur = mode == BackgroundMode.BLUR, backgroundImage = mode == BackgroundMode.IMAGE, backgroundFps = 0.0,
+        state = state.copy(backgroundBlur = mode == BackgroundMode.BLUR, backgroundImage = mode == BackgroundMode.IMAGE, backgroundFps = 0.0, backgroundNobody = false,
             backgroundStatus = when (mode) { BackgroundMode.REAL -> ""; BackgroundMode.BLUR -> BLUR_WAITING; BackgroundMode.IMAGE -> IMAGE_WAITING })
     }
     @Synchronized private fun onBackground(stage: BackgroundStage, result: BackgroundStage.Result) {
@@ -373,6 +379,7 @@ class DesktopViewModel(
             val now = clock(); backgroundRate.mark(now)
             state = state.copy(backgroundFps = backgroundRate.rate(now))
         }
+        state = state.copy(backgroundNobody = result.nobody)
         val image = backgroundMode == BackgroundMode.IMAGE
         val status = when { result.rgba == null -> BLUR_BLANK; result.recognized -> if (image) IMAGE_ACTIVE else BLUR_ACTIVE; else -> if (image) IMAGE_WHOLE else BLUR_WHOLE }
         if (status != state.backgroundStatus) { if (!result.recognized) log.add("Fondo: $status Causa: ${result.problem}"); state = state.copy(backgroundStatus = status) }
@@ -481,5 +488,5 @@ class DesktopViewModel(
         const val IMAGE_WHOLE = "No se pudo separar a la persona. Solo se muestra tu imagen, para no enseñar el lugar real; FaroLink volverá a intentarlo cada pocos segundos."
         const val PICTURE_LOST = "No se pudo abrir la imagen guardada, así que se desenfoca el fondo. Elige otra imagen."
     }
-    @Synchronized override fun close() { disposed = true; background?.close(); background = null; faceWatch.close(); stopAudio(); disableVirtualCamera(); generation++; permitted = false; source.close(); timer.shutdownNow() }
+    @Synchronized override fun close() { disposed = true; background?.close(); background = null; backgroundFaces?.close(); faceWatch.close(); stopAudio(); disableVirtualCamera(); generation++; permitted = false; source.close(); timer.shutdownNow() }
 }

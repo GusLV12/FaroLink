@@ -29,11 +29,11 @@ import com.farolink.desktop.usb.NativePictureDialog
 import com.farolink.protocol.SessionState
 
 /** What the blur switch says. Without a session nothing is being blurred, whatever the last image was. */
-/** While faces are looked for, a person appears only once theirs was seen. Without this hint it would look like a failure. */
+/** A person appears only once their face was seen. Without this hint it would look like a failure. */
 private fun runningDetail(state: DesktopUiState): String =
-    if (state.faces.enabled && state.faces.faces == 0) "${state.backgroundStatus} Si no apareces, mira a la cámara: con los rostros activos solo se muestra a quien tenga la cara a la vista o la haya mostrado antes." else state.backgroundStatus
+    if (state.backgroundNobody) "${state.backgroundStatus} Para aparecer, mira a la cámara: solo se muestra a quien haya enseñado la cara." else state.backgroundStatus
 internal fun blurDetail(state: DesktopUiState): String = when {
-    !state.backgroundBlur -> "Oculta el lugar en la cámara FaroLink. Los vídeos grabados en el teléfono conservan el fondo real."
+    !state.backgroundBlur -> "Oculta el lugar en la cámara FaroLink. Busca caras para saber quién es una persona, sin reconocerlas. Los vídeos grabados en el teléfono conservan el fondo real."
     state.session != SessionState.TRANSMITTING -> DesktopViewModel.BLUR_WAITING
     else -> runningDetail(state)
 }

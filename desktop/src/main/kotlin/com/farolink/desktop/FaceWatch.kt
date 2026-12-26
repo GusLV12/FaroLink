@@ -238,13 +238,11 @@ internal class FaceWatch(
         } finally { runCatching { reader?.close() } }
     }
 
-    private fun mark(face: Face, image: UprightImage, name: String?) = FaceMark(face.left / image.width, face.top / image.height, face.width / image.width, face.height / image.height, name)
-
     /** Each face keeps the name of the mark that was where it is now; one that has just appeared has none yet. */
     private fun follow(faces: List<Face>, image: UprightImage) {
         val before = marks.toMutableList()
         marks = faces.sortedBy { it.left }.map { face ->
-            val now = mark(face, image, null)
+            val now = face.mark(image)
             val last = before.maxByOrNull { overlap(it, now) }?.takeIf { overlap(it, now) > .3f }
             if (last != null) before.remove(last)
             now.copy(name = last?.name)
@@ -263,7 +261,7 @@ internal class FaceWatch(
         val open = presence.present()
         val names = register.people.associate { it.id to it.name }
         // A name appears once several looks agree, as in the summary; until then nothing is said about that face.
-        marks = faces.sortedBy { it.left }.map { face -> val id = who[face]; mark(face, image, if (id != null) names[id].takeIf { id in open } else if (people.isEmpty() || face !in templates) null else "") }
+        marks = faces.sortedBy { it.left }.map { face -> val id = who[face]; face.mark(image, if (id != null) names[id].takeIf { id in open } else if (people.isEmpty() || face !in templates) null else "") }
         val news = visits.any { visit -> register.visits.none { it.person == visit.person && it.entered == visit.entered } || open[visit.person] != visit.entered }
         // After a failure it waits a minute, or it would try and log it with every image.
         if (unsaved.isNotEmpty()) keep(visits)

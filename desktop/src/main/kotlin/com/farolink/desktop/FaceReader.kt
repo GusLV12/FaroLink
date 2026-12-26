@@ -10,9 +10,13 @@ import kotlin.math.sqrt
 /** One face in the upright image, in its pixels. [points]: eye, eye, tip of the nose and both corners of the mouth, as x and y. */
 class Face(val left: Float, val top: Float, val width: Float, val height: Float, val score: Float, val points: FloatArray)
 
+internal fun Face.mark(image: UprightImage, name: String? = null) = FaceMark(left / image.width, top / image.height, width / image.width, height / image.height, name)
+
+/** Only says where there are faces, not whose. */
+interface FaceFinder : AutoCloseable { fun find(image: UprightImage): List<Face> }
+
 /** Finds faces and turns one into numbers that can be compared. Those numbers identify a person: treat them as biometric data. */
-interface FaceReader : AutoCloseable {
-    fun find(image: UprightImage): List<Face>
+interface FaceReader : FaceFinder {
     fun template(image: UprightImage, face: Face): FloatArray
 }
 
