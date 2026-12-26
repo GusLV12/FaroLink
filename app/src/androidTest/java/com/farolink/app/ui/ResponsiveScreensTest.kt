@@ -1,10 +1,13 @@
 package com.farolink.app.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -14,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -21,6 +25,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.farolink.app.AudioMode
 import com.farolink.app.CameraFacing
+import com.farolink.app.LinkedPc
 import com.farolink.app.RecordingAudio
 import com.farolink.app.RecordingPhase
 import com.farolink.protocol.AudioDevice
@@ -114,13 +119,33 @@ class ResponsiveScreensTest {
 
     @Test fun forgettingThePcAsksFirst() {
         var forgotten = 0
-        compose.setContent { FaroLinkTheme { ForgetPcButton { forgotten++ } } }
+        compose.setContent { FaroLinkTheme { ForgetPcButton("PC 1") { forgotten++ } } }
         compose.onNodeWithText("Olvidar PC").performClick()
         compose.onNodeWithText("Cancelar").performClick()
         compose.runOnIdle { assertEquals(0, forgotten) }
         compose.onNodeWithText("Olvidar PC").performClick()
         compose.onNodeWithText("Olvidar").performClick()
         compose.runOnIdle { assertEquals(1, forgotten) }
+    }
+
+    @Test fun eachLinkedPcHasItsOwnActions() {
+        val home = LinkedPc("a".repeat(64), "Casa")
+        val lab = LinkedPc("b".repeat(64), "Oficina")
+        val done = mutableListOf<String>()
+        compose.setContent {
+            FaroLinkTheme {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    LinkedPcList(listOf(home, lab), { done += "connect $it" }, { pin, name -> done += "rename $pin $name" }, { done += "forget $it" })
+                }
+            }
+        }
+        compose.onNodeWithText("Reconectar con Oficina").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("Cambiar nombre de Casa").performScrollTo().performClick()
+        compose.onNodeWithText("Guardar").performClick()
+        compose.onNodeWithContentDescription("Olvidar Oficina").performScrollTo().performClick()
+        compose.onNodeWithText("¿Olvidar Oficina?").assertIsDisplayed()
+        compose.onNodeWithText("Olvidar").performClick()
+        compose.runOnIdle { assertEquals(listOf("connect ${lab.pin}", "rename ${home.pin} Casa", "forget ${lab.pin}"), done) }
     }
 
     @Test fun profilePickerOffersOnlyDetectedProfiles() {

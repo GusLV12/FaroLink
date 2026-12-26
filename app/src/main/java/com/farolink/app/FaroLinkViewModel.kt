@@ -35,7 +35,7 @@ data class AndroidUiState(
     val settingsVisible: Boolean = false, val cameraFacing: CameraFacing = CameraFacing.BACK,
     val microphoneEnabled: Boolean = false, val deviceName: String = Build.MODEL,
     val fingerprint: String? = null, val confirmFingerprint: Boolean = false,
-    val pairedFingerprint: String? = null, val encodedFrames: Long = 0, val capturedFps: Double = 0.0, val encodedFps: Double = 0.0, val sentFps: Double = 0.0, val sessionId: Long = 0,
+    val linkedPcs: List<LinkedPc> = emptyList(), val encodedFrames: Long = 0, val capturedFps: Double = 0.0, val encodedFps: Double = 0.0, val sentFps: Double = 0.0, val sessionId: Long = 0,
     val profiles: List<VideoProfile> = emptyList(), val selectedProfile: VideoProfile = VideoProfile.DEFAULT,
     val profilePending: Boolean = false, val profileStatus: String = "Consultando capacidades…",
     val zoomRatio: Float = 1f, val zoomMin: Float = 1f, val zoomMax: Float = 1f,
@@ -48,8 +48,12 @@ private const val START_TIMEOUT_MS = 6_000L
 
 class FaroLinkViewModel(application: Application) : AndroidViewModel(application) {
     private val preferences = application.getSharedPreferences("farolink-pairs", 0)
-    private val state = MutableStateFlow(AndroidUiState(pairedFingerprint = preferences.getString("pc-pin", null), deviceName = preferences.getString("name", Build.MODEL) ?: Build.MODEL))
+    private val state = MutableStateFlow(AndroidUiState(linkedPcs = loadPcs(), deviceName = preferences.getString("name", Build.MODEL) ?: Build.MODEL))
     val uiState: StateFlow<AndroidUiState> = state
+    private fun loadPcs() = LinkedPcs.load(preferences.getString("pcs", null), preferences.getString("pc-pin", null), preferences.getString("pc-key", null))
+    /** The single PC of older versions is removed in the same write that saves the list. */
+    private fun savePcs(pcs: List<LinkedPc>): Boolean =
+        preferences.edit().putString("pcs", LinkedPcs.encode(pcs)).remove("pc-pin").remove("pc-key").commit()
     private val connection = AndroidConnection(application)
     private val captureRate = FrameRateMeter()
     private val encodeRate = FrameRateMeter()
@@ -482,11 +486,22 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         update { it.copy(confirmFingerprint = false) }
         connect(candidate.desktopFingerprint, candidate)
     }
-    fun reconnect() {
-        val pin = preferences.getString("pc-pin", null) ?: return
+    /** Only the chosen PC can answer: the connection accepts no other fingerprint. */
+    fun reconnect(pin: String) {
+        if (state.value.linkedPcs.none { it.pin == pin }) return
         stop(); connect(pin, null)
     }
-    fun forgetPc() { stop(); preferences.edit().remove("pc-pin").remove("pc-key").apply(); update { it.copy(pairedFingerprint = null) } }
+    @Synchronized fun renamePc(pin: String, name: String) {
+        val pcs = LinkedPcs.rename(state.value.linkedPcs, pin, name)
+        if (savePcs(pcs)) update { it.copy(linkedPcs = pcs) }
+    }
+    /** Ends the session only when it belongs to the PC being forgotten. */
+    @Synchronized fun forgetPc(pin: String) {
+        if (state.value.fingerprint == pin) stop()
+        val pcs = LinkedPcs.forget(state.value.linkedPcs, pin)
+        if (savePcs(pcs)) update { it.copy(linkedPcs = pcs) }
+        else update { it.copy(message = "No se pudo olvidar la PC. Inténtalo otra vez.") }
+    }
     @Synchronized private fun connect(pin: String, proof: PairingTicket?) {
         val id = attempt.incrementAndGet()
         var peerKey: ByteArray? = null
@@ -500,8 +515,9 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
                     FrameType.PAIRED -> {
                         val key = peerKey ?: throw ProtocolViolation("PC sin identidad autenticada")
                         check(KeyFingerprints.sha256(key) == pin)
-                        check(preferences.edit().putString("pc-pin", pin).putString("pc-key", java.util.Base64.getEncoder().encodeToString(key)).commit()) { "No se pudo guardar el vínculo" }
-                        update { it.copy(pairedFingerprint = pin) }; ticket = null
+                        val pcs = LinkedPcs.link(state.value.linkedPcs, pin, java.util.Base64.getEncoder().encodeToString(key))
+                        check(savePcs(pcs)) { "No se pudo guardar el vínculo" }
+                        update { it.copy(linkedPcs = pcs) }; ticket = null
                     }
                     FrameType.AUTHORIZATION_RESULT -> {
                         if (frame.payload.size != 1 || frame.payload[0].toInt() !in 0..1 || permitted) throw ProtocolViolation("Autorización inválida")
