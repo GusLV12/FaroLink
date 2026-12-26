@@ -29,6 +29,7 @@ import com.farolink.app.LinkedPc
 import com.farolink.app.RecordingAudio
 import com.farolink.app.RecordingPhase
 import com.farolink.protocol.AudioDevice
+import com.farolink.protocol.SessionState
 import com.farolink.protocol.UvcCompatibility
 import com.farolink.protocol.VideoProfile
 import org.junit.Assert.assertEquals
@@ -146,6 +147,22 @@ class ResponsiveScreensTest {
         compose.onNodeWithText("¿Olvidar Oficina?").assertIsDisplayed()
         compose.onNodeWithText("Olvidar").performClick()
         compose.runOnIdle { assertEquals(listOf("connect ${lab.pin}", "rename ${home.pin} Casa", "forget ${lab.pin}"), done) }
+    }
+
+    @Test fun startScreenBlocksNewAttemptsWhileConnecting() {
+        val home = LinkedPc("a".repeat(64), "Casa")
+        var cancelled = false
+        compose.setContent {
+            FaroLinkTheme {
+                Box(Modifier.width(320.dp).height(480.dp)) {
+                    StartScreen(SessionState.AWAITING_APPROVAL, "Esperando", home.pin, listOf(home), CameraFacing.BACK, StartActions({}, { _, _ -> }, {}, {}, { cancelled = true }, {})) {}
+                }
+            }
+        }
+        compose.onNodeWithText("Conectando con Casa").assertIsDisplayed()
+        compose.onNodeWithText("Reconectar con PC vinculada").performScrollTo().assertIsNotEnabled()
+        compose.onNodeWithText("Cancelar conexión").performScrollTo().performClick()
+        compose.runOnIdle { assertTrue(cancelled) }
     }
 
     @Test fun profilePickerOffersOnlyDetectedProfiles() {

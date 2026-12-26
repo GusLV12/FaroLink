@@ -10,12 +10,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Button
@@ -38,18 +36,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.annotation.DrawableRes
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -59,7 +54,6 @@ import com.farolink.app.R
 import com.farolink.app.AudioMode
 import com.farolink.app.FaroLinkViewModel
 import com.farolink.app.LinkedPc
-import com.farolink.app.LinkedPcs
 import com.farolink.protocol.SessionReducer
 import com.farolink.protocol.SessionState
 import com.farolink.protocol.UvcCompatibility
@@ -88,8 +82,8 @@ fun FaroLinkAndroidApp(viewModel: FaroLinkViewModel = viewModel()) {
         Scaffold(
             topBar = {
                 if (!live) TopAppBar(
-                    title = { Column { Text("FaroLink ${com.farolink.protocol.BuildInfo.VERSION}", fontWeight = FontWeight.SemiBold); Text(com.farolink.protocol.BuildInfo.ID, style = MaterialTheme.typography.labelSmall) } },
-                    actions = { OutlinedButton(onClick = { viewModel.showSettings(true) }) { ActionIcon(R.drawable.ic_action_settings); Text("Ajustes") } },
+                    title = { Text("FaroLink", fontWeight = FontWeight.SemiBold) },
+                    actions = { TextButton(onClick = { viewModel.showSettings(true) }) { ActionIcon(R.drawable.ic_action_settings); Text("Ajustes") } },
                     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 )
             },
@@ -155,87 +149,10 @@ private fun HomeScreen(
         StreamingScreen(session, message, sessionId, facing, model, onStop, modifier, capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, sentFps)
         return
     }
-    BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 12.dp)) {
-        val horizontal = maxWidth > maxHeight && maxWidth >= 480.dp
-        if (horizontal) {
-            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    HomeOverview(session, message, fingerprint)
-                }
-                Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HomeActions(session, linkedPcs, model, onConnect, onStop, profiles, selectedProfile, profilePending, profileStatus)
-                }
-            }
-        } else {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                HomeOverview(session, message, fingerprint)
-                HomeActions(session, linkedPcs, model, onConnect, onStop, profiles, selectedProfile, profilePending, profileStatus)
-            }
-        }
+    StartScreen(session, message, fingerprint, linkedPcs, facing,
+        StartActions(model::reconnect, model::renamePc, model::forgetPc, onConnect, onStop, model::setFacing), modifier) {
+        ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles)
     }
-}
-
-@Composable
-private fun HomeOverview(session: SessionState, message: String, fingerprint: String?) {
-    Text("Cámara privada, sin red.", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-    Text("Conecta por USB. La cámara solo se activa cuando la PC lo permite.", style = MaterialTheme.typography.bodyMedium)
-    StatusCard(session, message, fingerprint)
-}
-
-@Composable
-private fun HomeActions(session: SessionState, linkedPcs: List<LinkedPc>, model: FaroLinkViewModel, onConnect: () -> Unit, onStop: () -> Unit, profiles: List<VideoProfile>, selectedProfile: VideoProfile, profilePending: Boolean, profileStatus: String) {
-    ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles)
-    Button(onClick = onConnect, enabled = session in listOf(SessionState.UNPAIRED, SessionState.DISCONNECTED, SessionState.REJECTED, SessionState.FAILED), modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_usb); Text("Elegir modo de conexión") }
-    if (linkedPcs.isNotEmpty()) LinkedPcList(linkedPcs, model::reconnect, model::renamePc, model::forgetPc)
-    if (session != SessionState.UNPAIRED && session != SessionState.DISCONNECTED) {
-        OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_stop); Text("Detener transmisión") }
-    }
-}
-
-/** The fingerprint is shown because the name is only a label that the user can change. */
-@Composable
-internal fun LinkedPcList(pcs: List<LinkedPc>, onReconnect: (String) -> Unit, onRename: (String, String) -> Unit, onForget: (String) -> Unit) {
-    Text(if (pcs.size == 1) "PC vinculada" else "PC vinculadas (${pcs.size})", style = MaterialTheme.typography.titleMedium)
-    pcs.forEach { pc ->
-        key(pc.pin) {
-            Column(Modifier.fillMaxWidth()) {
-                OutlinedButton(onClick = { onReconnect(pc.pin) }, modifier = Modifier.fillMaxWidth()) { ActionIcon(R.drawable.ic_action_reconnect); Text(if (pcs.size == 1) "Reconectar con PC vinculada" else "Reconectar con ${pc.name}") }
-                Text("${pc.name} · Huella: ${pc.pin.chunked(4).take(3).joinToString(" ")}…", style = MaterialTheme.typography.bodySmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    RenamePcButton(pc.name) { onRename(pc.pin, it) }
-                    ForgetPcButton(pc.name) { onForget(pc.pin) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun RenamePcButton(name: String, onRename: (String) -> Unit) {
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var value by rememberSaveable(name) { mutableStateOf(name) }
-    TextButton(onClick = { value = name; editing = true }, modifier = Modifier.semantics { contentDescription = "Cambiar nombre de $name" }) { Text("Cambiar nombre") }
-    if (editing) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { editing = false },
-        title = { Text("Nombre de la PC") },
-        text = { OutlinedTextField(value = value, onValueChange = { value = it.take(LinkedPcs.MAX_NAME) }, label = { Text("Nombre") }, singleLine = true) },
-        confirmButton = { Button(onClick = { editing = false; onRename(value) }, enabled = value.isNotBlank()) { Text("Guardar") } },
-        dismissButton = { TextButton(onClick = { editing = false }) { Text("Cancelar") } },
-    )
-}
-
-/** Forgetting deletes the pairing, so it asks first, as Desktop does. */
-@Composable
-internal fun ForgetPcButton(name: String, onForget: () -> Unit) {
-    var asking by rememberSaveable { mutableStateOf(false) }
-    TextButton(onClick = { asking = true }, modifier = Modifier.semantics { contentDescription = "Olvidar $name" }) { Text("Olvidar PC") }
-    if (asking) androidx.compose.material3.AlertDialog(
-        onDismissRequest = { asking = false },
-        title = { Text("¿Olvidar $name?") },
-        text = { Text("Para volver a conectar este teléfono tendrás que escanear un QR nuevo.") },
-        confirmButton = { Button(onClick = { asking = false; onForget() }) { Text("Olvidar") } },
-        dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancelar") } },
-    )
 }
 
 @Composable
@@ -266,7 +183,7 @@ private fun StreamingScreen(
 }
 
 @Composable
-private fun ActionIcon(@DrawableRes icon: Int) {
+internal fun ActionIcon(@DrawableRes icon: Int) {
     Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
     Spacer(Modifier.width(8.dp))
 }
@@ -363,20 +280,6 @@ private fun UvcGuideScreen(compatibility: UvcCompatibility, onOpenSettings: () -
 }
 
 @Composable
-private fun StatusCard(session: SessionState, message: String, fingerprint: String?) {
-    val active = session == SessionState.TRANSMITTING
-    val container = if (active) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.primaryContainer
-    val content = if (active) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onPrimaryContainer
-    Card(colors = CardDefaults.cardColors(containerColor = container)) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AssistChip(onClick = {}, label = { Text(session.label()) })
-            Text(message, color = content, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            if (fingerprint != null) Text("Huella de PC: ${fingerprint.chunked(4).take(3).joinToString(" ")}…", color = content, style = MaterialTheme.typography.bodySmall)
-        }
-    }
-}
-
-@Composable
 private fun SettingsScreen(state: com.farolink.app.AndroidUiState, onClose: () -> Unit, onFacing: (CameraFacing) -> Unit, onDeviceName: (String) -> Unit) {
     var name by rememberSaveable { mutableStateOf(state.deviceName) }
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -394,21 +297,10 @@ private fun SettingsScreen(state: com.farolink.app.AndroidUiState, onClose: () -
         HorizontalDivider()
         OutlinedTextField(value = name, onValueChange = { name = it.take(48) }, label = { Text("Nombre del teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(onClick = { onDeviceName(name); onClose() }, modifier = Modifier.fillMaxWidth()) { Text("Guardar y volver") }
+        Text("FaroLink ${com.farolink.protocol.BuildInfo.VERSION} · ${com.farolink.protocol.BuildInfo.ID}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 /** True only while the camera image fills the screen, without another page over it. */
 internal val com.farolink.app.AndroidUiState.cameraScreenVisible: Boolean
     get() = SessionReducer.mayOpenCamera(session) && !modePickerVisible && !uvcNoticeVisible && !uvcGuideVisible && !scannerVisible && !settingsVisible
-
-private fun SessionState.label(): String = when (this) {
-    SessionState.UNPAIRED -> "Sin vincular"
-    SessionState.QR_VALIDATED -> "QR validado"
-    SessionState.USB_CONNECTED -> "USB conectado"
-    SessionState.AWAITING_APPROVAL -> "Esperando aprobación"
-    SessionState.APPROVED -> "Aprobado"
-    SessionState.REJECTED -> "Rechazado"
-    SessionState.TRANSMITTING -> "Transmitiendo"
-    SessionState.DISCONNECTED -> "Desconectado"
-    SessionState.FAILED -> "Error de seguridad"
-}
