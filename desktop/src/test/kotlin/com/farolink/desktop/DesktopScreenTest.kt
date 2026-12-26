@@ -68,6 +68,15 @@ class DesktopScreenTest {
         assertEquals(DesktopViewModel.BLUR_WAITING, blurDetail(on.copy(session = SessionState.DISCONNECTED)))
     }
 
+    @Test fun `the chosen picture is shown and can be turned off`() {
+        val picture = BackgroundPicture(java.awt.image.BufferedImage(16, 9, java.awt.image.BufferedImage.TYPE_INT_RGB))
+        show { it.copy(backgroundPicture = picture, backgroundImage = true) }
+        compose.onNodeWithText("Fondo con imagen").performScrollTo().assertIsOn()
+        compose.onNodeWithText("Desenfocar fondo").performScrollTo().assertIsOff()
+        compose.onNodeWithContentDescription("Imagen de fondo elegida").assertExists()
+        compose.onNodeWithText("Cambiar imagen").assertExists()
+    }
+
     @Test fun `each effect is a switch that tells its state`() {
         show { it.copy(virtualCameraEnabled = true) }
         compose.onNodeWithText("Cámara virtual").performScrollTo().assertIsOn()

@@ -160,10 +160,9 @@ class BackgroundBlurTest {
     @Test fun `the choice is remembered and a damaged file hides the room`() {
         val directory = Files.createTempDirectory("farolink-blur-test"); val file = directory.resolve("background-blur.txt")
         try {
-            val choice = FileBlurChoice(file); assertFalse(choice.read())
-            choice.write(true); assertTrue(FileBlurChoice(file).read())
-            choice.write(false); assertFalse(FileBlurChoice(file).read())
-            Files.write(file, byteArrayOf(-1, 0)); assertTrue(choice.read())
+            val choice = FileBackgroundChoice(file); assertEquals(BackgroundMode.REAL, choice.read())
+            for (mode in BackgroundMode.entries) { choice.write(mode); assertEquals(mode, FileBackgroundChoice(file).read()) }
+            Files.write(file, byteArrayOf(-1, 0)); assertEquals(BackgroundMode.BLUR, choice.read())
         } finally { Files.deleteIfExists(file); Files.deleteIfExists(directory) }
     }
 

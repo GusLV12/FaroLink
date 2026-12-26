@@ -19,7 +19,10 @@ data class DesktopUiState(
     val virtualCameraEnabled: Boolean = false, val virtualCameraBusy: Boolean = false,
     val virtualCameraStatus: String = "Cámara virtual desactivada.",
     val audioInUse: String = "",
-    val backgroundBlur: Boolean = false, val backgroundStatus: String = "", val backgroundFps: Double = 0.0,
+    /** At most one of the two is on. */
+    val backgroundBlur: Boolean = false, val backgroundImage: Boolean = false,
+    val backgroundPicture: BackgroundPicture? = null, val pictureBusy: Boolean = false, val pictureProblem: String = "",
+    val backgroundStatus: String = "", val backgroundFps: Double = 0.0,
     val faces: FaceUiState = FaceUiState(),
 )
 class DesktopViewModel(
@@ -32,7 +35,8 @@ class DesktopViewModel(
     private val segmenter: () -> PersonSegmenter = { throw UnsupportedOperationException("Fondo no disponible") },
     faceReader: () -> FaceReader = { throw UnsupportedOperationException("Rostros no disponibles") },
     faceVault: FaceVault = UnavailableFaceVault,
-    private val blurChoice: BlurChoice = ForgottenBlurChoice,
+    private val backgroundChoice: BackgroundChoice = ForgottenBackgroundChoice,
+    private val pictures: BackgroundPictures = NoBackgroundPictures,
     private val clock: () -> Long = System::nanoTime,
 ) : UsbHostListener, AutoCloseable {
     private val tickets = PairingTicketRegistry()
@@ -40,7 +44,9 @@ class DesktopViewModel(
     private val receivedStatistics = VideoStatisticsMeter()
     private val backgroundRate = FrameRateMeter()
     private var background: BackgroundStage? = null
-    private var blurRestored = false
+    private var backgroundMode = BackgroundMode.REAL
+    private var backgroundRestored = false
+    private var pictureGeneration = 0L
     @Volatile private var state = DesktopUiState()
     private var identity: DesktopIdentity? = null
     private var generation = 0L
@@ -85,7 +91,7 @@ class DesktopViewModel(
         return AutoCloseable { synchronized(this) { observers -= observer } }
     }
     @Synchronized fun start() {
-        if (!blurRestored) { blurRestored = true; if (blurChoice.read()) switchBlur(true) }
+        restoreBackground()
         try {
             identity = secureStore.loadIdentity()
             state = state.copy(devices = secureStore.loadPairedDevices())
@@ -262,22 +268,69 @@ class DesktopViewModel(
         }
         state = state.copy(rgba = rgba, videoRotation = rotation)
     }
-    @Synchronized fun setBackgroundBlur(enabled: Boolean) {
-        if (disposed || enabled == (background != null)) return
-        blurRestored = true
-        switchBlur(enabled)
-        runCatching { blurChoice.write(enabled) }.onFailure {
-            log.add("Fondo: no se pudo recordar la elección (${it.javaClass.simpleName})")
-            state = state.copy(status = "No se pudo recordar el desenfoque. Compruébalo la próxima vez que abras FaroLink.")
-        }
+    private fun restoreBackground() {
+        if (backgroundRestored) return
+        backgroundRestored = true
+        val wanted = backgroundChoice.read()
+        val picture = runCatching { pictures.load() }.onFailure { log.add("Fondo: no se pudo leer la imagen guardada (${it.javaClass.simpleName})") }.getOrNull()
+        // Without its picture, the blur is what still hides the room.
+        val lost = wanted == BackgroundMode.IMAGE && picture == null
+        state = state.copy(backgroundPicture = picture, pictureProblem = if (lost) PICTURE_LOST else "")
+        if (wanted != BackgroundMode.REAL) switchBackground(if (lost) BackgroundMode.BLUR else wanted)
+    }
+    @Synchronized fun setBackgroundBlur(enabled: Boolean) = chooseBackground(BackgroundMode.BLUR, enabled)
+    /** Does nothing until a picture has been chosen with [chooseBackgroundPicture]. */
+    @Synchronized fun setBackgroundImage(enabled: Boolean) { if (!enabled || state.backgroundPicture != null) chooseBackground(BackgroundMode.IMAGE, enabled) }
+    private fun chooseBackground(mode: BackgroundMode, enabled: Boolean) {
+        if (disposed || enabled == (backgroundMode == mode)) return
+        backgroundRestored = true
+        // A picture still being read must not replace what was chosen after it.
+        pictureGeneration++; state = state.copy(pictureBusy = false, pictureProblem = "")
+        switchBackground(if (enabled) mode else BackgroundMode.REAL)
+        rememberBackground()
         publish()
     }
-    private fun switchBlur(enabled: Boolean) {
+    private fun rememberBackground() {
+        runCatching { backgroundChoice.write(backgroundMode) }.onFailure {
+            log.add("Fondo: no se pudo recordar la elección (${it.javaClass.simpleName})")
+            state = state.copy(status = "No se pudo recordar el fondo elegido. Compruébalo la próxima vez que abras FaroLink.")
+        }
+    }
+    /**
+     * Asks for a picture with [pick], reads it and turns it on, all on its own thread. Until then, if it fails or if [pick]
+     * gives none, the background stays as it was.
+     */
+    @Synchronized fun chooseBackgroundPicture(pick: () -> java.nio.file.Path?) {
+        if (disposed || state.pictureBusy) return
+        backgroundRestored = true
+        val id = ++pictureGeneration
+        state = state.copy(pictureBusy = true, pictureProblem = ""); publish()
+        Thread({
+            val result = try { Result.success(pick()?.let(pictures::choose)) } catch (e: Throwable) { Result.failure(e) }
+            synchronized(this) {
+                if (disposed) return@synchronized
+                val picture = result.getOrNull()
+                if (picture != null) state = state.copy(backgroundPicture = picture)
+                if (id != pictureGeneration) { publish(); return@synchronized }
+                state = state.copy(pictureBusy = false)
+                if (picture != null) { switchBackground(BackgroundMode.IMAGE); rememberBackground() }
+                else result.exceptionOrNull()?.let { error ->
+                    log.add("Fondo: no se pudo usar la imagen elegida (${error.javaClass.simpleName})")
+                    state = state.copy(pictureProblem = (error as? java.io.IOException)?.takeIf { it !is java.nio.file.FileSystemException }?.message ?: "No se pudo usar la imagen elegida.")
+                }
+                publish()
+            }
+        }, "farolink-picture").apply { isDaemon = true }.start()
+    }
+    private fun switchBackground(mode: BackgroundMode) {
+        val enabled = mode != BackgroundMode.REAL
+        backgroundMode = mode
         background?.close(); backgroundRate.reset()
-        background = if (enabled) BackgroundStage(segmenter, onFrame = ::onBackground) else null
+        background = if (enabled) BackgroundStage(segmenter, picture = if (mode == BackgroundMode.IMAGE) state.backgroundPicture else null, onFrame = ::onBackground) else null
         // The last image still shows the room, and the virtual camera would keep repeating it for a second.
         if (enabled) { if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }; state = state.copy(rgba = null) }
-        state = state.copy(backgroundBlur = enabled, backgroundFps = 0.0, backgroundStatus = if (enabled) BLUR_WAITING else "")
+        state = state.copy(backgroundBlur = mode == BackgroundMode.BLUR, backgroundImage = mode == BackgroundMode.IMAGE, backgroundFps = 0.0,
+            backgroundStatus = when (mode) { BackgroundMode.REAL -> ""; BackgroundMode.BLUR -> BLUR_WAITING; BackgroundMode.IMAGE -> IMAGE_WAITING })
     }
     @Synchronized private fun onBackground(stage: BackgroundStage, result: BackgroundStage.Result) {
         if (stage !== background || result.session != generation || !permitted) return
@@ -289,8 +342,9 @@ class DesktopViewModel(
             val now = clock(); backgroundRate.mark(now)
             state = state.copy(backgroundFps = backgroundRate.rate(now))
         }
-        val status = when { result.rgba == null -> BLUR_BLANK; result.recognized -> BLUR_ACTIVE; else -> BLUR_WHOLE }
-        if (status != state.backgroundStatus) { if (status != BLUR_ACTIVE) log.add("Fondo: $status Causa: ${result.problem}"); state = state.copy(backgroundStatus = status) }
+        val image = backgroundMode == BackgroundMode.IMAGE
+        val status = when { result.rgba == null -> BLUR_BLANK; result.recognized -> if (image) IMAGE_ACTIVE else BLUR_ACTIVE; else -> if (image) IMAGE_WHOLE else BLUR_WHOLE }
+        if (status != state.backgroundStatus) { if (!result.recognized) log.add("Fondo: $status Causa: ${result.problem}"); state = state.copy(backgroundStatus = status) }
         publish()
     }
     /** Reads the newest state here, because two threads may report theirs in the wrong order. */
@@ -386,7 +440,11 @@ class DesktopViewModel(
         const val BLUR_WAITING = "El fondo se desenfocará en cuanto llegue la imagen del teléfono."
         const val BLUR_ACTIVE = "Fondo desenfocado. Lo ven así las aplicaciones que usan la cámara FaroLink."
         const val BLUR_WHOLE = "No se pudo separar a la persona. Se desenfoca toda la imagen para no mostrar el lugar real; FaroLink volverá a intentarlo cada pocos segundos."
-        const val BLUR_BLANK = "No se pudo desenfocar la imagen. No se muestra para no enseñar el lugar real."
+        const val BLUR_BLANK = "No se pudo ocultar el fondo. La imagen no se muestra para no enseñar el lugar real."
+        const val IMAGE_WAITING = "Tu imagen aparecerá detrás de ti en cuanto llegue el vídeo del teléfono."
+        const val IMAGE_ACTIVE = "Tu imagen sustituye el lugar real. Lo ven así las aplicaciones que usan la cámara FaroLink."
+        const val IMAGE_WHOLE = "No se pudo separar a la persona. Solo se muestra tu imagen, para no enseñar el lugar real; FaroLink volverá a intentarlo cada pocos segundos."
+        const val PICTURE_LOST = "No se pudo abrir la imagen guardada, así que se desenfoca el fondo. Elige otra imagen."
     }
     @Synchronized override fun close() { disposed = true; background?.close(); background = null; faceWatch.close(); stopAudio(); disableVirtualCamera(); generation++; permitted = false; usbHost.close(); timer.shutdownNow() }
 }

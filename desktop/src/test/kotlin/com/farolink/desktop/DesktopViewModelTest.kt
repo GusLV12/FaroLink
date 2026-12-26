@@ -368,21 +368,60 @@ class DesktopViewModelTest {
     }
 
     @Test fun `the blur chosen last time is on before the first image`() {
-        val choice = object : BlurChoice {
-            var enabled = true; var fail = false
-            override fun read() = enabled
-            override fun write(enabled: Boolean) { if (fail) throw java.io.IOException("disk full"); this.enabled = enabled }
+        val choice = object : BackgroundChoice {
+            var mode = BackgroundMode.BLUR; var fail = false
+            override fun read() = mode
+            override fun write(mode: BackgroundMode) { if (fail) throw java.io.IOException("disk full"); this.mode = mode }
         }
         val host = Host(); val frame = detailedFrame()
-        DesktopViewModel(host, Store(), segmenter = { FakeSegmenter { _, mask -> mask.fill(0) } }, blurChoice = choice).use { model ->
+        DesktopViewModel(host, Store(), segmenter = { FakeSegmenter { _, mask -> mask.fill(0) } }, backgroundChoice = choice).use { model ->
             model.start(); assertTrue(model.state().backgroundBlur)
             approve(model, host, false); model.onVideo(host.id, frame); assertNotSame(frame, model.state().rgba)
-            model.setBackgroundBlur(false); assertFalse(choice.enabled)
+            model.setBackgroundBlur(false); assertEquals(BackgroundMode.REAL, choice.mode)
             choice.fail = true; model.setBackgroundBlur(true)
             assertTrue(model.state().backgroundBlur); assertTrue(model.state().status.contains("No se pudo recordar"))
         }
-        assertFalse(choice.enabled)
-        DesktopViewModel(Host(), Store(), blurChoice = choice).use { it.start(); assertFalse(it.state().backgroundBlur) }
+        assertEquals(BackgroundMode.REAL, choice.mode)
+        DesktopViewModel(Host(), Store(), backgroundChoice = choice).use { it.start(); assertFalse(it.state().backgroundBlur) }
+    }
+
+    private class Pictures(private var saved: BackgroundPicture? = null) : BackgroundPictures {
+        override fun load() = saved
+        override fun choose(source: java.nio.file.Path): BackgroundPicture {
+            if (source.toString() == "bad") throw java.io.IOException("No es una imagen")
+            return BackgroundPicture(java.awt.image.BufferedImage(8, 8, java.awt.image.BufferedImage.TYPE_INT_RGB)).also { saved = it }
+        }
+    }
+    private fun await(model: DesktopViewModel, check: (DesktopUiState) -> Boolean) {
+        val done = java.util.concurrent.CountDownLatch(1)
+        model.observe { if (check(it)) done.countDown() }.use { assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS)) }
+    }
+
+    @Test fun `a chosen picture takes the place of the room and is remembered`() {
+        val choice = object : BackgroundChoice {
+            var mode = BackgroundMode.REAL
+            override fun read() = mode
+            override fun write(mode: BackgroundMode) { this.mode = mode }
+        }
+        val host = Host(); val pictures = Pictures(); val segmenter = { FakeSegmenter { _, mask -> mask.fill(0) } }
+        DesktopViewModel(host, Store(), segmenter = segmenter, backgroundChoice = choice, pictures = pictures).use { model ->
+            model.start(); model.setBackgroundImage(true)
+            assertFalse("nothing to show yet", model.state().backgroundImage)
+            model.setBackgroundBlur(true)
+            model.chooseBackgroundPicture { null }; await(model) { !it.pictureBusy }
+            assertTrue("nothing was chosen", model.state().backgroundBlur); assertEquals("", model.state().pictureProblem)
+            model.chooseBackgroundPicture { java.nio.file.Path.of("bad") }; await(model) { it.pictureProblem.isNotEmpty() }
+            assertTrue("a failure keeps the room hidden", model.state().backgroundBlur); assertFalse(model.state().pictureBusy)
+            model.chooseBackgroundPicture { java.nio.file.Path.of("good") }; await(model) { it.backgroundImage }
+            assertFalse(model.state().backgroundBlur); assertEquals("", model.state().pictureProblem); assertEquals(BackgroundMode.IMAGE, choice.mode)
+            approve(model, host, false); model.onVideo(host.id, detailedFrame()); await(model) { it.rgba != null }
+            assertEquals(java.nio.ByteBuffer.wrap(testFrame { _, _ -> 0 }), java.nio.ByteBuffer.wrap(model.state().rgba!!))
+            assertEquals(DesktopViewModel.IMAGE_ACTIVE, model.state().backgroundStatus)
+        }
+        DesktopViewModel(Host(), Store(), segmenter = segmenter, backgroundChoice = choice, pictures = pictures).use { it.start(); assertTrue(it.state().backgroundImage) }
+        DesktopViewModel(Host(), Store(), segmenter = segmenter, backgroundChoice = choice, pictures = Pictures()).use {
+            it.start(); assertTrue("without the picture the room is blurred", it.state().backgroundBlur); assertEquals(DesktopViewModel.PICTURE_LOST, it.state().pictureProblem)
+        }
     }
 
     @Test fun `without a model the session goes on with the whole image blurred`() {

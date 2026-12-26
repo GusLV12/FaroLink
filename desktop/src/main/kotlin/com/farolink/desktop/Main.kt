@@ -120,7 +120,7 @@ private fun DesktopWindow(onClose: () -> Unit) {
     val assistant = remember { ConnectionAssistant(NativeUsbScanner, LocalAdbMonitor(), accessory = NativeAccessoryInspector).also { it.refresh() } }
     val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), uvcProvider = WindowsUvcCameras, virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture(),
         segmenter = { NativeLibraries.load(); NativeLibraries.directory().let { OnnxPersonSegmenter(it.resolve(OnnxPersonSegmenter.FILE), it) } },
-        faceReader = { NativeLibraries.load(); OnnxFaceReader(NativeLibraries.directory()) }, faceVault = DpapiFaceVault(), blurChoice = FileBlurChoice()).also { it.start(); it.enableVirtualCamera() } }
+        faceReader = { NativeLibraries.load(); OnnxFaceReader(NativeLibraries.directory()) }, faceVault = DpapiFaceVault(), backgroundChoice = FileBackgroundChoice(), pictures = FileBackgroundPictures()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
     var assistantState by remember { mutableStateOf(assistant.state()) }
     DisposableEffect(model) {
@@ -378,7 +378,7 @@ private fun SessionPane(state: DesktopUiState) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("Sesión actual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text("Recibidos: ${state.receivedFps.fps()}" + if (state.backgroundBlur) " · Con desenfoque: ${state.backgroundFps.fps()}" else "", style = MaterialTheme.typography.bodySmall)
+            Text("Recibidos: ${state.receivedFps.fps()}" + if (state.backgroundBlur || state.backgroundImage) " · ${if (state.backgroundImage) "Con tu imagen" else "Con desenfoque"}: ${state.backgroundFps.fps()}" else "", style = MaterialTheme.typography.bodySmall)
             Text(if (state.audioInUse.isEmpty()) "Audio de la PC: desactivado" else "Audio de la PC: en uso", style = MaterialTheme.typography.bodySmall)
             if (details) {
                 Text("Fotogramas: ${state.framesReceived} · Promedio: ${state.averageReceivedFps.fps()}", style = MaterialTheme.typography.bodySmall)

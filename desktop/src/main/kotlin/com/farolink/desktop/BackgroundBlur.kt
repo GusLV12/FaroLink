@@ -15,10 +15,10 @@ interface PersonSegmenter : AutoCloseable {
 }
 
 /**
- * Blurs everything except the person. Frames keep the format of the decoder: width and height as big-endian integers,
+ * Blurs everything except the person, or puts [picture] in its place. Frames keep the format of the decoder: width and height as big-endian integers,
  * then RGBA pixels as the sensor delivers them, before the rotation. Not thread-safe.
  */
-internal class BackgroundBlur : AutoCloseable {
+internal class BackgroundBlur(private val picture: BackgroundPicture? = null) : AutoCloseable {
     private val image = ByteBuffer.allocateDirect(3 * CELLS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
     private val answer = IntArray(CELLS)
     private val upright = IntArray(CELLS)
@@ -29,6 +29,9 @@ internal class BackgroundBlur : AutoCloseable {
     private val person = IntArray(CELLS)
     private val mask = IntArray(CELLS)
     private val sums = IntArray(CELLS)
+    /** [picture] as the last frame needed it: its size and rotation hardly ever change. */
+    private var filled = ByteArray(0)
+    private var filledFor = Triple(0, 0, 0)
     private val helper = Executors.newSingleThreadExecutor { Thread(it, "farolink-background-rows").apply { isDaemon = true } }
 
     fun apply(frame: ByteArray, rotation: Int, segmenter: PersonSegmenter): ByteArray {
@@ -50,7 +53,7 @@ internal class BackgroundBlur : AutoCloseable {
         for (v in 0 until N) for (u in 0 until N) person[sensorCell(u, v, rotation)] = upright[v * N + u]
         round()
         for (i in 0 until CELLS) mask[i] = solid(mask[i])
-        return compose(frame, size)
+        return compose(frame, size, rotation)
     }
 
     /**
@@ -117,20 +120,27 @@ internal class BackgroundBlur : AutoCloseable {
         image.rewind()
     }
 
-    /** Blurs the whole image, for when nobody can tell where the person is. */
-    fun hide(frame: ByteArray): ByteArray { mask.fill(0); person.fill(0); return compose(frame, FrameSize.of(frame)) }
+    /** Hides the whole image, for when nobody can tell where the person is. */
+    fun hide(frame: ByteArray, rotation: Int = 0): ByteArray { mask.fill(0); person.fill(0); return compose(frame, FrameSize.of(frame), rotation) }
 
     override fun close() { helper.shutdown() }
 
-    private fun compose(frame: ByteArray, size: FrameSize): ByteArray {
-        val blurred = blur(frame, size)
+    private fun compose(frame: ByteArray, size: FrameSize, rotation: Int): ByteArray {
+        val shown = picture?.let { fill(it, size, rotation) }
+        val blurred = if (shown == null) blur(frame, size) else NOTHING
         val output = ByteArray(frame.size)
         frame.copyInto(output, 0, 0, HEADER)
         val half = size.height / 2
-        val top = helper.submit(Callable { rows(frame, output, size, blurred, 0, half) })
-        rows(frame, output, size, blurred, half, size.height)
+        val top = helper.submit(Callable { rows(frame, output, size, blurred, shown, 0, half) })
+        rows(frame, output, size, blurred, shown, half, size.height)
         top.get()
         return output
+    }
+
+    private fun fill(picture: BackgroundPicture, size: FrameSize, rotation: Int): ByteArray {
+        val wanted = Triple(size.width, size.height, rotation)
+        if (filledFor != wanted) { filled = picture.fill(size.width, size.height, rotation); filledFor = wanted }
+        return filled
     }
 
     private class Small(val width: Int, val height: Int, val rgb: IntArray)
@@ -197,7 +207,7 @@ internal class BackgroundBlur : AutoCloseable {
         }
     }
 
-    private fun rows(frame: ByteArray, output: ByteArray, size: FrameSize, blurred: Small, first: Int, end: Int) {
+    private fun rows(frame: ByteArray, output: ByteArray, size: FrameSize, blurred: Small, shown: ByteArray?, first: Int, end: Int) {
         val maskX = Scale(size.width, N); val maskY = Scale(size.height, N)
         val blurX = Scale(size.width, blurred.width); val blurY = Scale(size.height, blurred.height)
         val people = IntArray(N); val background = IntArray(blurred.width * 3)
@@ -213,7 +223,7 @@ internal class BackgroundBlur : AutoCloseable {
                 val alpha = (people[maskX.cell[x]] * (256 - part) + people[maskX.next[x]] * part) shr 16
                 val left = blurX.cell[x] * 3; val right = blurX.next[x] * 3; val mix = blurX.part[x]
                 for (channel in 0 until 3) {
-                    val behind = (background[left + channel] * (256 - mix) + background[right + channel] * mix + HALF) shr 20
+                    val behind = if (shown != null) shown[(y * size.width + x) * 3 + channel].toInt() and 255 else (background[left + channel] * (256 - mix) + background[right + channel] * mix + HALF) shr 20
                     output[pixel + channel] = (((frame[pixel + channel].toInt() and 255) * alpha + behind * (255 - alpha) + 127) / 255).toByte()
                 }
                 output[pixel + 3] = -1
@@ -252,6 +262,7 @@ internal class BackgroundBlur : AutoCloseable {
         private const val N = PersonSegmenter.SIZE
         private const val CELLS = N * N
         private const val HEADER = 8
+        private val NOTHING = Small(1, 1, IntArray(3))
         private const val BLUR_WIDTH = 160
         private const val RADIUS = 4
         /** Half certain is still the room; the edge of the person ends [SOFT] later. */
