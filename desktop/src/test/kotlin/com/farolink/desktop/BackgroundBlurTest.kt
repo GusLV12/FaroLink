@@ -68,6 +68,18 @@ class BackgroundBlurTest {
         }
     }
 
+    @Test fun `the outline of the person has no stairs`() {
+        // A diagonal body in blocks of 2 x 2 cells, as the model gives it; each cell is 4 pixels wide.
+        fun body(x: Int, y: Int) = x / 8 < y / 8
+        BackgroundBlur().use { blur ->
+            val result = blur.apply(testFrame(768, 768) { x, y -> if (body(x, y)) 0xFFFFFF else 0 }, 0,
+                FakeSegmenter { _, mask -> for (i in mask.indices) mask[i] = if (body(i % size * 4, i / size * 4)) 255 else 0 })
+            val edge = (200 until 560).map { y -> (0 until 768).first { x -> (pixel(result, x, y, 768) ushr 24) < 128 } }
+            val jump = edge.zipWithNext { a, b -> kotlin.math.abs(b - a) }.max()
+            assertTrue("$jump", jump <= 3)
+        }
+    }
+
     @Test fun `a tall image is seen twice and a wide one once`() {
         assertEquals(1, BackgroundBlur.views(1280, 720).size)
         val (lower, whole) = BackgroundBlur.views(720, 1280)

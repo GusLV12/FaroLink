@@ -28,6 +28,7 @@ internal class BackgroundBlur : AutoCloseable {
     /** How sure the model is that each cell of the sensor image shows the person, from 0 to 255. */
     private val person = IntArray(CELLS)
     private val mask = IntArray(CELLS)
+    private val sums = IntArray(CELLS)
     private val helper = Executors.newSingleThreadExecutor { Thread(it, "farolink-background-rows").apply { isDaemon = true } }
 
     fun apply(frame: ByteArray, rotation: Int, segmenter: PersonSegmenter): ByteArray {
@@ -47,8 +48,28 @@ internal class BackgroundBlur : AutoCloseable {
         }
         if (views.size > 1) dropLoose()
         for (v in 0 until N) for (u in 0 until N) person[sensorCell(u, v, rotation)] = upright[v * N + u]
-        for (i in 0 until CELLS) mask[i] = solid(person[i])
+        round()
+        for (i in 0 until CELLS) mask[i] = solid(mask[i])
         return compose(frame, size)
+    }
+
+    /**
+     * The model answers in blocks, which would show as stairs along the person. Leaves in [mask] the average of each cell
+     * and its neighbours. A cell of the room next to a straight edge stays below [EDGE], so the outline does not grow.
+     */
+    private fun round() {
+        person.copyInto(mask)
+        repeat(2) { pass ->
+            val step = if (pass == 0) 1 else N
+            val source = if (pass == 0) mask else sums; val target = if (pass == 0) sums else mask
+            for (line in 0 until N) {
+                val start = if (pass == 0) line * N else line
+                for (i in 0 until N) {
+                    fun at(place: Int) = source[start + place.coerceIn(0, N - 1) * step]
+                    target[start + i * step] = (at(i - 2) + 4 * at(i - 1) + 6 * at(i) + 4 * at(i + 1) + at(i + 2) + 8) shr 4
+                }
+            }
+        }
     }
 
     /**
