@@ -1,6 +1,6 @@
 # FaroLink: pendientes y plan de validación
 
-Actualizado el 25 de diciembre de 2026. Referencia: código y documentación locales y resultados posteriores de laboratorio. Las prioridades propuestas no son fechas ni asignaciones a personas.
+Actualizado el 26 de diciembre de 2026. Referencia: código y documentación locales y resultados posteriores de laboratorio. Las prioridades propuestas no son fechas ni asignaciones a personas.
 
 ## Estado actual
 
@@ -43,6 +43,13 @@ Actualizado el 25 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **26 de diciembre de 2026, versiones distintas en la PC y el teléfono, sin probar con el teléfono:** versión 0.2.26.
+  - **Problema:** hasta la 0.2.25, cualquier mensaje desconocido corta la sesión, así que ampliar el protocolo obligaba a actualizar ambos equipos a la vez.
+  - **Cambio:** los dos se anuncian en el saludo TLS (ALPN `farolink/peer-info`), que las versiones anteriores ignoran. Si ambos lo hacen, intercambian su versión y el rango de protocolo antes que nada, usan el más nuevo en común e ignoran los mensajes que no conocen. Si no comparten ninguno, el error indica qué equipo actualizar. Con una versión anterior la sesión no cambia. El registro de Desktop anota la versión del teléfono.
+  - **Archivos:** `Compatibility.kt` (nuevo), `ProtocolFrame.kt`, `SecureChannel.kt`, `NativeUsbHost.kt`, `UsbHost.kt`, `DesktopViewModel.kt` y `AndroidConnection.kt`.
+  - **Casos probados:** dos versiones actuales, teléfono anterior, PC anterior, rangos sin nada en común, campos añadidos después, datos dañados y mensaje desconocido. Además, una prueba temporal conectó en ambos sentidos el protocolo original de la 0.2.17 y la 0.2.25 con el nuevo.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --parallel --continue --console=plain` terminó bien con 264 pruebas y 5 nativas.
+  - **Límites:** las pruebas usan el TLS de Java; el de Android (Conscrypt) compila y tiene una prueba instrumentada sin ejecutar. Solo se negocia la versión, no códecs ni perfiles.
 - **25 de diciembre de 2026, visitas sin guardar y comodidad en Android, sin probar con el teléfono:** versión 0.2.25.
   - **Cambio en Desktop:** si falla el guardado del historial, las visitas se conservan en memoria y se reintenta cada minuto, también con la detección apagada. Borrar el historial, a una persona o todos los datos las descarta.
   - **Cambio en Android:** la pantalla no se apaga con la cámara activa; el teléfono vibra un instante al empezar y terminar de grabar, según el ajuste de vibración táctil del sistema; la pantalla de inicio ofrece **Abrir última grabación**.
