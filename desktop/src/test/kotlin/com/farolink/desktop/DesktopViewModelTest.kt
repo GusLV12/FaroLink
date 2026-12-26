@@ -334,7 +334,7 @@ class DesktopViewModelTest {
             override fun clear() { clears++ }
             override fun close() = Unit
         }
-        // A wide image asks the model twice.
+        // The first wide image asks the model twice.
         val segmenter = FakeSegmenter { _, mask -> started.release(); release.acquire(); mask.fill(0) }
         DesktopViewModel(host, Store(), virtualCamera = camera, segmenter = { segmenter }).use { model ->
             val active = java.util.concurrent.CountDownLatch(1)
@@ -360,7 +360,7 @@ class DesktopViewModelTest {
 
                 // An image still being processed when the session ends must not appear afterwards.
                 model.onVideo(host.id, frame)
-                assertTrue(started.tryAcquire(2, 5, java.util.concurrent.TimeUnit.SECONDS))
+                assertTrue(started.tryAcquire(1, 5, java.util.concurrent.TimeUnit.SECONDS))
                 model.disconnect(); release.release(2)
                 assertNull(published.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS))
                 assertNull(model.state().rgba)

@@ -22,9 +22,9 @@ interface PersonSegmenter : AutoCloseable {
  * then RGBA pixels as the sensor delivers them, before the rotation. Not thread-safe.
  */
 internal class BackgroundBlur(private val picture: BackgroundPicture? = null, private val views: (Int, Int) -> List<View> = ::views) : AutoCloseable {
-    private val image = planes()
-    private val farImage = planes()
-    private val farAnswer = IntArray(CELLS)
+    /** One for each view, since the model is asked about all of them at the same time. */
+    private val images = Array(VIEWS) { planes() }
+    private val answers = Array(VIEWS) { IntArray(CELLS) }
     private val answer = IntArray(CELLS)
     private val upright = IntArray(CELLS)
     private val agreed = IntArray(CELLS)
@@ -37,8 +37,13 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
     private val sums = IntArray(CELLS)
     private val refiner = EdgeRefiner(N)
     private val people = ConfirmedPeople()
+    /** Whether faces were looked for and nobody was confirmed, so that the last image shows no one. */
+    val nobody get() = people.nobody
     /** Whether the last image missed a large part of the person. It ends later than it starts, so that part does not blink. */
     private var close = false
+    /** Whether the view from further away added something the last time, and how many images ago that was. */
+    private var farHelps = false
+    private var farAge = 0
     /** The size and rotation of the frame that [person] belongs to, or null when there is nothing to compare the next one with. */
     private var steadyFor: Triple<Int, Int, Int>? = null
     /** [picture] as the last frame needed it: its size and rotation hardly ever change. */
@@ -53,25 +58,25 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
         val width = if (turned) size.height else size.width; val height = if (turned) size.width else size.height
         val views = views(width, height)
         upright.fill(0); agreed.fill(255)
-        val (extra, main) = views.partition { it.fills }
-        // The model can answer both questions at the same time, so the second one hardly delays the image.
-        val further = extra.firstOrNull()?.let { view -> helper.submit(Callable { look(frame, size, rotation, width, height, view, farImage); segmenter.segment(farImage, farAnswer) }) }
-        try {
-            for (view in main) {
-                look(frame, size, rotation, width, height, view, image)
-                segmenter.segment(image, answer)
-                for (v in 0 until N) for (u in 0 until N) {
-                    val seen = view.read(answer, (u + .5f) * width / N, (v + .5f) * height / N)
-                    if (seen > upright[v * N + u]) upright[v * N + u] = seen
-                    if (seen < agreed[v * N + u]) agreed[v * N + u] = seen
-                }
-            }
-        } finally {
-            // The other question uses the frame and the model: it must end before either is released.
-            try { further?.get() } catch (e: ExecutionException) { throw e.cause ?: e }
+        // At a normal distance the view from further away adds nothing: it is only tried now and then, and with every image while it helps.
+        farAge++
+        val far = steadyFor != Triple(size.width, size.height, rotation) || farHelps || farAge >= FAR_EVERY
+        val asked = views.filter { !it.fills || far }
+        fun ask(place: Int) { look(frame, size, rotation, width, height, asked[place], images[place]); segmenter.segment(images[place], answers[place]) }
+        // The model can answer several questions at the same time, so the others hardly delay the image.
+        val others = (1 until asked.size).map { helper.submit(Callable { ask(it) }) }
+        var problem: Throwable? = null
+        try { ask(0) } catch (e: Throwable) { problem = e }
+        // The other questions use the frame and the model: they must end before either is released.
+        for (other in others) try { other.get() } catch (e: ExecutionException) { if (problem == null) problem = e.cause ?: e }
+        problem?.let { throw it }
+        for ((place, view) in asked.withIndex()) if (!view.fills) for (v in 0 until N) for (u in 0 until N) {
+            val seen = view.read(answers[place], (u + .5f) * width / N, (v + .5f) * height / N)
+            if (seen > upright[v * N + u]) upright[v * N + u] = seen
+            if (seen < agreed[v * N + u]) agreed[v * N + u] = seen
         }
-        if (main.size > 1) dropLoose()
-        if (further != null) fillMissing(extra.first(), width, height)
+        if (views.count { !it.fills } > 1) dropLoose()
+        for ((place, view) in asked.withIndex()) if (view.fills) { farHelps = fillMissing(view, answers[place], width, height); farAge = 0 }
         guide(frame, size)
         if (faces == null) people.forget() else people.keep(upright, faces) { val cell = sensorCell(it % N, it / N, rotation); (refiner.guide[0][cell] + refiner.guide[1][cell] + refiner.guide[2][cell]) / 3 }
         for (v in 0 until N) for (u in 0 until N) answer[sensorCell(u, v, rotation)] = upright[v * N + u]
@@ -148,9 +153,9 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
     /**
      * Someone close to the camera fills the image and the model stops seeing the shoulders or the whole body. Seen from
      * further away it finds them, with a coarser outline: [far] only counts around the parts that are clearly missing.
-     * A small part may be a wall with the colour of the clothes, so there the first answer must have doubted.
+     * A small part may be a wall with the colour of the clothes, so there the first answer must have doubted. Returns whether it added something.
      */
-    private fun fillMissing(view: View, width: Int, height: Int) {
+    private fun fillMissing(view: View, farAnswer: IntArray, width: Int, height: Int): Boolean {
         for (v in 0 until N) for (u in 0 until N) far[v * N + u] = view.read(farAnswer, (u + .5f) * width / N, (v + .5f) * height / N)
         joined.fill(false)
         var count = 0
@@ -169,7 +174,9 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
             if (!close) { if (upright[i] >= DOUBT) joined[i] = true; continue }
             for (y in maxOf(0, v - AROUND)..minOf(N - 1, v + AROUND)) joined.fill(true, y * N + maxOf(0, u - AROUND), y * N + minOf(N - 1, u + AROUND) + 1)
         }
-        for (i in 0 until CELLS) if (joined[i] && far[i] > upright[i]) upright[i] = far[i]
+        var added = close
+        for (i in 0 until CELLS) if (joined[i] && far[i] > upright[i]) { upright[i] = far[i]; added = true }
+        return added
     }
 
     /**
@@ -316,6 +323,7 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
                     solid(seen.coerceIn(certain - CUT, certain + REVEAL).toInt())
                 }
                 if (alpha == 255) { output[pixel] = red.toByte(); output[pixel + 1] = green.toByte(); output[pixel + 2] = blue.toByte() }
+                else if (alpha == 0 && shown != null) System.arraycopy(shown, (y * size.width + x) * 3, output, pixel, 3)
                 else {
                     val left = softX.cell[x] * 3; val right = softX.next[x] * 3; val mix = softX.part[x]
                     for (channel in 0 until 3) {
@@ -365,6 +373,9 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
         private const val CELLS = N * N
         private const val HEADER = 8
         private const val HELPERS = 3
+        private const val VIEWS = 2
+        /** How often, in images, it is checked whether the person came closer. */
+        private const val FAR_EVERY = 4
         private const val BLUR_WIDTH = 160
         private const val RADIUS = 4
         private const val NEAR = 2

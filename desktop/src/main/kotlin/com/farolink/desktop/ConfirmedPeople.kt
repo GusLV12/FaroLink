@@ -17,8 +17,10 @@ internal class ConfirmedPeople(private val clock: () -> Long = { System.nanoTime
     private val before = FloatArray(BLOCKS * BLOCKS)
     private val now = FloatArray(BLOCKS * BLOCKS)
     private var comparedAt: Long? = null
+    /** Whether the last image was left without anyone. */
+    var nobody = false; private set
 
-    fun forget() { until.fill(0); comparedAt = null }
+    fun forget() { until.fill(0); comparedAt = null; nobody = false }
 
     /** Clears from [certainty] whatever nobody confirms. [light] gives the brightness of each cell, from 0 to 255. */
     fun keep(certainty: IntArray, faces: List<FaceMark>, light: (Int) -> Float) {
@@ -43,6 +45,7 @@ internal class ConfirmedPeople(private val clock: () -> Long = { System.nanoTime
             if (end > time) for (place in 0 until count) next[queue[place]] = end
         }
         val old = until; until = next; next = old
+        nobody = until.all { it == 0L }
         spread(certainty)
     }
 
