@@ -203,6 +203,26 @@ class FaceWatchTest {
         vault.fail = false; bench.look(60); assertTrue(bench.state.visits.single { it.present }.entered > 0)
     }
 
+    @Test fun `a visit that ends while saving fails is saved later`() = Bench().use { bench ->
+        bench.watch.setEnabled(true); bench.register(1, "Ana")
+        reader.people = emptyList(); bench.look(12); val before = bench.state.visits.size
+        vault.fail = true; reader.people = listOf(1); bench.look(3); reader.people = emptyList(); bench.look(12)
+        bench.watch.setEnabled(false); assertEquals(before, bench.state.visits.size)
+        vault.fail = false; bench.watch.checkStale(); assertEquals("it waits a minute", before, bench.state.visits.size)
+        now.addAndGet(60_000); bench.watch.checkStale()
+        assertEquals(before + 1, bench.state.visits.size); assertFalse(bench.state.visits.first().present); assertEquals("", bench.state.notice)
+        assertEquals(before + 1, FaceRegister(vault).also { it.load() }.visits.size)
+        val writes = vault.writes; now.addAndGet(60_000); bench.watch.checkStale(); assertEquals(writes, vault.writes)
+    }
+
+    @Test fun `erased history does not come back with a late save`() = Bench().use { bench ->
+        bench.watch.setEnabled(true); bench.register(1, "Ana")
+        reader.people = emptyList(); bench.look(12)
+        vault.fail = true; reader.people = listOf(1); bench.look(3); bench.watch.setEnabled(false)
+        vault.fail = false; bench.watch.forgetVisits(); now.addAndGet(60_000); bench.watch.checkStale()
+        assertTrue(bench.state.visits.isEmpty()); assertTrue(FaceRegister(vault).also { it.load() }.visits.isEmpty())
+    }
+
     @Test fun `without the models it turns off and says so`() = Bench(open = { throw UnsatisfiedLinkError("missing") }).use { bench ->
         bench.watch.setEnabled(true)
         val limit = System.nanoTime() + 5_000_000_000

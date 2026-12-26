@@ -74,7 +74,8 @@ internal class FaceWatch(
     private var lookedAt = 0L
     private var inImage = emptySet<String>()
     private var marks = emptyList<FaceMark>()
-    private var unsaved = false
+    /** Visits that could not be written yet, by who and when they began. They are lost only if the program closes first. */
+    private val unsaved = LinkedHashMap<Pair<String, Long>, FaceVisit>()
     private var notice = ""
     @Volatile var state = FaceUiState(); private set
 
@@ -110,6 +111,7 @@ internal class FaceWatch(
 
     /** Called every second: without new images nobody can be said to be there, even if the connection stays open. */
     fun checkStale() {
+        if (synchronized(lock) { retryUnsaved() }) changed()
         synchronized(lock) {
             val active = worker ?: return
             if (state.faces == null || clock() - lookedAt <= FacePresence.ABSENT_MILLIS) return
@@ -142,16 +144,16 @@ internal class FaceWatch(
 
     fun remove(id: String) = change {
         val name = register.people.firstOrNull { it.id == id }?.name ?: return@change
-        if (saved("No se pudo borrar a $name. Sus datos siguen guardados.") { register.remove(id) }) { presence.forget(id); say("Se borraron los datos y el historial de $name.") }
+        if (saved("No se pudo borrar a $name. Sus datos siguen guardados.") { register.remove(id) }) { presence.forget(id); unsaved.keys.removeAll { it.first == id }; say("Se borraron los datos y el historial de $name.") }
     }
 
     /** Whoever is in the image now starts a new visit. */
     fun forgetVisits() = change {
-        if (saved("No se pudo borrar el historial. Sigue guardado.") { register.forgetVisits() }) { presence.end(); say("Historial borrado.") }
+        if (saved("No se pudo borrar el historial. Sigue guardado.") { register.forgetVisits() }) { presence.end(); unsaved.clear(); say("Historial borrado.") }
     }
 
     fun eraseAll() = change {
-        if (saved("No se pudieron borrar los datos de rostros. Siguen guardados.") { register.eraseAll() }) { enrollment = null; presence.end(); say("Se borraron todos los datos de rostros.") }
+        if (saved("No se pudieron borrar los datos de rostros. Siguen guardados.") { register.eraseAll() }) { enrollment = null; presence.end(); unsaved.clear(); say("Se borraron todos los datos de rostros.") }
     }
 
     /** Removes what is older than the limit, also while the detection is off. */
@@ -167,7 +169,21 @@ internal class FaceWatch(
         endVisits(); refresh(status, faces = null)
     }
 
-    private fun endVisits() { inImage = emptySet(); marks = emptyList(); val ended = presence.end(); if (ended.isNotEmpty()) saved(UNSAVED) { register.record(ended) } }
+    private fun endVisits() { inImage = emptySet(); marks = emptyList(); val ended = presence.end(); if (ended.isNotEmpty()) record(ended) }
+
+    /** Writes the visits together with those that failed before. */
+    private fun record(visits: List<FaceVisit>) {
+        keep(visits); savedAt = clock()
+        if (saved(UNSAVED) { register.record(unsaved.values.toList()) }) { unsaved.clear(); if (notice == UNSAVED) notice = "" }
+    }
+
+    private fun keep(visits: List<FaceVisit>) = visits.forEach { unsaved[it.person to it.entered] = it }
+
+    /** Also while nobody is in front of the camera or the detection is off. Returns whether it tried. */
+    private fun retryUnsaved(): Boolean {
+        if (unsaved.isEmpty() || clock() - savedAt < SAVE_MILLIS) return false
+        record(emptyList()); refresh(); return true
+    }
 
     private fun expire(): Boolean = !register.unreadable && runCatching { register.forgetOlderThan(clock() - KEEP_MILLIS) }.getOrDefault(false)
 
@@ -250,7 +266,8 @@ internal class FaceWatch(
         marks = faces.sortedBy { it.left }.map { face -> val id = who[face]; mark(face, image, if (id != null) names[id].takeIf { id in open } else if (people.isEmpty() || face !in templates) null else "") }
         val news = visits.any { visit -> register.visits.none { it.person == visit.person && it.entered == visit.entered } || open[visit.person] != visit.entered }
         // After a failure it waits a minute, or it would try and log it with every image.
-        if (visits.isNotEmpty() && (news && !unsaved || now - savedAt >= SAVE_MILLIS)) { unsaved = !saved(UNSAVED) { register.record(visits) }; savedAt = now }
+        if (unsaved.isNotEmpty()) keep(visits)
+        if (visits.isNotEmpty() && (news && unsaved.isEmpty() || now - savedAt >= SAVE_MILLIS)) record(visits)
         val progress = enrollment?.let { enrollFrom(it, faces, templates, now) }
         refresh(if (enrollment == null) { progress?.let { notice = it }; ACTIVE } else progress!!, faces.size)
     }
