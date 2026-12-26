@@ -53,17 +53,21 @@ a { color: var(--accent); }
 <main>
 <header>
   <h1>FaroLink: estado del proyecto</h1>
-  <p class="meta">24 de diciembre de 2026. Versión 0.2.18, rama <code>main</code>.</p>
+  <p class="meta">25 de diciembre de 2026. Versión 0.2.25.</p>
   <p class="lead">FaroLink usa la cámara de un teléfono Android como cámara de Windows por USB. El flujo principal funciona en el equipo de laboratorio. Sigue siendo un prototipo: ninguna de las 19 tareas de la lista de pendientes está cerrada y solo se ha probado un modelo de teléfono.</p>
 </header>
 
 <section>
   <h2>Qué hace falta</h2>
-  <p>La primera sesión con el teléfono está completa: el vídeo llega a Desktop 0.2.15, dos grabaciones de 10 y 14 minutos a 60 FPS terminaron bien y girar el teléfono no las corta. El retraso del audio bajó de 50 a 65 ms a unos 15 a 40 ms. El 24 de diciembre, FaroLink funcionó como cámara en Google Meet, con dos cambios de cámara y sin cortes. Las 19 tareas siguen abiertas; esta es la forma de agruparlas según lo que necesita cada una.</p>
+  <p>Lo más urgente es actualizar el teléfono: tiene la 0.2.17 y no recibe las funciones nuevas de Android. Después quedan pruebas con personas, otros teléfonos y otra PC.</p>
   <h3>Con el teléfono</h3>
   <ul>
-    <li>Terminar la prueba de Olvidar PC: el vínculo ya se borra; falta ver la pantalla y vincular con un QR.</li>
-    <li>Instalar la 0.2.18 y probar el desenfoque del fondo y los rostros, estos con al menos dos personas que acepten.</li>
+    <li>Instalar la 0.2.25 encima de la 0.2.17, con un APK firmado con la misma clave. Casi seguro está en la PC de laboratorio. No hay que desinstalar la aplicación: se perdería el vínculo.</li>
+    <li>Vincular dos PC y cambiar de una a otra.</li>
+    <li>Ver con buena luz el contorno nuevo del fondo y los recuadros de los rostros.</li>
+    <li>Reconocer rostros con al menos dos personas que acepten.</li>
+    <li>Una videollamada con el fondo activo.</li>
+    <li>Repetir con otro cable: el vídeo se cortó con el error USB 31 cuando el teléfono dejó de recibir corriente un instante.</li>
     <li>Otros modelos de teléfono: solo se ha probado el Motorola One Fusion.</li>
   </ul>
   <h3>Con otra PC con Windows</h3>
@@ -75,11 +79,29 @@ a { color: var(--accent); }
   <ul>
     <li>Pagar o no la firma del controlador y del instalador para distribuir FaroLink.</li>
     <li>Guardar una copia privada de la clave que firma la aplicación de Android. Si se pierde, habrá que desinstalarla para actualizar.</li>
-    <li>Si interesan la captura de fotos, una imagen de fondo y elegir webcams USB desde FaroLink.</li>
+    <li>Si interesan la captura de fotos y elegir webcams USB desde FaroLink.</li>
     <li>El micrófono virtual de Windows sigue en pausa.</li>
   </ul>
-  <h3>Para cerrar esta etapa</h3>
-  <p>La PC de laboratorio tiene instalada la 0.2.17, que corrige la distorsión del audio de la PC. Con la 0.2.16, que evita los cortes con la PC saturada, el vídeo del teléfono se vio bien y volvió tras quitar el cable cuatro veces. El vídeo, las grabaciones largas, el giro de pantalla y el arreglo del audio ya se comprobaron con el teléfono: la etapa queda cerrada.</p>
+</section>
+
+<section>
+  <h2>Qué se hizo el 25 de diciembre</h2>
+  <h3>Comprobado con el teléfono</h3>
+  <ul>
+    <li>Reconectar tras cerrar FaroLink en plena transmisión: tres de tres veces, sin QR.</li>
+    <li>La interfaz nueva de la PC con vídeo a unos 30 FPS, también con el desenfoque.</li>
+    <li>El desenfoque se recuerda al volver a abrir FaroLink.</li>
+    <li>Una imagen propia como fondo.</li>
+    <li>El conteo de rostros, con una persona.</li>
+  </ul>
+  <h3>Hecho, sin probar en condiciones reales</h3>
+  <ul>
+    <li>Contorno que sigue los colores de la imagen, tiembla menos y no conserva el color del sitio.</li>
+    <li>Recuadros con nombre sobre los rostros, solo en la vista previa.</li>
+    <li>Varias PC vinculadas y pantalla de inicio nueva en Android.</li>
+    <li>En Android, pantalla encendida durante la transmisión, vibración al empezar y terminar de grabar, y botón para abrir la última grabación.</li>
+    <li>Una visita que termina mientras falla el guardado se guarda después.</li>
+  </ul>
 </section>
 
 <section>
@@ -120,7 +142,7 @@ a { color: var(--accent); }
   <h3>Sin explicar</h3>
   <ul>
     <li>Una sesión dejó de recibir imagen a los siete segundos con el cable conectado. No se ha repetido.</li>
-    <li>El error USB 31 que cortó la primera prueba prolongada, el 18 de diciembre.</li>
+    <li>El error USB 31 que cortó la primera prueba prolongada, el 18 de diciembre. El día 25 coincidió con un corte breve de corriente por USB.</li>
   </ul>
 </section>
 
@@ -135,11 +157,14 @@ a { color: var(--accent); }
       <tr><th scope="row">Autorización y parada</th><td class="part">Parcial</td><td>Permitir, rechazar, detener, bloquear el teléfono, cerrar Desktop y olvidar el teléfono funcionaron en pruebas físicas. La cámara se cerró en menos de 0,2 segundos al detener desde el teléfono.</td><td>Otros tiempos de parada y olvidar la PC desde el teléfono.</td></tr>
       <tr><th scope="row">Reconexión del cable</th><td class="part">Parcial</td><td>El vídeo volvió con Restablecer conexión y Reconectar, en cuatro de cuatro cortes seguidos: entre 12 y 18 segundos desde que se quitó el cable, incluidos los pasos manuales.</td><td>Es manual. Falta probar otros equipos.</td></tr>
       <tr><th scope="row">Cámara virtual</th><td class="part">Parcial</td><td>Vídeo visto en Cámara de Windows, en Brave y en una reunión de Google Meet, por separado.</td><td>Más fluidez con la PC cargada: Meet recibió unos 19 FPS. Probar Zoom y otras aplicaciones. Windows permite una aplicación a la vez; falta probar su opción para usar varias.</td></tr>
+      <tr><th scope="row">Fondo</th><td class="part">Parcial</td><td>Desenfoque e imagen propia, vistos con el Motorola.</td><td>Contorno nuevo con buena luz y una videollamada.</td></tr>
+      <tr><th scope="row">Rostros</th><td class="part">Parcial</td><td>Conteo comprobado con una persona. Reconocimiento, historial cifrado y recuadros implementados.</td><td>Dos personas reales que acepten.</td></tr>
+      <tr><th scope="row">Varias PC</th><td class="part">Parcial</td><td>El teléfono recuerda varias PC y se conecta a la elegida.</td><td>Instalarlo en el teléfono y probarlo con dos PC.</td></tr>
       <tr><th scope="row">Grabación y audio</th><td class="part">Parcial</td><td>Grabación local, cambio de cámara y micrófono del teléfono confirmados, también a 60 FPS en 720p. El micrófono de la PC también se graba a 60 FPS, pero con distorsión hasta la 0.2.16.</td><td>Confirmar los fallos al grabar, y el sonido y la sincronía del audio de la PC con la 0.2.17.</td></tr>
       <tr><th scope="row">60 FPS</th><td class="part">Experimental</td><td>Grabaciones de 14 minutos en 640 × 480, 10 minutos en 720p y 38 segundos en 1080p dieron 59,8 FPS. En una prueba anterior en 1080p se midieron unos 59 FPS de captura y 38,5 recibidos en la PC.</td><td>Grabación larga en 1080p y otros teléfonos.</td></tr>
       <tr><th scope="row">Otros teléfonos</th><td class="open">Pendiente</td><td>Asistente que detecta teléfonos Android candidatos.</td><td>Solo se ha probado el Motorola One Fusion.</td></tr>
       <tr><th scope="row">Webcams USB (UVC)</th><td class="open">Pendiente</td><td>Desktop muestra las webcams que Windows reconoce, sin encenderlas.</td><td>Selección y captura.</td></tr>
-      <tr><th scope="row">Instalación y firma</th><td class="open">Pendiente</td><td>MSI y APK de laboratorio. Las actualizaciones sucesivas de 0.2.12 a 0.2.17 funcionaron en la PC de laboratorio.</td><td>PC limpia, retirada del MSI, controlador WinUSB y firma para distribuir.</td></tr>
+      <tr><th scope="row">Instalación y firma</th><td class="open">Pendiente</td><td>MSI y APK de laboratorio. Las actualizaciones sucesivas de 0.2.12 a 0.2.17 funcionaron en la PC de laboratorio; en la otra PC, de 0.2.12 a 0.2.25.</td><td>PC limpia, retirada del MSI, controlador WinUSB y firma para distribuir.</td></tr>
     </tbody>
   </table>
   </div>
@@ -163,7 +188,7 @@ a { color: var(--accent); }
 
 <section>
   <h2>Verificación automática</h2>
-  <p>Ejecutada el 24 de diciembre: 193 pruebas aprobadas (22 del protocolo, 134 de Desktop y 37 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada. El MSI 0.2.16 la reemplazó el 24 de diciembre y Desktop abrió correctamente.</p>
+  <p>El 25 de diciembre, con la 0.2.25, pasaron 255 pruebas de protocolo, Desktop y Android y las 5 nativas; lint terminó sin errores y se generaron el MSI y el APK. Las instrumentadas de ese día compilan, pero no se ejecutaron. El 24 de diciembre: 193 pruebas aprobadas (22 del protocolo, 134 de Desktop y 37 de Android), sin omisiones. Una prueba de Desktop falló una vez porque Windows bloqueó un archivo temporal y pasó al repetirla. Las dos pruebas instrumentadas nuevas, de la conexión USB, también pasaron. Lint terminó con 0 errores y 37 advertencias, y el APK compiló. El día 23, las 19 pruebas instrumentadas pasaron en el Motorola One Fusion, incluida una que graba mientras cambia entre las cámaras reales. También pasaron las 5 pruebas nativas. El MSI 0.2.15 reemplazó a la 0.2.14 en el equipo de laboratorio y Desktop abrió correctamente. El vídeo del teléfono se confirmó con la 0.2.15 instalada. El MSI 0.2.16 la reemplazó el 24 de diciembre y Desktop abrió correctamente.</p>
   <p>Comando: <code>gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :desktop:packageMsi --parallel --console=plain</code>. El MSI necesita CMake en el <code>PATH</code>.</p>
   <h3>Pruebas de grabación a 60 FPS</h3>
   <p><code>EncoderRecordingTest</code> cubre cinco casos con un codificador H.264 real e imágenes sintéticas: guardar el vídeo, añadir el micrófono, detener antes de recibir imagen, cancelar si no llega ninguna y rechazar el cambio de cámara. Las cuatro primeras fallaron al reintroducir a propósito los defectos que deben detectar. No sustituyen la prueba prolongada con la cámara real. El README cita 13 pruebas instrumentadas de una versión anterior; en el repositorio hay 19.</p>
@@ -172,18 +197,20 @@ a { color: var(--accent); }
 <section>
   <h2>Resumen para copiar</h2>
   <div class="copybar"><button type="button" id="copy">Copiar resumen</button><span id="status" role="status" class="meta"></span></div>
-<pre id="summary" tabindex="0">FaroLink: estado al 24 de diciembre de 2026
-Versión 0.2.18, rama main
+<pre id="summary" tabindex="0">FaroLink: estado al 25 de diciembre de 2026
+Versión 0.2.25
 
 Situación
-El flujo principal funciona en laboratorio con un modelo de teléfono. Sigue siendo un prototipo.
+El flujo principal funciona con un modelo de teléfono. Sigue siendo un prototipo.
 19 tareas abiertas: 6 de prioridad 1, 6 de prioridad 2 y 7 de prioridad 3.
 
 Hace falta con el teléfono
-- Audio de la PC: comprobar que el sonido entra desde el principio y medir la sincronía con palmadas
-- Terminar la prueba de Olvidar PC y vincular con un QR
-- Instalar la 0.2.18 y probar el desenfoque del fondo y los rostros, con dos personas que acepten
-- Probar otros modelos
+- Instalar la 0.2.25 con la misma clave de firma que tiene la 0.2.17
+- Vincular dos PC
+- Ver el contorno nuevo del fondo con buena luz
+- Reconocer rostros con dos personas que acepten
+- Una videollamada con el fondo activo
+- Probar otro cable y otros modelos
 
 Hace falta con otra PC
 - Instalar y desinstalar desde cero
@@ -192,25 +219,21 @@ Hace falta con otra PC
 Decisiones
 - Pagar o no la firma del controlador y del instalador
 - Guardar una copia privada de la clave de firma de Android
-- Fotos, imagen de fondo y elegir webcams USB
+- Fotos y elegir webcams USB
 
-Etapa de la 0.2.15
-- Cerrada: vídeo, grabaciones largas, giro y audio comprobados con el teléfono
-
-Probado en laboratorio
+Comprobado con el Motorola
 - Vídeo por USB cifrado, más de diez minutos a 30 FPS de promedio
 - Permitir, rechazar y detener la cámara
-- Olvidar el teléfono: apaga la cámara y no reconecta sin QR
-- Reconexión del cable con Restablecer conexión y Reconectar, cuatro de cuatro veces
+- Reconectar tras quitar el cable o cerrar FaroLink
+- Desenfoque, imagen de fondo y conteo de rostros
 - Cámara virtual en Cámara de Windows, Brave y Google Meet, por separado
-- Grabación local con micrófono, cambio de cámara a 30 FPS y 10 minutos seguidos a 60 FPS en 720p
+- Grabación local con micrófono, y 10 minutos seguidos a 60 FPS en 720p
 
-Sin explicar
-- Error USB 31 del 18 de diciembre
-- Una congelación a los siete segundos, no repetida
+Sin explicar del todo
+- Error USB 31: coincide con cortes breves de corriente por USB
 
 Verificación automática
-193 pruebas y 5 nativas aprobadas, lint sin errores y con 37 advertencias. Las 19 pruebas instrumentadas anteriores y 2 nuevas de USB pasaron en el Motorola el 23 de diciembre. MSI 0.2.17 instalado en la PC de laboratorio.</pre>
+255 pruebas y 5 nativas aprobadas; lint sin errores.</pre>
 </section>
 
 <section>

@@ -1,6 +1,6 @@
 # FaroLink: pendientes y plan de validación
 
-Actualizado el 22 de diciembre de 2026. Referencia: código y documentación locales y resultados posteriores de laboratorio. Las prioridades propuestas no son fechas ni asignaciones a personas.
+Actualizado el 25 de diciembre de 2026. Referencia: código y documentación locales y resultados posteriores de laboratorio. Las prioridades propuestas no son fechas ni asignaciones a personas.
 
 ## Estado actual
 
@@ -32,7 +32,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 - [ ] **Otros Android.** Probar el asistente y la conexión completa en otros fabricantes y versiones, documentando soporte AOA, permisos, controlador, perfiles, reconexión y limitaciones por dispositivo. El asistente de detección no garantiza compatibilidad universal.
 - [ ] **Webcams UVC.** Desktop ya enumera las webcams USB reconocidas por Windows, sin abrirlas. Falta decidir si aporta valor seleccionarlas y capturar su imagen, porque otras aplicaciones pueden usarlas directamente; si se implementa, usar su controlador de clase.
-- [ ] **Fondo virtual.** El desenfoque y la imagen propia están implementados en Desktop. Falta probar ambos en una videollamada, y la imagen también con el teléfono: calidad del borde, orientación, retraso y diez minutos de uso.
+- [ ] **Fondo virtual.** El desenfoque y la imagen propia están implementados en Desktop. Ambos se vieron con el Motorola. Falta probarlos en una videollamada y con el contorno nuevo: calidad del borde, orientación, retraso y diez minutos de uso.
 - [ ] **Controles futuros.** Diseñar captura de fotografías y validar sus permisos.
 - [ ] **Reconocimiento de rostros.** Implementado en Desktop: presencia, identificación de personas registradas con su consentimiento e historial cifrado de 30 días. Falta probarlo con el teléfono y al menos dos personas reales que acepten, y ajustar el límite de parecido. Edad y género quedan fuera: solo se estiman por la apariencia y no se eligió un modelo.
 - [ ] **Micrófono virtual de Windows.** Permanece pausado por decisión del usuario. Hasta que se retome, el audio del celular no aparece como entrada de micrófono en aplicaciones de videollamadas.
@@ -43,7 +43,20 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
-- **25 de diciembre de 2026, imagen propia como fondo, sin probar con el teléfono:** opción nueva en Desktop, junto al desenfoque.
+- **25 de diciembre de 2026, visitas sin guardar y comodidad en Android, sin probar con el teléfono:** versión 0.2.25.
+  - **Cambio en Desktop:** si falla el guardado del historial, las visitas se conservan en memoria y se reintenta cada minuto, también con la detección apagada. Borrar el historial, a una persona o todos los datos las descarta.
+  - **Cambio en Android:** la pantalla no se apaga con la cámara activa; el teléfono vibra un instante al empezar y terminar de grabar, según el ajuste de vibración táctil del sistema; la pantalla de inicio ofrece **Abrir última grabación**.
+  - **Archivos:** `FaceWatch.kt`, `FaroLinkViewModel.kt`, `RecordingState.kt`, `FaroLinkAndroidApp.kt`, `ScreenHold.kt` y `StartScreen.kt`.
+  - **Casos probados:** visita que termina con el disco lleno, historial borrado antes del reintento, cambios de fase de la grabación y errores de CameraX que dejan o no un vídeo. Resultado esperado: la visita se guarda una sola vez y lo borrado no vuelve.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --parallel --continue --console=plain` terminó bien con 255 pruebas y 5 nativas.
+  - **Límites:** las visitas pendientes se pierden si se cierra Desktop antes de guardarlas. El micrófono puede captar la vibración. El botón solo recuerda grabaciones hechas desde que se abrió la aplicación y aparece con la cámara apagada, porque salir de FaroLink corta la transmisión.
+- **25 de diciembre de 2026, contorno más preciso y rostros enmarcados en Desktop, sin probar con el teléfono:**
+  - **Cambio:** `EdgeRefiner.kt` (nuevo) lleva el contorno a donde cambian los colores; `BackgroundBlur.kt` lo estabiliza entre fotogramas y, con una imagen de fondo, quita del borde el color del sitio; `FaceWatch.kt` y `FacesPane.kt` siguen cada rostro y lo enmarcan con su nombre en la vista previa (`Main.kt`).
+  - **Casos probados:** contorno desplazado, colores iguales a ambos lados, un objeto del color de la ropa junto a la persona, contorno que tiembla, persona que se va, pared blanca tras una imagen oscura, nombres al cambiar de sitio y rostro nuevo entre dos reconocimientos. Resultado esperado: el sitio real no se descubre y ningún nombre pasa a otra persona.
+  - **Rendimiento con imágenes sintéticas:** a 720p, 13 ms en horizontal y 22 ms en vertical con desenfoque, 26 y 22 ms con imagen; a 1080p, hasta 46 ms en vertical. Seguir los rostros usa unos 22 ms de un núcleo, unas ocho veces por segundo.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test --parallel`; ocho pruebas nuevas.
+  - **Limitaciones:** un error del modelo de unos 13 píxeles o más a 720p solo se corrige en parte, y el pelo suelto puede conservar algo del sitio. Falta verlo con el Motorola y personas reales.
+- **25 de diciembre de 2026, imagen propia como fondo, vista después por el usuario con el teléfono:** opción nueva en Desktop, junto al desenfoque.
   - **Cambio:** `BackgroundPicture.kt` lee, endereza, reduce y guarda la imagen; `BackgroundBlur.kt` la pone detrás de la persona; `BackgroundChoice.kt` recuerda la elección; `ControlsPane.kt` y `DesktopViewModel.kt` añaden el control; `picture_dialog.cpp` abre el explorador de la versión de Windows instalada.
   - **Casos probados:** cuatro orientaciones, imagen más alta que el vídeo, reducción, original borrado, archivo que no es una imagen, fotos con orientación EXIF 1, 3, 6 y 8, copia ausente al abrir y fallo al elegir con el desenfoque activo. Resultado esperado: el lugar real nunca se muestra.
   - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :desktop:packageMsi`, sin fallos; siete pruebas nuevas.
@@ -77,7 +90,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
   - **Casos probados:** un desconocido tras salir una persona registrada, imagen vacía, falta de imágenes con y sin registro en curso, copia interrumpida al leer, guardar y borrar, fallo momentáneo del modelo, elección recordada, archivo dañado y elección que no se puede guardar. Resultado esperado: nadie ausente aparece nombrado y la imagen original no sale con el desenfoque activo.
   - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --parallel --continue --console=plain` terminó bien con 220 pruebas; lint, con 0 errores y 36 advertencias. Con la versión 0.2.19 se repitió añadiendo `:desktop:packageMsi`, y `ctest` pasó las 5 nativas. El MSI se instaló sobre la 0.2.18.
   - **Rendimiento antes de las correcciones:** con imágenes sintéticas y batería, el desenfoque tardó por imagen 19, 25 y 31 ms en horizontal y 33, 40 y 44 ms en vertical, a 480p, 720p y 1080p. En vertical no alcanza 30 FPS a 720p.
-  - **Límites:** si falla el guardado, se pierde una visita que termine entretanto; las formas grandes del fondo siguen reconociéndose.
+  - **Límites:** las visitas que terminaban con el guardado fallando se perdían, corregido en la 0.2.25; las formas grandes del fondo siguen reconociéndose.
 - **25 de diciembre de 2026, varias PC vinculadas en el teléfono, sin probar en un teléfono:** la aplicación de Android recordaba una sola PC, y vincular otra borraba la anterior.
   - **Cambio:** cada PC se guarda con su huella y un nombre editable, y tiene sus propios botones para reconectar, cambiar el nombre y olvidar. Al actualizar se conserva la PC ya vinculada. Cada conexión sigue aceptando solo la huella de la PC elegida. Desktop y el protocolo no cambian.
   - **Archivos:** `LinkedPcs.kt` (nuevo), `FaroLinkViewModel.kt` y `FaroLinkAndroidApp.kt`.
