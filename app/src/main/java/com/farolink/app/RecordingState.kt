@@ -30,6 +30,12 @@ internal fun recordingResultMessage(error: Int): String = when (error) {
     else -> "La grabación terminó con un error (código $error). Puede haberse guardado parcialmente."
 }
 
+/** Whether CameraX left a video that can be opened. */
+internal fun recordingWasKept(error: Int): Boolean = error in setOf(
+    VideoRecordEvent.Finalize.ERROR_NONE, VideoRecordEvent.Finalize.ERROR_INSUFFICIENT_STORAGE, VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE,
+    VideoRecordEvent.Finalize.ERROR_DURATION_LIMIT_REACHED, VideoRecordEvent.Finalize.ERROR_FILE_SIZE_LIMIT_REACHED,
+)
+
 /** What the recording is doing with audio, derived from CameraX `AudioStats.audioState`. */
 enum class RecordingAudio { OFF, ACTIVE, MUTED, UNAVAILABLE }
 

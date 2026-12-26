@@ -6,6 +6,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RecordingOutcomeTest {
+    @Test fun onlyAVideoThatWasKeptCanBeOpened() {
+        assertTrue(recordingWasKept(androidx.camera.video.VideoRecordEvent.Finalize.ERROR_NONE))
+        assertTrue(recordingWasKept(androidx.camera.video.VideoRecordEvent.Finalize.ERROR_SOURCE_INACTIVE))
+        assertFalse(recordingWasKept(androidx.camera.video.VideoRecordEvent.Finalize.ERROR_NO_VALID_DATA))
+        assertFalse(recordingWasKept(androidx.camera.video.VideoRecordEvent.Finalize.ERROR_ENCODING_FAILED))
+    }
+
     @Test fun aFailureHalfwayKeepsAClosedFile() {
         val outcome = recordingOutcome("Falló la escritura.", hasVideo = true, closeError = null)
         assertTrue(outcome.keep)

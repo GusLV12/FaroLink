@@ -51,6 +51,8 @@ import com.farolink.protocol.SessionState
 internal class StartActions(
     val onReconnect: (String) -> Unit, val onRename: (String, String) -> Unit, val onForget: (String) -> Unit,
     val onLink: () -> Unit, val onCancel: () -> Unit, val onFacing: (CameraFacing) -> Unit,
+    /** Null until something has been recorded. */
+    val onOpenRecording: (() -> Unit)? = null,
 )
 
 /** No attempt is running, so a new one may start. */
@@ -104,6 +106,7 @@ private fun Controls(session: SessionState, linkedPcs: List<LinkedPc>, facing: C
         LinkedPcList(linkedPcs, actions.onReconnect, actions.onRename, actions.onForget, enabled = idle)
         OutlinedButton(onClick = actions.onLink, enabled = idle, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { ActionIcon(R.drawable.ic_action_usb); Text("Vincular otra PC") }
     }
+    actions.onOpenRecording?.let { open -> OutlinedButton(onClick = open, enabled = idle, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("Abrir última grabación") } }
     Text("Imagen", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(selected = facing == CameraFacing.BACK, onClick = { actions.onFacing(CameraFacing.BACK) }, label = { Text("Cámara trasera") })

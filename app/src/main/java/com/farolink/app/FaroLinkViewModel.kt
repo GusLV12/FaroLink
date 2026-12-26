@@ -41,6 +41,8 @@ data class AndroidUiState(
     val zoomRatio: Float = 1f, val zoomMin: Float = 1f, val zoomMax: Float = 1f,
     val recordingPhase: RecordingPhase = RecordingPhase.IDLE, val recordingMillis: Long = 0, val recordingMessage: String = "",
     val recordingSupported: Boolean = false, val recordingAudio: RecordingAudio = RecordingAudio.OFF,
+    /** The last video saved since the app was opened. */
+    val lastRecording: android.net.Uri? = null,
     val audioMode: AudioMode = AudioMode.NONE, val pcAudio: AudioDevice? = null, val audioDevices: List<AudioDevice> = emptyList(),
 )
 /** A recording that never receives a frame is cancelled after this long. */
@@ -295,6 +297,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     }
     @Synchronized private fun onEncoderFinished(uri: android.net.Uri?, message: String?) {
         streamRecorder = null
+        if (uri != null) update { it.copy(lastRecording = uri) }
         val reason = recordingStopReason; recordingStopReason = null
         val result = message ?: "Grabación guardada en Películas/FaroLink."
         val base = if (reason != null) "$reason $result" else result
@@ -366,7 +369,7 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
             val outcome = runCatching { PcAudioMuxer.merge(app, uri, session.file, AUDIO_SAMPLE_RATE) }
             session.file.delete()
             synchronized(this@FaroLinkViewModel) {
-                update { it.copy(recordingPhase = RecordingPhase.IDLE, recordingAudio = RecordingAudio.OFF, recordingMessage = outcome.fold(
+                update { it.copy(recordingPhase = RecordingPhase.IDLE, recordingAudio = RecordingAudio.OFF, lastRecording = outcome.getOrNull() ?: it.lastRecording, recordingMessage = outcome.fold(
                     { "$base Audio de la PC incluido." },
                     { "$base No se pudo agregar el audio de la PC (${it.message ?: "error"}); se conservó el vídeo sin audio." }
                 )) }
@@ -386,6 +389,8 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
             }
             is VideoRecordEvent.Finalize -> {
                 activeRecording = null
+                val saved = event.outputResults.outputUri
+                if (recordingWasKept(event.error) && saved != android.net.Uri.EMPTY) update { it.copy(lastRecording = saved) }
                 val result = recordingResultMessage(event.error)
                 val reason = recordingStopReason; recordingStopReason = null
                 val base = if (reason != null && event.error == VideoRecordEvent.Finalize.ERROR_NONE) "$reason $result" else result

@@ -114,7 +114,7 @@ fun FaroLinkAndroidApp(viewModel: FaroLinkViewModel = viewModel()) {
                     onFacing = viewModel::setFacing,
                     onDeviceName = viewModel::setDeviceName,
                 )
-                else -> HomeScreen(state.session, state.message, state.fingerprint, state.linkedPcs, state.sessionId, state.cameraFacing, viewModel, onConnect = { viewModel.showModePicker(true) }, onStop = viewModel::stop, capturedFps = state.capturedFps, encodedFps = state.encodedFps, profiles = state.profiles, selectedProfile = state.selectedProfile, profilePending = state.profilePending, profileStatus = state.profileStatus, sentFps = state.sentFps)
+                else -> HomeScreen(state.session, state.message, state.fingerprint, state.linkedPcs, state.sessionId, state.cameraFacing, viewModel, onConnect = { viewModel.showModePicker(true) }, onStop = viewModel::stop, capturedFps = state.capturedFps, encodedFps = state.encodedFps, profiles = state.profiles, selectedProfile = state.selectedProfile, profilePending = state.profilePending, profileStatus = state.profileStatus, sentFps = state.sentFps, lastRecording = state.lastRecording)
             }
             }
         }
@@ -143,14 +143,16 @@ private fun HomeScreen(
     capturedFps: Double = 0.0,
     encodedFps: Double = 0.0, sentFps: Double = 0.0,
     profiles: List<VideoProfile> = emptyList(), selectedProfile: VideoProfile = VideoProfile.DEFAULT,
-    profilePending: Boolean = false, profileStatus: String = "",
+    profilePending: Boolean = false, profileStatus: String = "", lastRecording: android.net.Uri? = null,
 ) {
+    val context = LocalContext.current
     if (SessionReducer.mayOpenCamera(session)) {
         StreamingScreen(session, message, sessionId, facing, model, onStop, modifier, capturedFps, encodedFps, profiles, selectedProfile, profilePending, profileStatus, sentFps)
         return
     }
     StartScreen(session, message, fingerprint, linkedPcs, facing,
-        StartActions(model::reconnect, model::renamePc, model::forgetPc, onConnect, onStop, model::setFacing), modifier) {
+        StartActions(model::reconnect, model::renamePc, model::forgetPc, onConnect, onStop, model::setFacing,
+            lastRecording?.let { { openRecording(context, it) } }), modifier) {
         ProfilePicker(profiles, selectedProfile, profilePending, profileStatus, model::selectProfile, model::refreshProfiles)
     }
 }
@@ -164,6 +166,8 @@ private fun StreamingScreen(
     profilePending: Boolean = false, profileStatus: String = "", sentFps: Double = 0.0,
 ) {
     val state by model.uiState.collectAsState()
+    KeepScreenOn()
+    RecordingTap(state.recordingPhase)
     HoldOrientation(turningWouldEndRecording(state.recordingPhase, facing, selectedProfile.fps))
     val context = LocalContext.current
     val microphone = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> if (granted) model.chooseAudio(AudioMode.PHONE) else model.microphoneDenied() }
@@ -180,6 +184,13 @@ private fun StreamingScreen(
     LiveScreen(session == SessionState.TRANSMITTING, message, facing,
         onChangeCamera = { model.setFacing(if (facing == CameraFacing.BACK) CameraFacing.FRONT else CameraFacing.BACK) },
         onStop = onStop, modifier = modifier, recording = recording, quality = quality) { place -> StreamingCamera(model, facing, sessionId, place, selectedProfile) }
+}
+
+/** Only offered with the camera off, because leaving the app ends the session. */
+private fun openRecording(context: android.content.Context, video: android.net.Uri) {
+    val view = Intent(Intent.ACTION_VIEW).setDataAndType(video, "video/mp4").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    runCatching { context.startActivity(view) }
+        .onFailure { android.widget.Toast.makeText(context, "No se pudo abrir. Búscala en Películas/FaroLink.", android.widget.Toast.LENGTH_LONG).show() }
 }
 
 @Composable
