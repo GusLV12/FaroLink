@@ -4,7 +4,7 @@ FaroLink transmite la cámara de un teléfono Android a una PC mediante USB. Su 
 
 ## Alcance y funcionamiento previsto
 
-La versión actual, 0.2.18, se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
+La versión actual, 0.2.20, se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
 
 1. Abre FaroLink Desktop y genera un QR de un solo uso, con una vigencia de cinco minutos.
 2. Abre FaroLink en Android, elige el modo seguro y escanea el QR. Compara la huella mostrada en el teléfono con la de la PC y confírmala solo si coincide.
@@ -57,7 +57,7 @@ La lista distingue lo implementado que falta validar de lo que aún es una propu
 2. **Cámaras USB UVC:** **Ver webcams USB** muestra en Desktop las que Windows ya reconoce, sin abrirlas ni cambiar su controlador. Falta seleccionar una y recibir su imagen.
 3. **Grabación:** implementada en MP4 en `Películas/FaroLink`, solo por acción explícita del usuario. El cambio de cámara hasta 30 FPS y la grabación a 60 FPS en 640 × 480, 720p y 1080p se probaron con las cámaras reales de un Motorola. Falta la recuperación ante fallos.
 4. **Controles de cámara y audio:** la grabación admite el micrófono del teléfono o una entrada de Windows, con silencio; el audio está desactivado hasta que el usuario lo elige. Falta medir los tiempos de parada y validar el audio de Windows y su sincronía.
-5. **Fondo virtual:** el desenfoque está implementado en Desktop, desactivado de inicio y sin probar con el teléfono. Falta elegir una imagen de fondo.
+5. **Fondo virtual:** el desenfoque está implementado en Desktop, desactivado hasta que se elige por primera vez. Se probó con el Motorola, pero falta juzgar el recorte con buena luz. Falta elegir una imagen de fondo.
 6. **Reconocimiento de rostros:** implementado en Desktop, desactivado de inicio y sin probar con personas reales. La edad y el género no están incluidos.
 
 Antes de ampliar funciones se mantienen como prioritarias las pruebas de estabilidad, desconexión y reconexión, privacidad, cámara virtual e instalación en un equipo limpio.
@@ -92,7 +92,9 @@ Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :a
 
 ### Desenfoque del fondo
 
-**Desenfocar fondo** cambia la vista previa y la cámara virtual, así que lo ven las demás personas en una videollamada. Todo se procesa en la PC, sin red. El teléfono sigue enviando la imagen real por el canal cifrado, y los MP4 que graba conservan el fondo real. Si no se puede separar a la persona, se desenfoca la imagen entera; si tampoco es posible, no se muestra. Una PC lenta muestra menos imágenes, sin acumular retraso.
+**Desenfocar fondo** cambia la vista previa y la cámara virtual, así que lo ven las demás personas en una videollamada. Todo se procesa en la PC, sin red. El teléfono sigue enviando la imagen real por el canal cifrado, y los MP4 que graba conservan el fondo real. Si no se puede separar a la persona, se desenfoca la imagen entera; si tampoco es posible, no se muestra. Tras un fallo, el modelo se vuelve a abrir cada pocos segundos. Una PC lenta muestra menos imágenes, sin acumular retraso.
+
+La elección se recuerda al volver a abrir Desktop, en `%LOCALAPPDATA%\FaroLink\background-blur.txt`. Si ese archivo está dañado, el desenfoque se activa.
 
 Usa ONNX Runtime 1.32.0 (licencia MIT) y el modelo PP-HumanSeg publicado por OpenCV (Apache 2.0). `scripts/build-native.ps1` descarga el modelo y comprueba su hash. El código está en `BackgroundBlur.kt`, `BackgroundStage.kt` y `OnnxPersonSegmenter.kt`; las pruebas y mediciones, en [pendientes](docs/PENDIENTES.md).
 
@@ -120,9 +122,9 @@ La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instruccione
 
 ### PC con Windows
 
-1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.18.msi`.
+1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.20.msi`.
 2. Ejecútalo y acepta la solicitud de administrador de Windows si aparece. La actualización de una instalación por equipo puede requerir elevación.
-3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.18.
+3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.20.
 4. Para el Motorola probado se asoció manualmente WinUSB de Microsoft a la interfaz AOA `USB\VID_18D1&PID_2D01&MI_00`. El MSI no instala esa asociación. La configuración concreta se documenta a continuación y todavía no se ha validado en otro equipo.
 
 ### Asociación USB del equipo de laboratorio
@@ -169,7 +171,7 @@ Se compilaron el APK y el MSI; pasaron 26 pruebas JVM y la prueba nativa de inic
 
 ### Rostros
 
-**Detectar rostros** cuenta las caras que ve el teléfono. **Registrar persona** pide un nombre y confirmar que la persona está presente y acepta; desde entonces Desktop la reconoce y anota cuándo aparece. Una cara no registrada cuenta como «desconocido» y no se guarda nada de ella.
+**Detectar rostros** cuenta las caras que ve el teléfono. **Registrar persona** pide un nombre y confirmar que la persona está presente y acepta; desde entonces Desktop la reconoce y anota cuándo aparece. Una cara no registrada cuenta como «desconocido» y no se guarda nada de ella. Si hay personas registradas, Desktop calcula también la descripción numérica de los desconocidos para compararla, y la descarta enseguida.
 
 - **Qué se guarda:** nombre, fecha de aceptación, una descripción numérica de la cara y la hora de entrada y salida. Nunca fotos. Es un dato biométrico.
 - **Dónde:** en `%LOCALAPPDATA%\FaroLink\faces.dpapi`, cifrado con DPAPI para la cuenta de Windows. No sale de la PC. Desinstalar FaroLink no borra ese archivo: usa antes **Borrar todos los datos de rostros**.

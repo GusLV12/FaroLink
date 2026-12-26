@@ -43,6 +43,31 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **25 de diciembre de 2026, reconexión tras cerrar Desktop durante una transmisión, corregida y comprobada con el Motorola:** en la 0.2.19, el primer intento falló con «Unrecognized SSL message, plaintext connection?» y el segundo conectó.
+  - **Causa probable:** el teléfono conserva datos cifrados de la sesión anterior y los entrega al abrir la nueva. La prueba automática produce un fallo de conexión con esos restos y desaparece al descartarlos.
+  - **Cambio:** Desktop descarta lo recibido hasta el saludo TLS del teléfono. La comprobación de identidad no cambia.
+  - **Archivos:** `FreshSessionTransport.kt` (nuevo) y `NativeUsbHost.kt`.
+  - **Casos probados:** cable limpio, restos de hasta 64 KB, restos unidos al saludo, saludo dividido en cualquier punto y desconexión. Resultado esperado: la sesión nueva conecta al primer intento.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --parallel --continue --console=plain` terminó bien con 224 pruebas; lint, con 0 errores y 36 advertencias.
+  - **Prueba física:** con Desktop 0.2.20 y Android 0.2.17 se cerró Desktop durante la transmisión tres veces y se reconectó sin restablecer la conexión. Las tres volvieron a transmitir; en dos se observó que bastó un intento.
+- **25 de diciembre de 2026, prueba con el Motorola:** Desktop 0.2.19 y Android 0.2.17, 1280 × 720 a 30 FPS en vertical, con el desenfoque y la detección de rostros activos.
+  - **Resultado:** vinculación con QR, 3054 fotogramas recibidos a 29,7 FPS de promedio, sin pausas de más de 2 s y una mayor de 520 ms. El desenfoque empezó a unos 25 FPS y se mantuvo en 30. En una medición de 10 s, CPU del 13,7 % y 649 MB de memoria.
+  - **También comprobado:** el desenfoque se recordó al reabrir Desktop, el teléfono detuvo la cámara al cerrarlo y la reconexión sin QR funcionó al segundo intento.
+  - **Límites:** había poca luz y un fondo casi liso, así que no permite juzgar bien el recorte. No se registró a nadie ni se probó una videollamada.
+- **25 de diciembre de 2026, correcciones del desenfoque y los rostros, probadas solo en parte con el teléfono:** resultado de una auditoría del código de Desktop.
+  - **Cambio:** la pantalla solo nombra a quien aparece en la última imagen; sin imágenes nuevas durante más de 10 s se cierran las visitas y se cancela el registro en curso; borrar los datos elimina también las copias cifradas de un guardado interrumpido; el desenfoque se recuerda al volver a abrir; y tras un fallo el modelo se reintenta cada 5 s.
+  - **Archivos:** `FacesPane.kt`, `FaceWatch.kt`, `FaceRegister.kt`, `BackgroundStage.kt`, `BlurChoice.kt` (nuevo), `DesktopViewModel.kt` y `Main.kt`. Android no cambia.
+  - **Casos probados:** un desconocido tras salir una persona registrada, imagen vacía, falta de imágenes con y sin registro en curso, copia interrumpida al leer, guardar y borrar, fallo momentáneo del modelo, elección recordada, archivo dañado y elección que no se puede guardar. Resultado esperado: nadie ausente aparece nombrado y la imagen original no sale con el desenfoque activo.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --parallel --continue --console=plain` terminó bien con 220 pruebas; lint, con 0 errores y 36 advertencias. Con la versión 0.2.19 se repitió añadiendo `:desktop:packageMsi`, y `ctest` pasó las 5 nativas. El MSI se instaló sobre la 0.2.18.
+  - **Rendimiento antes de las correcciones:** con imágenes sintéticas y batería, el desenfoque tardó por imagen 19, 25 y 31 ms en horizontal y 33, 40 y 44 ms en vertical, a 480p, 720p y 1080p. En vertical no alcanza 30 FPS a 720p.
+  - **Límites:** si falla el guardado, se pierde una visita que termine entretanto; las formas grandes del fondo siguen reconociéndose.
+- **25 de diciembre de 2026, varias PC vinculadas en el teléfono, sin probar en un teléfono:** la aplicación de Android recordaba una sola PC, y vincular otra borraba la anterior.
+  - **Cambio:** cada PC se guarda con su huella y un nombre editable, y tiene sus propios botones para reconectar, cambiar el nombre y olvidar. Al actualizar se conserva la PC ya vinculada. Cada conexión sigue aceptando solo la huella de la PC elegida. Desktop y el protocolo no cambian.
+  - **Archivos:** `LinkedPcs.kt` (nuevo), `FaroLinkViewModel.kt` y `FaroLinkAndroidApp.kt`.
+  - **Casos probados:** `LinkedPcsTest.kt` comprueba añadir una segunda PC, volver a vincular una conocida, cambiar el nombre, olvidar una sin perder las demás, conservar la de una versión anterior, no recuperar una olvidada y descartar datos dañados. `ResponsiveScreensTest.kt` incluye una prueba de los botones de cada PC, que compila pero no se ha ejecutado.
+  - **Validación:** `gradlew.bat :protocol:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --parallel --continue --console=plain` terminó bien; lint, con 0 errores y 36 advertencias.
+  - **Pendiente:** ejecutar las pruebas instrumentadas, vincular dos PC reales y reconectar con cada una.
+  - **Límite:** el teléfono no detecta a qué PC está conectado el cable; hay que elegirla.
 - **24 de diciembre de 2026, rostros, sin probar con personas reales:** opción nueva en Desktop, desactivada de inicio.
   - **Funcionamiento:** un hilo propio mira la imagen 2,5 veces por segundo. Sin personas registradas solo cuenta caras. Una visita empieza tras tres miradas seguidas y termina a los diez segundos de ausencia.
   - **Archivos:** `FaceReader.kt`, `OnnxFaceReader.kt`, `OnnxModels.kt`, `FaceRegister.kt`, `FaceWatch.kt`, `FacesPane.kt`, `DesktopViewModel.kt`, `Main.kt` y `build-native.ps1`, que descarga YuNet (MIT) y SFace (Apache 2.0) con hash verificado. Android no cambia.
