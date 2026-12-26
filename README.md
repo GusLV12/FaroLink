@@ -4,7 +4,7 @@ FaroLink transmite la cámara de un teléfono Android a una PC mediante USB. Su 
 
 ## Alcance y funcionamiento previsto
 
-La versión actual, 0.2.27, se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
+La versión actual, 0.2.28, se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
 
 1. Abre FaroLink Desktop y genera un QR de un solo uso, con una vigencia de cinco minutos.
 2. Abre FaroLink en Android, elige el modo seguro y escanea el QR. Compara la huella mostrada en el teléfono con la de la PC y confírmala solo si coincide.
@@ -92,7 +92,7 @@ Validación: `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :a
 
 ### Desenfoque e imagen de fondo
 
-El contorno de la persona se ajusta a los cambios de color de la imagen y se estabiliza entre fotogramas. Donde el modelo no ve a nadie, el sitio real nunca se descubre, aunque sus colores se parezcan a los de la persona.
+En horizontal, Desktop consulta el modelo dos veces por imagen, la segunda como si la persona estuviera más lejos, para no perder el cuerpo de quien está cerca de la cámara. El contorno de la persona se ajusta a los cambios de color de la imagen y se estabiliza entre fotogramas. Donde el modelo no ve a nadie, el sitio real nunca se descubre, aunque sus colores se parezcan a los de la persona.
 
 **Desenfocar fondo** cambia la vista previa y la cámara virtual, así que lo ven las demás personas en una videollamada. Todo se procesa en la PC, sin red. El teléfono sigue enviando la imagen real por el canal cifrado, y los MP4 que graba conservan el fondo real. Si no se puede separar a la persona, se desenfoca la imagen entera; si tampoco es posible, no se muestra. Tras un fallo, el modelo se vuelve a abrir cada pocos segundos. Una PC lenta muestra menos imágenes, sin acumular retraso.
 
@@ -126,9 +126,9 @@ La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instruccione
 
 ### PC con Windows
 
-1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.27.msi`.
+1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.28.msi`.
 2. Ejecútalo y acepta la solicitud de administrador de Windows si aparece. La actualización de una instalación por equipo puede requerir elevación.
-3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.27.
+3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.28.
 4. Para el Motorola probado se asoció manualmente WinUSB de Microsoft a la interfaz AOA `USB\VID_18D1&PID_2D01&MI_00`. El MSI no instala esa asociación. La configuración concreta se documenta a continuación y todavía no se ha validado en otro equipo.
 
 ### Asociación USB del equipo de laboratorio
