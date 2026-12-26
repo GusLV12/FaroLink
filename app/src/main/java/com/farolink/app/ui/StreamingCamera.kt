@@ -127,7 +127,7 @@ fun StreamingCamera(model: FaroLinkViewModel, facing: CameraFacing, sessionId: L
                         fun bindWithRecording() = try {
                             val video = model.newVideoCapture()
                             provider!!.bindToLifecycle(owner, selector, preview, analysis, video).also { boundVideo = video; model.setRecordingSupported(true) }
-                        } catch (_: IllegalArgumentException) { provider!!.unbindAll(); null }
+                        } catch (e: IllegalArgumentException) { android.util.Log.w("FaroLink", "La cámara no admite grabar junto a la transmisión", e); provider!!.unbindAll(); null }
                         camera = bindWithRecording() ?: (if (model.lowerRecordingQuality()) bindWithRecording() else null) ?: run {
                             // This camera cannot combine preview, analysis and recording; keep streaming without recording.
                             model.setRecordingSupported(false)
