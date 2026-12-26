@@ -11,6 +11,8 @@ class VerifiedUsbPeer private constructor(val certificate: X509Certificate) {
 interface UsbHostListener {
     fun onStatus(id: Long, message: String)
     fun onAuthenticated(id: Long, peer: VerifiedUsbPeer)
+    /** Null means a version from before both sides said theirs. */
+    fun onPeerVersion(id: Long, version: String?) = Unit
     fun onFrame(id: Long, frame: ProtocolFrame)
     fun onClosed(id: Long, reason: String)
     fun onVideo(id: Long, rgba: ByteArray, rotation: Int = 0)

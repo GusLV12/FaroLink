@@ -25,8 +25,12 @@ class SecureIdentityTest {
         val identity = AndroidIdentity.load()
         val provider = Conscrypt.newProvider()
         val a = Pipe(); val b = Pipe(); a.other = b; b.other = a
-        val server = SecureChannel(a, TlsEngines.create(identity, false, null, provider))
-        val client = SecureChannel(b, TlsEngines.create(identity, true, KeyFingerprints.sha256(identity.publicKey), provider))
+        val engines = listOf(TlsEngines.create(identity, false, null, provider), TlsEngines.create(identity, true, KeyFingerprints.sha256(identity.publicKey), provider))
+        engines.forEach { Conscrypt.setApplicationProtocols(it, arrayOf(VersionGreeting.NAME)) }
+        val versions = ConcurrentLinkedQueue<String>()
+        val (server, client) = engines.zip(listOf(a, b)) { engine, pipe ->
+            SecureChannel(pipe, engine, greeted = { Conscrypt.getApplicationProtocol(engine) == VersionGreeting.NAME }, onPeer = { versions += it?.app ?: "old" })
+        }
         val executor = Executors.newFixedThreadPool(2)
         val received = CountDownLatch(1)
         val errors = ConcurrentLinkedQueue<Throwable>()
@@ -36,6 +40,7 @@ class SecureIdentityTest {
             val completed = received.await(8, TimeUnit.SECONDS)
             if (!completed && errors.isNotEmpty()) throw AssertionError("TLS failed", errors.first())
             assertTrue("TLS did not complete", completed)
+            assertEquals(BuildInfo.VERSION, versions.first())
         } finally { server.close(); client.close(); executor.shutdownNow(); executor.awaitTermination(3, TimeUnit.SECONDS) }
     }
     private class Pipe : DuplexTransport {

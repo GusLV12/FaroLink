@@ -67,7 +67,10 @@ object TlsEngines {
 }
 
 /** One worker owns SSLEngine. UI/camera threads enqueue bounded messages only. */
-class SecureChannel(private val transport: DuplexTransport, private val engine: SSLEngine, private val handshakeTimeoutMillis: Long = 20_000, private val idleTimeoutMillis: Long = 4_800, private val onIdleTimeout: () -> Unit = {}) : Closeable {
+class SecureChannel(private val transport: DuplexTransport, private val engine: SSLEngine, private val handshakeTimeoutMillis: Long = 20_000, private val idleTimeoutMillis: Long = 4_800, private val onIdleTimeout: () -> Unit = {},
+    private val own: PeerInfo = PeerInfo.OWN, private val greeted: () -> Boolean = { false },
+    /** Receives null when the other side is too old to say its version. */
+    private val onPeer: (PeerInfo?) -> Unit = {}) : Closeable {
     init { require(handshakeTimeoutMillis in 1..300_000); require(idleTimeoutMillis in 100..5_000) }
     private val controls = LinkedBlockingDeque<ProtocolFrame>(64)
     private data class VideoBatch(val frames: List<ProtocolFrame>, val sent: () -> Unit)
@@ -78,7 +81,7 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
     private val encryptedIn = ByteBuffer.allocate(256 * 1024)
     private val encryptedOut = ByteBuffer.allocate(256 * 1024)
     private val plaintext = ByteBuffer.allocate(256 * 1024)
-    private val frames = FrameAccumulator()
+    private var frames = FrameAccumulator()
     private val incoming = ByteArray(65536)
     @Volatile private var lastRead = System.nanoTime()
     fun send(frame: ProtocolFrame) {
@@ -123,7 +126,22 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
                     }
                 } catch (_: InterruptedException) { }
             }, "farolink-usb-watchdog").apply { isDaemon = true; start() }
+            // Both sides reach this answer from the same greeting, so each one knows what the other will send first.
+            val informed = greeted()
+            var peer: PeerInfo? = null
+            frames = FrameAccumulator(skipUnknown = informed)
+            if (informed) sendFrame(ProtocolFrame(FrameType.PEER_INFO, own.encode()))
+            val receive = { frame: ProtocolFrame ->
+                if (frame.type == FrameType.PEER_INFO) {
+                    if (!informed || peer != null) throw ProtocolViolation("Mensaje inesperado")
+                    peer = PeerInfo.decode(frame.payload).also { own.agree(it); onPeer(it) }
+                } else {
+                    if (informed && peer == null) throw ProtocolViolation("El otro equipo no informó su versión de FaroLink.")
+                    if (frame.type != FrameType.HEARTBEAT) onFrame(frame)
+                }
+            }
             onAuthenticated(engine.session.peerCertificates.single() as X509Certificate)
+            if (!informed) onPeer(null)
             var heartbeat = System.nanoTime()
             var lastVideoWrite = 0L
             var batch: Iterator<ProtocolFrame>? = null
@@ -155,7 +173,7 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
                 if (System.nanoTime() - heartbeat >= 1_000_000_000L) {
                     sendFrame(ProtocolFrame(FrameType.HEARTBEAT)); heartbeat = System.nanoTime()
                 }
-                while (unwrap { frame -> if (frame.type != FrameType.HEARTBEAT) onFrame(frame) }) { }
+                while (unwrap(receive)) { }
                 read(videoReadTimeoutMillis(lastVideoWrite, System.nanoTime()))
                 if (System.nanoTime() - lastRead > 5_000_000_000L) throw IOException("Se perdió la respuesta USB")
             }
@@ -208,7 +226,8 @@ class SecureChannel(private val transport: DuplexTransport, private val engine: 
     }
 }
 
-internal class FrameAccumulator {
+/** With [skipUnknown] a message from a later version is ignored; otherwise it ends the session. */
+internal class FrameAccumulator(private val skipUnknown: Boolean = false) {
     private val buffer = ByteBuffer.allocate(256 * 1024)
     fun accept(bytes: ByteBuffer, receive: (ProtocolFrame) -> Unit) {
         if (bytes.remaining() > buffer.remaining()) throw ProtocolViolation("Acumulador excedido")
@@ -216,11 +235,13 @@ internal class FrameAccumulator {
         while (buffer.remaining() >= 6) {
             buffer.mark()
             if (buffer.get() != PROTOCOL_VERSION) throw ProtocolViolation("Versión incompatible. Actualiza FaroLink en Android y Desktop.")
-            val type = FrameType.from(buffer.get()) ?: throw ProtocolViolation("Mensaje no admitido")
+            val type = FrameType.from(buffer.get())
+            if (type == null && !skipUnknown) throw ProtocolViolation("Mensaje no admitido")
             val size = buffer.int
             if (size !in 0..65536) throw ProtocolViolation("Longitud inválida")
             if (buffer.remaining() < size) { buffer.reset(); break }
-            receive(ProtocolFrame(type, ByteArray(size).also { buffer.get(it) }))
+            val payload = ByteArray(size).also { buffer.get(it) }
+            if (type != null) receive(ProtocolFrame(type, payload))
         }
         buffer.compact()
     }

@@ -20,7 +20,7 @@ enum class FrameType(val code: Byte) {
     STREAM_STARTED(10),
     PAIRED(11),
     VIDEO_CONFIG_RESULT(12), VIDEO_CONFIG_READY(13),
-    AUDIO_DEVICES_REQUEST(14), AUDIO_DEVICES(15), AUDIO_SELECT(16), AUDIO_DATA(17), AUDIO_LOST(18), CLOCK_PING(19), CLOCK_PONG(20);
+    AUDIO_DEVICES_REQUEST(14), AUDIO_DEVICES(15), AUDIO_SELECT(16), AUDIO_DATA(17), AUDIO_LOST(18), CLOCK_PING(19), CLOCK_PONG(20), PEER_INFO(21);
 
     companion object {
         fun from(code: Byte): FrameType? = entries.firstOrNull { it.code == code }

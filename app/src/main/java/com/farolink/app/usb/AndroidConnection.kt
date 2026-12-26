@@ -51,7 +51,9 @@ class AndroidConnection(private val context: Context) : AutoCloseable {
                         Thread.sleep(100); continue
                     }
                     val descriptor = manager.openAccessory(accessory) ?: error("No se pudo abrir el accesorio USB")
-                    local = SecureChannel(AndroidAccessoryTransport(descriptor), TlsEngines.create(identity, true, pin, Conscrypt.newProvider()), onIdleTimeout = {
+                    val engine = TlsEngines.create(identity, true, pin, Conscrypt.newProvider())
+                    Conscrypt.setApplicationProtocols(engine, arrayOf(VersionGreeting.NAME))
+                    local = SecureChannel(AndroidAccessoryTransport(descriptor), engine, greeted = { Conscrypt.getApplicationProtocol(engine) == VersionGreeting.NAME }, onIdleTimeout = {
                         if (generation.compareAndSet(attempt, attempt + 1)) {
                             channel = null
                             lost("Se perdió la respuesta USB. Cámara detenida.")

@@ -157,6 +157,16 @@ class DesktopViewModel(
         state = state.copy(session = SessionState.USB_CONNECTED, status = "USB cifrado. Verificando vínculo."); publish()
         timer.schedule({ synchronized(this) { if (id == generation && !enrolled) fail("El teléfono no completó la vinculación.") } }, 15, TimeUnit.SECONDS)
     }
+    /** Only for the log: a version that cannot work together already ended the session with its own message. */
+    @Synchronized override fun onPeerVersion(id: Long, version: String?) {
+        if (id != generation || stopped()) return
+        log.add(when (version) {
+            null -> "El teléfono usa una versión de FaroLink anterior a la 0.2.26"
+            com.farolink.protocol.BuildInfo.VERSION -> "El teléfono usa la misma versión de FaroLink"
+            else -> "El teléfono usa FaroLink $version"
+        })
+        publish()
+    }
     @Synchronized override fun onFrame(id: Long, frame: ProtocolFrame) {
         if (id != generation || stopped()) return
         try {
