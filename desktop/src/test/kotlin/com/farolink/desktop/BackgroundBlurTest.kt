@@ -69,15 +69,68 @@ class BackgroundBlurTest {
     }
 
     @Test fun `the outline of the person has no stairs`() {
-        // A diagonal body in blocks of 2 x 2 cells, as the model gives it; each cell is 4 pixels wide.
+        // A diagonal body that the model gives in blocks of 2 x 2 cells; each cell is 4 pixels wide.
         fun body(x: Int, y: Int) = x / 8 < y / 8
         BackgroundBlur().use { blur ->
-            val result = blur.apply(testFrame(768, 768) { x, y -> if (body(x, y)) 0xFFFFFF else 0 }, 0,
+            val result = blur.apply(testFrame(768, 768) { x, y -> if (x < y) 0xFFFFFF else 0 }, 0,
                 FakeSegmenter { _, mask -> for (i in mask.indices) mask[i] = if (body(i % size * 4, i / size * 4)) 255 else 0 })
             val edge = (200 until 560).map { y -> (0 until 768).first { x -> (pixel(result, x, y, 768) ushr 24) < 128 } }
             val jump = edge.zipWithNext { a, b -> kotlin.math.abs(b - a) }.max()
             assertTrue("$jump", jump <= 3)
         }
+    }
+
+    /** The model puts the edge some cells, of 4 pixels, away from column 384, where the colours change. */
+    private fun shifted(cells: Int) = FakeSegmenter { _, mask -> for (i in mask.indices) mask[i] = if (i % size < size / 2 + cells) 255 else 0 }
+
+    /** The model often takes a strip of the wall for the person. The opposite is corrected less, because it could uncover the room. */
+    @Test fun `a strip of the room next to the person is cut where the colours change`() {
+        val frame = testFrame(768, 768) { x, _ -> if (x < 384) 0xC08060 else 0x305070 }
+        val picture = BackgroundPicture(BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB).apply { for (y in 0 until 16) for (x in 0 until 16) setRGB(x, y, 0x00FF00) })
+        for (cells in 0..1) BackgroundBlur(picture).use { blur ->
+            val result = blur.apply(frame, 0, shifted(cells))
+            val edge = (0 until 768).first { (pixel(result, it, 400, 768) ushr 24) < 0x60 }
+            assertTrue("$cells: $edge", edge in 382..386)
+            assertEquals("person", 0xC08060FF.toInt(), pixel(result, 340, 400, 768)); assertEquals("picture", 0x00FF00FF, pixel(result, 390, 400, 768))
+        }
+        // A wider strip is only cut in part: at least half of its second cell is covered.
+        val wide = BackgroundBlur(picture).use { it.apply(frame, 0, shifted(2)) }
+        assertTrue((pixel(wide, 390, 400, 768) ushr 16 and 255) > 0xB0)
+    }
+
+    @Test fun `without a change of colour the answer of the model stays`() = BackgroundBlur(BackgroundPicture(BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB))).use { blur ->
+        val result = blur.apply(testFrame(768, 768) { _, _ -> 0x808080 }, 0, shifted(0))
+        assertEquals(0x808080FF.toInt(), pixel(result, 372, 400, 768)); assertEquals(0x000000FF, pixel(result, 396, 400, 768))
+    }
+
+    @Test fun `similar colours never uncover what the model takes for the room`() = BackgroundBlur(BackgroundPicture(BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB))).use { blur ->
+        // A shelf with the colour of the shirt, some cells away from the person.
+        val result = blur.apply(testFrame(768, 768) { x, _ -> if (x < 384 || x in 408 until 450) 0xC08060 else 0x305070 }, 0, shifted(0))
+        for (x in 400 until 768) assertEquals("$x", 0x000000FF, pixel(result, x, 400, 768))
+    }
+
+    @Test fun `an outline that trembles is steadied and a real movement counts at once`() {
+        val frame = testFrame(768, 768) { _, _ -> 0x808080 }; val dark = BackgroundPicture(BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB))
+        fun outline(blur: BackgroundBlur, certainty: Int): List<Int> {
+            val result = blur.apply(frame, 0, FakeSegmenter { _, mask -> for (i in mask.indices) mask[i] = when { i % size < 94 -> 255; i % size < 98 -> certainty; else -> 0 } })
+            return (0 until 768).map { pixel(result, it, 400, 768) ushr 24 }
+        }
+        fun change(images: List<List<Int>>) = images.zipWithNext { a, b -> a.zip(b) { c, d -> kotlin.math.abs(c - d) }.sum() }.max()
+        val alone = (0 until 6).map { i -> BackgroundBlur(dark).use { outline(it, if (i % 2 == 0) 150 else 200) } }
+        val together = BackgroundBlur(dark).use { blur -> (0 until 6).map { outline(blur, if (it % 2 == 0) 150 else 200) } }
+        assertTrue("${change(alone)} ${change(together)}", change(alone) > 0 && change(together) * 2 <= change(alone))
+        BackgroundBlur(dark).use { blur ->
+            blur.apply(frame, 0, FakeSegmenter { _, mask -> mask.fill(255) })
+            assertEquals("the person left", 0x000000FF, pixel(blur.apply(frame, 0, FakeSegmenter { _, mask -> mask.fill(0) }), 400, 400, 768))
+        }
+    }
+
+    @Test fun `behind a picture the outline does not keep the light of the room`() {
+        // One soft column of cells between a dark person and a white wall.
+        val frame = testFrame(768, 768) { x, _ -> val far = ((x - 372) / 24f).coerceIn(0f, 1f); val level = (0x20 + far * (0xFF - 0x20)).toInt(); level * 0x010101 }
+        val result = BackgroundBlur(BackgroundPicture(BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB))).use { it.apply(frame, 0, shifted(0)) }
+        val brightest = (0 until 768).maxOf { pixel(result, it, 400, 768) ushr 24 }
+        assertTrue("$brightest", brightest < 0x70)
     }
 
     @Test fun `a tall image is seen twice and a wide one once`() {
