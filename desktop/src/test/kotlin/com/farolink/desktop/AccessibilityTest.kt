@@ -86,7 +86,7 @@ class AccessibilityTest {
         show()
         compose.onNodeWithContentDescription("Olvidar Motorola").assertHasClickAction()
         compose.onNodeWithContentDescription("Olvidar Otro teléfono").assertHasClickAction()
-        compose.onNodeWithText("○ Cámara apagada").assertHasNoClickAction()
+        compose.onNodeWithText("Cámara apagada").assertHasNoClickAction()
     }
     @Test fun `each connection check says its result, not only its colour`() {
         val model = DesktopViewModel(host, store).also { it.start() }

@@ -8,7 +8,9 @@ import java.util.concurrent.TimeUnit
 data class AuthorizationRequest(val deviceId: String, val deviceName: String, val fingerprint: String, val sessionId: Long)
 data class DesktopUiState(
     val pcName: String = "FaroLink PC", val qrPayload: String = "", val qrFingerprint: String = "",
-    val session: SessionState = SessionState.UNPAIRED, val devices: List<PairedDevice> = emptyList(),
+    val session: SessionState = SessionState.UNPAIRED,
+    /** An attempt is open, from the button until the first image, the end or a failure. */
+    val connecting: Boolean = false, val devices: List<PairedDevice> = emptyList(),
     val authorization: AuthorizationRequest? = null, val status: String = "Genera un QR o reconecta un teléfono vinculado.",
     val settingsVisible: Boolean = false, val selectedMode: ConnectionMode = ConnectionMode.SECURE_FAROLINK,
     val uvcCameras: List<UvcCamera> = emptyList(), val uvcStatus: String = "", val uvcBusy: Boolean = false, val rgba: ByteArray? = null,
@@ -105,7 +107,7 @@ class DesktopViewModel(
         log.add("Acción: generar QR")
         reset()
         val ticket = tickets.issue(key.publicKey)
-        state = state.copy(qrPayload = PairingQr.encode(ticket), qrFingerprint = ticket.desktopFingerprint, status = "QR válido durante cinco minutos. Confirma la huella en Android.")
+        state = state.copy(connecting = true, qrPayload = PairingQr.encode(ticket), qrFingerprint = ticket.desktopFingerprint, status = "QR válido durante cinco minutos. Confirma la huella en Android.")
         usbHost.connect(generation, key.tls, this); publish()
     }
     @Synchronized fun reconnect() {
@@ -113,7 +115,7 @@ class DesktopViewModel(
         val key = identity ?: return
         log.add("Acción: reconectar teléfono vinculado")
         reset(); tickets.invalidate()
-        state = state.copy(status = "Esperando teléfono vinculado. En Android pulsa Reconectar con PC vinculada.")
+        state = state.copy(connecting = true, status = "Esperando teléfono vinculado. En Android pulsa Reconectar con PC vinculada.")
         usbHost.connect(generation, key.tls, this); publish()
     }
     /** Ends the current attempt without deleting identity or remembered devices. */
@@ -124,7 +126,7 @@ class DesktopViewModel(
             reset()
             state = state.copy(status = "Conexión restablecida. Genera un QR nuevo o reconecta un teléfono vinculado.")
         } catch (_: Exception) {
-            state = state.copy(session = SessionState.FAILED, authorization = null, qrPayload = "", rgba = null,
+            state = state.copy(session = SessionState.FAILED, connecting = false, authorization = null, qrPayload = "", rgba = null,
                 status = "No se pudo cerrar la conexión de FaroLink. Cierra y vuelve a abrir la aplicación.")
         }
         publish()
@@ -139,7 +141,7 @@ class DesktopViewModel(
         if (hadVideo) { state = state.copy(session = SessionState.UNPAIRED); logSession() }
         receivedRate.reset(); receivedStatistics.reset(); backgroundRate.reset()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
-        state = state.copy(session = SessionState.UNPAIRED, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0, backgroundFps = 0.0)
+        state = state.copy(session = SessionState.UNPAIRED, connecting = false, authorization = null, qrPayload = "", rgba = null, framesReceived = 0, receivedFps = 0.0, averageReceivedFps = 0.0, freezes = 0, longestGapMillis = 0, backgroundFps = 0.0)
         if (closeFailure != null) throw closeFailure
     }
     @Synchronized override fun onStatus(id: Long, message: String) { if (id == generation) { log.add("USB: $message"); state = state.copy(status = message); publish() } }
@@ -233,7 +235,7 @@ class DesktopViewModel(
                 permitted = true; usbHost.authorizeVideo(true)
             }
             usbHost.send(ProtocolFrame(FrameType.AUTHORIZATION_RESULT, byteArrayOf(if (permit) 1 else 0)))
-            state = state.copy(authorization = null, session = if (permit) SessionState.APPROVED else SessionState.REJECTED, status = if (permit) "Permitido. Esperando cámara." else "Solicitud rechazada.")
+            state = state.copy(authorization = null, session = if (permit) SessionState.APPROVED else SessionState.REJECTED, connecting = permit, status = if (permit) "Permitido. Esperando cámara." else "Solicitud rechazada.")
         } catch (e: Exception) { fail("No se pudo completar la autorización: ${e.message}") }
         publish()
     }
@@ -248,7 +250,7 @@ class DesktopViewModel(
         faceWatch.submit(rgba, rotation)
         val stage = background
         if (stage == null) show(rgba, rotation) else stage.submit(id, rgba, rotation)
-        state = state.copy(framesReceived = state.framesReceived + 1, receivedFps = receivedRate.rate(now), session = SessionState.TRANSMITTING, status = "Recibiendo vídeo local cifrado."); publish()
+        state = state.copy(framesReceived = state.framesReceived + 1, receivedFps = receivedRate.rate(now), session = SessionState.TRANSMITTING, connecting = false, status = "Recibiendo vídeo local cifrado."); publish()
     }
     /** The only way an image reaches the window and the other applications. */
     private fun show(rgba: ByteArray, rotation: Int) {
@@ -307,12 +309,12 @@ class DesktopViewModel(
         permitted = false; peer = null; stopAudio(); faceWatch.sessionEnded()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
-        state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else usbErrorMessage(reason), authorization = null, qrPayload = "", rgba = null); publish()
+        state = state.copy(session = if (state.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, status = if (state.session == SessionState.DISCONNECTED) state.status else usbErrorMessage(reason), connecting = false, authorization = null, qrPayload = "", rgba = null); publish()
     }
     private fun fail(reason: String) {
         generation++; permitted = false; peer = null; stopAudio(); faceWatch.sessionEnded(); usbHost.close(); tickets.invalidate()
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
-        state = state.copy(session = SessionState.FAILED, authorization = null, qrPayload = "", rgba = null, status = reason)
+        state = state.copy(session = SessionState.FAILED, connecting = false, authorization = null, qrPayload = "", rgba = null, status = reason)
         publish()
     }
     @Synchronized fun disconnect() {
@@ -321,7 +323,7 @@ class DesktopViewModel(
         permitted = false; stopAudio(); faceWatch.sessionEnded(); usbHost.authorizeVideo(false)
         if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }
         tickets.invalidate()
-        state = state.copy(session = SessionState.DISCONNECTED, authorization = null, qrPayload = "", rgba = null, status = "Desconectado.")
+        state = state.copy(session = SessionState.DISCONNECTED, connecting = false, authorization = null, qrPayload = "", rgba = null, status = "Desconectado.")
         timer.schedule({ synchronized(this) { if (generation == current) { generation++; usbHost.close() } } }, 150, TimeUnit.MILLISECONDS)
         publish()
     }
@@ -379,7 +381,7 @@ class DesktopViewModel(
         if (state.session != SessionState.TRANSMITTING) stalled = false
         observers.toList().forEach { it(state) }
     }
-    private companion object {
+    internal companion object {
         const val STALL_NANOS = 3_000_000_000L
         const val BLUR_WAITING = "El fondo se desenfocará en cuanto llegue la imagen del teléfono."
         const val BLUR_ACTIVE = "Fondo desenfocado. Lo ven así las aplicaciones que usan la cámara FaroLink."

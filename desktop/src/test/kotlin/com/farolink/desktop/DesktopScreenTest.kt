@@ -6,6 +6,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -58,6 +60,50 @@ class DesktopScreenTest {
         model.setBackgroundBlur(false)
         assertEquals("", model.state().backgroundStatus)
         model.close()
+    }
+
+    @Test fun `the blur is not said to be active once the session ended`() {
+        val on = DesktopUiState(backgroundBlur = true, backgroundStatus = DesktopViewModel.BLUR_ACTIVE)
+        assertEquals(DesktopViewModel.BLUR_ACTIVE, blurDetail(on.copy(session = SessionState.TRANSMITTING)))
+        assertEquals(DesktopViewModel.BLUR_WAITING, blurDetail(on.copy(session = SessionState.DISCONNECTED)))
+    }
+
+    @Test fun `each effect is a switch that tells its state`() {
+        show { it.copy(virtualCameraEnabled = true) }
+        compose.onNodeWithText("Cámara virtual").performScrollTo().assertIsOn()
+        compose.onNodeWithText("Desenfocar fondo").performScrollTo().assertIsOff()
+        compose.onNodeWithText("Detectar rostros").performScrollTo().assertIsOff()
+    }
+
+    @Test fun `the first phone is linked, later ones can also reconnect`() {
+        store.devices = emptyList()
+        show()
+        compose.onNodeWithText("Reconectar teléfono vinculado").assertDoesNotExist()
+        compose.onNodeWithText("Vincular teléfono").performScrollTo().performClick()
+    }
+
+    @Test fun `an attempt says it is connecting and can be cancelled`() {
+        val model = show { it.copy(connecting = true, status = "Esperando teléfono.") }
+        compose.onNodeWithText("Conectando…").assertExists()
+        compose.onNodeWithText("Cámara apagada").assertDoesNotExist()
+        compose.onNodeWithText("Reconectar teléfono vinculado").assertDoesNotExist()
+        model.reconnect()
+        assertTrue(model.state().connecting)
+        compose.onNodeWithText("Cancelar conexión").performScrollTo().performClick()
+        assertEquals(false, model.state().connecting)
+        model.close()
+    }
+
+    @Test fun `the search for faces is not announced next to their count`() {
+        show { it.copy(session = SessionState.TRANSMITTING, faces = FaceUiState(enabled = true, status = FaceWatch.ACTIVE, faces = 1)) }
+        compose.onNodeWithText("1 rostro en la imagen.").assertExists()
+        compose.onNodeWithText(FaceWatch.ACTIVE).assertDoesNotExist()
+    }
+
+    @Test fun `what is happening stays in sight while transmitting`() {
+        show { it.copy(session = SessionState.TRANSMITTING, status = "No llega imagen del teléfono.") }
+        compose.onNodeWithText("No llega imagen del teléfono.").assertIsDisplayed()
+        compose.onNodeWithText("● Cámara activa").assertIsDisplayed()
     }
 
     @Test fun `nobody is registered without a name and consent`() {

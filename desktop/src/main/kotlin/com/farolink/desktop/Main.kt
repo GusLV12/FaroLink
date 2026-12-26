@@ -1,6 +1,5 @@
 package com.farolink.desktop
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
@@ -11,7 +10,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.graphics.toPainter
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.farolink.desktop.usb.AoaResult
 import com.farolink.desktop.usb.AssistantState
 import com.farolink.desktop.usb.assistantDeviceGroups
 import com.farolink.desktop.usb.CheckStatus
@@ -52,6 +50,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -79,6 +78,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
@@ -144,45 +144,34 @@ internal fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assis
     val transmitting = state.session == com.farolink.protocol.SessionState.TRANSMITTING
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
     BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-        val padding = if (maxWidth < 600.dp) 16.dp else 28.dp
+        val padding = if (maxWidth < 600.dp) 16.dp else 20.dp
         // What the header, the margins and the PC audio notice leave free, so the whole image fits without scrolling.
-        val videoHeight = max(200.dp, maxHeight - padding * 2 - 100.dp * LocalTextScale.current - if (state.audioInUse.isEmpty()) 0.dp else 60.dp * LocalTextScale.current)
+        val videoHeight = max(200.dp, maxHeight - padding * 2 - 68.dp * LocalTextScale.current - if (state.audioInUse.isEmpty()) 0.dp else 60.dp * LocalTextScale.current)
         Row(Modifier.fillMaxSize()) {
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(padding), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                DesktopHeader(state, model)
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(scroll).padding(padding), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                DesktopHeader(model)
                 if (state.audioInUse.isNotEmpty()) FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                     Text("● Audio de la PC en uso por la grabación del teléfono: ${state.audioInUse}", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
                     OutlinedButton(onClick = model::stopAudio) { IconLabel(DesktopIcons.MicOff, "Detener audio de la PC") }
                 }
-                if (transmitting) MonitorPane(state, videoHeight)
-                FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    if (state.virtualCameraEnabled) OutlinedButton(onClick = model::disableVirtualCamera) { Text("Desactivar cámara virtual") }
-                    else Button(onClick = model::enableVirtualCamera, enabled = !state.virtualCameraBusy) { Text("Activar cámara virtual") }
-                    Text(state.virtualCameraStatus, style = MaterialTheme.typography.bodySmall)
+                when (screen) {
+                    "monitor" -> ResponsivePanels(firstWeight = 1.7f, first = {
+                        Column(verticalArrangement = Arrangement.spacedBy(16.dp)) { VideoPane(state, videoHeight); SessionPane(state) }
+                    }, second = { ControlsPane(state, model) })
+                    "uvc" -> { UvcPane(state, model); ControlsPane(state, model) }
+                    "pairing" -> { PairingPane(state, model); ControlsPane(state, model) }
+                    else -> ResponsivePanels(firstWeight = 1.4f, first = { StartPane(state, model) }, second = { ControlsPane(state, model) })
                 }
-                if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(onClick = { model.setBackgroundBlur(!state.backgroundBlur) }) { Text(if (state.backgroundBlur) "Quitar desenfoque" else "Desenfocar fondo") }
-                    Text(state.backgroundStatus.ifEmpty { "Oculta el lugar en la cámara FaroLink. Los vídeos grabados en el teléfono conservan el fondo real." }, style = MaterialTheme.typography.bodySmall)
-                }
-                if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) FacesPane(state.faces, transmitting, model)
-                if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) {
-                    FlowRow(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                        OutlinedButton(onClick = { model.resetConnection(); assistant.recover() }, enabled = !assistantState.busy) { Text("Restablecer conexión") }
-                        Text("Cierra la sesión y puede detener ADB de otras aplicaciones; conserva los dispositivos vinculados.", style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (assistantState.notice.isNotEmpty()) StatusNotice(assistantState.notice)
-                }
-                when {
-                    transmitting -> DeviceList(state, model)
-                    state.selectedMode == ConnectionMode.UVC_WEBCAM -> UvcPane(state, model)
-                    state.qrPayload.isNotEmpty() -> { PairingPane(state, model); ConnectionAssistantPane(assistantState, assistant, model::connectionLog) }
-                    else -> { PairingIntro(state, model); ConnectionAssistantPane(assistantState, assistant, model::connectionLog) }
+                if (screen != "uvc") {
+                    FacesPane(state.faces, transmitting, model)
+                    if (transmitting) DeviceList(state, model)
+                    else ResponsivePanels(first = { DeviceList(state, model) }, second = { ConnectionAssistantPane(assistantState, assistant, model) })
                 }
             }
             VerticalScrollbar(adapter = rememberScrollbarAdapter(scroll), modifier = Modifier.fillMaxHeight().width(12.dp))
         }
     }
-    if (transmitting) SessionBar(model)
+    if (transmitting) SessionBar(state.status, model)
     }
     state.authorization?.let { request -> AuthorizationDialog(request, model) }
     if (state.settingsVisible) SettingsDialog(state, model)
@@ -190,76 +179,53 @@ internal fun DesktopScreen(state: DesktopUiState, model: DesktopViewModel, assis
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun DesktopHeader(state: DesktopUiState, model: DesktopViewModel) {
-    val title: @Composable () -> Unit = {
-        Column {
-            Text("FaroLink Desktop ${BuildInfo.VERSION}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text("USB · Compilación ${BuildInfo.ID}", color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun DesktopHeader(model: DesktopViewModel) {
+    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Image(remember { AppIcon.render(64).toPainter() }, contentDescription = null, modifier = Modifier.size(32.dp * LocalTextScale.current))
+            Text("FaroLink", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
+        TextButton(onClick = { model.showSettings(true) }) { IconLabel(DesktopIcons.Settings, "Ajustes") }
     }
-    val active = state.session == com.farolink.protocol.SessionState.TRANSMITTING
-    val status: @Composable () -> Unit = { Surface(color = if (active) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.surface, shape = MaterialTheme.shapes.small, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Text(if (active) "● Cámara activa" else "○ Cámara apagada", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.labelLarge)
-    } }
-    val settings: @Composable () -> Unit = { OutlinedButton(onClick = { model.showSettings(true) }) { IconLabel(DesktopIcons.Settings, "Ajustes") } }
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth >= 650.dp * LocalTextScale.current) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.weight(1f)) { title() }
-                status(); settings()
+}
+
+/** Dark like the video that takes its place, so the camera state is the first thing seen in both. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun StartPane(state: DesktopUiState, model: DesktopViewModel) {
+    val linked = state.devices.isNotEmpty()
+    Surface(Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.inverseSurface, contentColor = OnDark, shape = MaterialTheme.shapes.large) {
+        Column(Modifier.heightIn(min = 340.dp).padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically)) {
+            Icon(DesktopIcons.Lens, contentDescription = null, modifier = Modifier.size(88.dp), tint = OnDarkQuiet)
+            Text(if (state.connecting) "Conectando…" else "Cámara apagada", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+            Text(state.status, textAlign = TextAlign.Center)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val pair = { model.selectMode(ConnectionMode.SECURE_FAROLINK); model.generateQr() }
+                if (state.connecting) OutlinedButton(onClick = model::resetConnection, modifier = Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = OnDark)) { Text("Cancelar conexión") }
+                else if (linked) {
+                    DarkButton(DesktopIcons.Reconnect, "Reconectar teléfono vinculado", model::reconnect)
+                    OutlinedButton(onClick = pair, modifier = Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.outlinedButtonColors(contentColor = OnDark)) { Text("Vincular otro teléfono") }
+                } else DarkButton(DesktopIcons.Usb, "Vincular teléfono", pair)
             }
-        } else {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                title(); status(); settings()
-            }
+            Text("Todo viaja cifrado por el cable USB, sin red ni cuenta.", style = MaterialTheme.typography.bodySmall, color = OnDarkQuiet, textAlign = TextAlign.Center)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PairingIntro(state: DesktopUiState, model: DesktopViewModel) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Vincula un teléfono", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold)
-            Text("Genera un código temporal, escanéalo con FaroLink Android y conecta el cable USB. No se usa Wi‑Fi ni una cuenta.", style = MaterialTheme.typography.bodyLarge)
-            StatusNotice(state.status)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { model.selectMode(ConnectionMode.SECURE_FAROLINK); model.generateQr() }, modifier = Modifier.heightIn(min = 48.dp)) { IconLabel(DesktopIcons.Usb, "Modo seguro FaroLink") }
-                OutlinedButton(onClick = model::reconnect, modifier = Modifier.heightIn(min = 48.dp)) { IconLabel(DesktopIcons.Reconnect, "Reconectar teléfono vinculado") }
-                OutlinedButton(onClick = { model.selectMode(ConnectionMode.UVC_WEBCAM) }, modifier = Modifier.heightIn(min = 48.dp)) { Text("Ver webcams USB") }
-            }
-        }
-    }
-    DeviceList(state, model)
-}
+private fun DarkButton(icon: ImageVector, text: String, onClick: () -> Unit) =
+    Button(onClick, Modifier.heightIn(min = 48.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF70D5AD), contentColor = Color(0xFF06281B))) { IconLabel(icon, text) }
+
+private val OnDark = Color(0xFFE3EBE6)
+private val OnDarkQuiet = Color(0xFFB0CCBC)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ConnectionAssistantPane(state: AssistantState, assistant: ConnectionAssistant, connectionLog: () -> String) {
-    ElevatedCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Asistente de conexión", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            Text("Comprueba qué dispositivo USB se usará y por qué podría no conectar. Solo lee la lista de dispositivos; no abre ninguno hasta que pulses Comprobar teléfono.", style = MaterialTheme.typography.bodySmall)
-            var showOtherDevices by remember { mutableStateOf(false) }
-            val groups = assistantDeviceGroups(state.devices, state.selected, showOtherDevices)
-            if (state.devices.isEmpty()) Text("No hay dispositivos USB en la lista. Pulsa Actualizar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            groups.visible.forEach { device ->
-                val selected = device.id == state.selected
-                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton) { assistant.select(device.id) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    androidx.compose.material3.RadioButton(selected = selected, onClick = null)
-                    Column(Modifier.weight(1f)) {
-                        Text("${CompatibilityProfiles.label(device)} · ${device.id}", fontWeight = if (CompatibilityProfiles.isPhoneCandidate(device)) FontWeight.SemiBold else FontWeight.Normal)
-                        Text(device.description.ifBlank { "Sin descripción" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                }
-            }
-            if (groups.otherCount > 0) {
-                TextButton(onClick = { showOtherDevices = !showOtherDevices }) {
-                    Text(if (showOtherDevices) "Ocultar otros dispositivos" else "Ver otros dispositivos (${groups.otherCount})")
-                }
-            }
-            HorizontalDivider()
+private fun ConnectionAssistantPane(state: AssistantState, assistant: ConnectionAssistant, model: DesktopViewModel) {
+    var details by remember { mutableStateOf(false) }
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Asistente de conexión", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             state.checks.forEach { check ->
                 val (icon, meaning) = when (check.status) {
                     CheckStatus.OK -> DesktopIcons.CheckOk to "Correcto"
@@ -273,16 +239,43 @@ private fun ConnectionAssistantPane(state: AssistantState, assistant: Connection
                         Icon(icon, contentDescription = meaning, modifier = Modifier.size(18.dp * LocalTextScale.current), tint = color)
                         Text(check.title, fontWeight = FontWeight.SemiBold, color = color)
                     }
-                    Text(check.advice, style = MaterialTheme.typography.bodySmall)
+                    if (details || check.status == CheckStatus.WARNING || check.status == CheckStatus.PROBLEM) Text(check.advice, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+            if (details) {
+                HorizontalDivider()
+                Text("Comprueba qué dispositivo USB se usará y por qué podría no conectar. Solo lee la lista de dispositivos; no abre ninguno hasta que pulses Comprobar teléfono.", style = MaterialTheme.typography.bodySmall)
+                var showOtherDevices by remember { mutableStateOf(false) }
+                val groups = assistantDeviceGroups(state.devices, state.selected, showOtherDevices)
+                if (state.devices.isEmpty()) Text("No hay dispositivos USB en la lista. Pulsa Actualizar.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                groups.visible.forEach { device ->
+                    val selected = device.id == state.selected
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton) { assistant.select(device.id) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        androidx.compose.material3.RadioButton(selected = selected, onClick = null)
+                        Column(Modifier.weight(1f)) {
+                            Text("${CompatibilityProfiles.label(device)} · ${device.id}", fontWeight = if (CompatibilityProfiles.isPhoneCandidate(device)) FontWeight.SemiBold else FontWeight.Normal)
+                            Text(device.description.ifBlank { "Sin descripción" }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                if (groups.otherCount > 0) {
+                    TextButton(onClick = { showOtherDevices = !showOtherDevices }) {
+                        Text(if (showOtherDevices) "Ocultar otros dispositivos" else "Ver otros dispositivos (${groups.otherCount})")
+                    }
                 }
             }
             if (state.notice.isNotEmpty()) StatusNotice(state.notice)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { model.resetConnection(); assistant.recover() }, enabled = !state.busy) { Text("Restablecer conexión") }
+                TextButton(onClick = { details = !details }) { Text(if (details) "Ocultar diagnóstico" else "Ver diagnóstico") }
+            }
+            Text("Restablecer puede detener ADB de otras aplicaciones; conserva los teléfonos vinculados.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (details) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = assistant::refresh, enabled = !state.busy) { Text("Actualizar") }
                 Button(onClick = assistant::probeSelected, enabled = !state.busy && state.selected != null) { Text("Comprobar teléfono") }
                 if (state.adbRunning) OutlinedButton(onClick = assistant::closeAdb, enabled = !state.busy) { Text("Cerrar ADB") }
                 OutlinedButton(onClick = {
-                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(assistant.report("${BuildInfo.VERSION} · ${BuildInfo.ID}") + "\nHistorial de conexión\n" + connectionLog()), null)
+                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(assistant.report("${BuildInfo.VERSION} · ${BuildInfo.ID}") + "\nHistorial de conexión\n" + model.connectionLog()), null)
                 }) { Text("Copiar informe") }
             }
         }
@@ -318,7 +311,7 @@ private fun UvcPane(state: DesktopUiState, model: DesktopViewModel) {
 private fun PairingPane(state: DesktopUiState, model: DesktopViewModel) {
     ResponsivePanels(first = {
         ElevatedCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Escanea este código", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 QrCode(state.qrPayload)
                 Text("Código temporal · vence en 5 minutos", color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -339,16 +332,22 @@ private fun PairingPane(state: DesktopUiState, model: DesktopViewModel) {
             }
         }
     })
-    DeviceList(state, model)
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** Always in sight: that the camera is on, what is happening and how to stop it. */
 @Composable
-private fun SessionBar(model: DesktopViewModel) {
+private fun SessionBar(status: String, model: DesktopViewModel) {
+    val active: @Composable () -> Unit = {
+        Surface(color = MaterialTheme.colorScheme.tertiaryContainer, contentColor = MaterialTheme.colorScheme.onTertiaryContainer, shape = MaterialTheme.shapes.small) {
+            Text("● Cámara activa", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), fontWeight = FontWeight.SemiBold)
+        }
+    }
+    val stop: @Composable () -> Unit = { Button(onClick = model::disconnect, modifier = Modifier.heightIn(min = 48.dp)) { IconLabel(DesktopIcons.Stop, "Desconectar") } }
     HorizontalDivider()
-    FlowRow(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 20.dp, vertical = 10.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        Text("Vídeo local cifrado · USB", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.SemiBold)
-        Button(onClick = model::disconnect, modifier = Modifier.heightIn(min = 48.dp)) { IconLabel(DesktopIcons.Stop, "Desconectar") }
+    BoxWithConstraints(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow).padding(horizontal = 20.dp, vertical = 10.dp)) {
+        if (maxWidth >= 600.dp * LocalTextScale.current) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            active(); Text(status, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium); stop()
+        } else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { active(); Text(status, style = MaterialTheme.typography.bodyMedium); stop() }
     }
 }
 
@@ -362,36 +361,38 @@ internal fun previewAspect(rgba: ByteArray?, rotation: Int): Float {
 }
 
 @Composable
-private fun MonitorPane(state: DesktopUiState, videoHeight: Dp) {
-    ResponsivePanels(firstWeight = 1.7f, first = {
-        val aspect = previewAspect(state.rgba, state.videoRotation)
-        BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            val height = min(videoHeight, maxWidth / aspect)
-            Box(Modifier.size(height * aspect, height).clip(MaterialTheme.shapes.medium).background(MaterialTheme.colorScheme.inverseSurface).testTag("video"), contentAlignment = Alignment.Center) {
-                state.rgba?.let { RgbaPreview(it, state.videoRotation) }
-            }
+private fun VideoPane(state: DesktopUiState, videoHeight: Dp) {
+    val aspect = previewAspect(state.rgba, state.videoRotation)
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.inverseSurface), contentAlignment = Alignment.Center) {
+        val height = min(videoHeight, maxWidth / aspect)
+        Box(Modifier.size(height * aspect, height).testTag("video"), contentAlignment = Alignment.Center) {
+            if (state.rgba == null) Text("Esperando imagen…", color = OnDarkQuiet) else RgbaPreview(state.rgba, state.videoRotation)
         }
-    }, secondWeight = .8f, second = {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text("Sesión actual", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(state.status)
-                Text("Fotogramas recibidos: ${state.framesReceived}")
-                Text("FPS recibidos: ${"%.1f".format(java.util.Locale.ROOT, state.receivedFps)}")
-                if (state.backgroundBlur) Text("FPS con fondo: ${"%.1f".format(java.util.Locale.ROOT, state.backgroundFps)}")
-                Text("Promedio: ${"%.1f".format(java.util.Locale.ROOT, state.averageReceivedFps)} fps · Pausas >2 s: ${state.freezes} · Mayor pausa: ${state.longestGapMillis} ms")
-                HorizontalDivider()
-                Text("La cámara está activa únicamente durante esta sesión.")
-                Text(if (state.audioInUse.isEmpty()) "Audio de la PC: desactivado" else "Audio de la PC: en uso", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SessionPane(state: DesktopUiState) {
+    var details by remember { mutableStateOf(false) }
+    fun Double.fps() = "%.1f".format(java.util.Locale.ROOT, this) + " fps"
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Sesión actual", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Recibidos: ${state.receivedFps.fps()}" + if (state.backgroundBlur) " · Con desenfoque: ${state.backgroundFps.fps()}" else "", style = MaterialTheme.typography.bodySmall)
+            Text(if (state.audioInUse.isEmpty()) "Audio de la PC: desactivado" else "Audio de la PC: en uso", style = MaterialTheme.typography.bodySmall)
+            if (details) {
+                Text("Fotogramas: ${state.framesReceived} · Promedio: ${state.averageReceivedFps.fps()}", style = MaterialTheme.typography.bodySmall)
+                Text("Pausas de más de 2 s: ${state.freezes} · Mayor pausa: ${state.longestGapMillis} ms", style = MaterialTheme.typography.bodySmall)
             }
+            TextButton(onClick = { details = !details }) { Text(if (details) "Ocultar detalles" else "Ver detalles") }
         }
-    })
+    }
 }
 
 @Composable
 private fun ResponsivePanels(firstWeight: Float = 1f, secondWeight: Float = 1f, first: @Composable () -> Unit, second: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        if (maxWidth < 760.dp * LocalTextScale.current) {
+        if (maxWidth < 700.dp * LocalTextScale.current) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) { first(); second() }
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -408,14 +409,14 @@ private fun com.farolink.protocol.PairedDevice.shortFingerprint() = publicKeyFin
 @Composable
 private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
     var forgetting by remember { mutableStateOf<com.farolink.protocol.PairedDevice?>(null) }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Dispositivos vinculados", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        if (state.devices.isEmpty()) Text("Aún no hay dispositivos recordados.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Teléfonos vinculados", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        if (state.devices.isEmpty()) Text("Aún no hay ninguno. Vincula uno con un código QR.", color = MaterialTheme.colorScheme.onSurfaceVariant)
         state.devices.forEach { device ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(device.displayName)
-                    Text(if (device.automaticallyApprove) "Autorización automática activada" else "Pedir permiso en cada sesión", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(device.displayName, fontWeight = FontWeight.SemiBold)
+                    Text(if (device.automaticallyApprove) "Se conecta sin pedir permiso" else "Pide permiso en cada sesión", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text("Huella: ${device.shortFingerprint()}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 // Reinstalling the phone app leaves two entries with the same name; only the fingerprint tells them apart.
@@ -423,7 +424,8 @@ private fun DeviceList(state: DesktopUiState, model: DesktopViewModel) {
                 TextButton(onClick = { forgetting = device }, modifier = Modifier.semantics { contentDescription = "Olvidar $label" }) { Text("Olvidar") }
             }
         }
-    }
+        if (state.session != com.farolink.protocol.SessionState.TRANSMITTING) TextButton(onClick = { model.selectMode(ConnectionMode.UVC_WEBCAM) }) { Text("Ver webcams USB") }
+    } }
     forgetting?.let { device ->
         AlertDialog(
             onDismissRequest = { forgetting = null },
@@ -474,7 +476,7 @@ private fun SettingsDialog(state: DesktopUiState, model: DesktopViewModel) {
     AlertDialog(
         onDismissRequest = { model.showSettings(false) },
         title = { Text("Ajustes") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { OutlinedTextField(value = pcName, onValueChange = { pcName = it.take(48) }, label = { Text("Nombre de la PC") }, singleLine = true); Text("Los dispositivos recordados se guardan solo en almacenamiento seguro.") } },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) { OutlinedTextField(value = pcName, onValueChange = { pcName = it.take(48) }, label = { Text("Nombre de la PC") }, singleLine = true); Text("Los teléfonos vinculados se guardan cifrados en esta PC."); Text("FaroLink Desktop ${BuildInfo.VERSION} · Compilación ${BuildInfo.ID}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) } },
         confirmButton = { Button(onClick = { model.setPcName(pcName); model.showSettings(false) }) { Text("Guardar") } },
     )
 }

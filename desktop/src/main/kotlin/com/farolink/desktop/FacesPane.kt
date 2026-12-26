@@ -64,16 +64,15 @@ internal fun FacesPane(faces: FaceUiState, transmitting: Boolean, model: Desktop
     var removing by remember { mutableStateOf<FacePersonRow?>(null) }
     var clearing by remember { mutableStateOf(false) }
     var erasing by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
+    // Turned off and with nothing stored, the switch in ControlsPane already says all there is to say.
+    if (faces.enabled || faces.people.isNotEmpty() || faces.visits.isNotEmpty() || faces.unreadable || faces.status.isNotEmpty() || faces.notice.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text("Rostros", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Personas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (faces.enabled) Text(if (faces.people.isEmpty()) "● Detección de rostros activa" else "● Reconocimiento de rostros activo", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
-            else Text("Cuenta las personas frente al teléfono y reconoce a quienes hayan aceptado registrarse. Todo se procesa y se guarda cifrado en esta PC, sin fotos. Puede equivocarse: no lo uses como control de seguridad.", style = MaterialTheme.typography.bodySmall)
-            if (faces.enabled) facesSummary(faces).let { if (it.isNotEmpty()) Text(it) }
-            if (faces.status.isNotEmpty()) Text(faces.status, style = MaterialTheme.typography.bodySmall)
+            // Once someone has been counted, the switch says how many; "searching" next to it would contradict it.
+            if (faces.status.isNotEmpty() && !(faces.faces != null && faces.status == FaceWatch.ACTIVE)) Text(faces.status, style = MaterialTheme.typography.bodySmall)
             if (faces.notice.isNotEmpty()) Text(faces.notice, fontWeight = FontWeight.SemiBold)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { model.setFaceDetection(!faces.enabled) }) { Text(if (faces.enabled) "Dejar de detectar" else "Detectar rostros") }
                 if (faces.enrolling.isNotEmpty()) OutlinedButton(onClick = model::cancelFaceEnrollment) { Text("Cancelar registro") }
                 else if (faces.enabled) OutlinedButton(onClick = { registering = true }, enabled = transmitting && !faces.unreadable) { Text("Registrar persona") }
                 if (faces.visits.isNotEmpty()) TextButton(onClick = { history = !history }) { Text(if (history) "Ocultar historial" else "Ver historial") }

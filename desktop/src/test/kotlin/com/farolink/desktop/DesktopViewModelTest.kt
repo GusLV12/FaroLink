@@ -215,6 +215,22 @@ class DesktopViewModelTest {
         }
     }
 
+    @Test fun `an attempt is over with the first image or an error`() {
+        val host = Host(); val model = DesktopViewModel(host, Store())
+        assertFalse(model.state().connecting)
+        model.generateQr()
+        assertTrue(model.state().connecting)
+        approve(model, host, true)
+        assertTrue("until the image arrives", model.state().connecting)
+        model.onVideo(host.id, testFrame { _, _ -> 0 }, 0)
+        assertFalse(model.state().connecting)
+        model.reconnect()
+        assertTrue(model.state().connecting)
+        model.onClosed(host.id, "USB")
+        assertFalse(model.state().connecting)
+        model.close()
+    }
+
     @Test fun `usb failure clears qr and displays the error`() {
         val host = Host()
         DesktopViewModel(host, Store()).use { model ->

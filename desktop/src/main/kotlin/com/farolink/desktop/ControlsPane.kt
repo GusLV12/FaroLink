@@ -1,0 +1,66 @@
+package com.farolink.desktop
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Card
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.farolink.protocol.ConnectionMode
+import com.farolink.protocol.SessionState
+
+/** What the blur switch says. Without a session nothing is being blurred, whatever the last image was. */
+internal fun blurDetail(state: DesktopUiState): String = when {
+    !state.backgroundBlur -> "Oculta el lugar en la cámara FaroLink. Los vídeos grabados en el teléfono conservan el fondo real."
+    state.session != SessionState.TRANSMITTING -> DesktopViewModel.BLUR_WAITING
+    else -> state.backgroundStatus
+}
+
+internal fun facesDetail(faces: FaceUiState): String = when {
+    !faces.enabled -> "Cuenta a las personas y reconoce a quienes aceptaron registrarse. Se guarda cifrado en esta PC, sin fotos. Puede equivocarse: no lo uses como control de seguridad."
+    else -> facesSummary(faces).ifEmpty { "Empezará a contar cuando llegue la imagen del teléfono." }
+}
+
+/** The switches that change what other applications see. They stay in the same place with and without a session. */
+@Composable
+internal fun ControlsPane(state: DesktopUiState, model: DesktopViewModel) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp)) {
+            Text("Cámara y efectos", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            SwitchRow("Cámara virtual", state.virtualCameraStatus, state.virtualCameraEnabled, enabled = !state.virtualCameraBusy) { if (it) model.enableVirtualCamera() else model.disableVirtualCamera() }
+            if (state.selectedMode == ConnectionMode.SECURE_FAROLINK) {
+                HorizontalDivider()
+                SwitchRow("Desenfocar fondo", blurDetail(state), state.backgroundBlur, onChange = model::setBackgroundBlur)
+                HorizontalDivider()
+                SwitchRow("Detectar rostros", facesDetail(state.faces), state.faces.enabled, onChange = model::setFaceDetection)
+            }
+        }
+    }
+}
+
+/** The whole row is one switch, so its name, its state and its explanation are read together. */
+@Composable
+private fun SwitchRow(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).padding(vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked, onCheckedChange = null, enabled = enabled)
+    }
+}
