@@ -60,7 +60,7 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
                 }
                 if (generation.get() != attempt) { if (handle != 0L) NativeUsb.close(handle); return@Thread }
                 local = try {
-                    SecureChannel(NativeUsbTransport(handle), TlsEngines.create(identity, false, null), handshakeTimeoutMillis = 300_000)
+                    SecureChannel(FreshSessionTransport(NativeUsbTransport(handle)), TlsEngines.create(identity, false, null), handshakeTimeoutMillis = 300_000)
                 } catch (e: Exception) { NativeUsb.close(handle); throw e }
                 synchronized(this) {
                     if (generation.get() != attempt) return@Thread
