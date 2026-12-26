@@ -4,7 +4,7 @@ FaroLink transmite la cámara de un teléfono Android a una PC mediante USB. Su 
 
 ## Alcance y funcionamiento previsto
 
-La versión actual, 0.2.26, se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
+La versión actual, 0.2.27, se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
 
 1. Abre FaroLink Desktop y genera un QR de un solo uso, con una vigencia de cinco minutos.
 2. Abre FaroLink en Android, elige el modo seguro y escanea el QR. Compara la huella mostrada en el teléfono con la de la PC y confírmala solo si coincide.
@@ -54,7 +54,7 @@ El MSI de prueba incluye el bridge, libusb y bibliotecas de ejecución C++; el i
 La lista distingue lo implementado que falta validar de lo que aún es una propuesta. El detalle y las prioridades están en [pendientes](docs/PENDIENTES.md).
 
 1. **Compatibilidad con más teléfonos Android:** el asistente ya detecta candidatos y comprueba AOA; falta revisar la instalación acotada del controlador y validar distintos fabricantes y versiones.
-2. **Cámaras USB UVC:** **Ver webcams USB** muestra en Desktop las que Windows ya reconoce, sin abrirlas ni cambiar su controlador. Falta seleccionar una y recibir su imagen.
+2. **Cámaras USB UVC:** **Ver webcams USB** muestra en Desktop las que Windows ya reconoce, sin abrirlas ni cambiar su controlador. **Usar** enciende una y la muestra en FaroLink, con los mismos fondos, detección de rostros y cámara virtual que el teléfono. No captura su micrófono. Falta probarlo con una webcam real.
 3. **Grabación:** implementada en MP4 en `Películas/FaroLink`, solo por acción explícita del usuario. El cambio de cámara hasta 30 FPS y la grabación a 60 FPS en 640 × 480, 720p y 1080p se probaron con las cámaras reales de un Motorola. Falta la recuperación ante fallos.
 4. **Controles de cámara y audio:** la grabación admite el micrófono del teléfono o una entrada de Windows, con silencio; el audio está desactivado hasta que el usuario lo elige. Falta medir los tiempos de parada y validar el audio de Windows y su sincronía.
 5. **Fondo virtual:** el desenfoque está implementado en Desktop, desactivado hasta que se elige por primera vez. Se probó con el Motorola, pero falta juzgar el recorte con buena luz. También se puede poner una imagen propia, vista ya con el Motorola.
@@ -126,9 +126,9 @@ La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instruccione
 
 ### PC con Windows
 
-1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.26.msi`.
+1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.27.msi`.
 2. Ejecútalo y acepta la solicitud de administrador de Windows si aparece. La actualización de una instalación por equipo puede requerir elevación.
-3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.26.
+3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.27.
 4. Para el Motorola probado se asoció manualmente WinUSB de Microsoft a la interfaz AOA `USB\VID_18D1&PID_2D01&MI_00`. El MSI no instala esa asociación. La configuración concreta se documenta a continuación y todavía no se ha validado en otro equipo.
 
 ### Asociación USB del equipo de laboratorio

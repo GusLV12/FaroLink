@@ -31,7 +31,7 @@ Actualizado el 26 de diciembre de 2026. Referencia: código y documentación loc
 ## Prioridad 3: ampliar compatibilidad y funciones
 
 - [ ] **Otros Android.** Probar el asistente y la conexión completa en otros fabricantes y versiones, documentando soporte AOA, permisos, controlador, perfiles, reconexión y limitaciones por dispositivo. El asistente de detección no garantiza compatibilidad universal.
-- [ ] **Webcams UVC.** Desktop ya enumera las webcams USB reconocidas por Windows, sin abrirlas. Falta decidir si aporta valor seleccionarlas y capturar su imagen, porque otras aplicaciones pueden usarlas directamente; si se implementa, usar su controlador de clase.
+- [ ] **Webcams UVC.** Desktop enumera las webcams USB, enciende la elegida y usa su imagen. Falta probarlo con webcams reales: encendido, formatos, FPS, desconexión en uso, webcam ocupada y permiso de Windows denegado.
 - [ ] **Fondo virtual.** El desenfoque y la imagen propia están implementados en Desktop. Ambos se vieron con el Motorola. Falta probarlos en una videollamada y con el contorno nuevo: calidad del borde, orientación, retraso y diez minutos de uso.
 - [ ] **Controles futuros.** Diseñar captura de fotografías y validar sus permisos.
 - [ ] **Reconocimiento de rostros.** Implementado en Desktop: presencia, identificación de personas registradas con su consentimiento e historial cifrado de 30 días. Falta probarlo con el teléfono y al menos dos personas reales que acepten, y ajustar el límite de parecido. Edad y género quedan fuera: solo se estiman por la apariencia y no se eligió un modelo.
@@ -43,13 +43,30 @@ Actualizado el 26 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
-- **26 de diciembre de 2026, versiones distintas en la PC y el teléfono, sin probar con el teléfono:** versión 0.2.26.
+- **26 de diciembre de 2026, prueba con el Motorola:** Desktop 0.2.27 con la aplicación de Android 0.2.17, en 720p horizontal.
+  - **Versiones distintas:** conectaron al primer intento, sin QR.
+  - **Cierre en plena transmisión:** el teléfono apagó la cámara. Al reabrir, reconectó al primer intento y Desktop recordó el desenfoque.
+  - **Vídeo:** 29,3 FPS de promedio en 2332 fotogramas, sin pausas de más de 2 s; la mayor, de 1067 ms.
+  - **Efectos:** el cambio entre desenfoque e imagen durante el vídeo y el paso a la cámara frontal mantuvieron unos 30 FPS. El contorno nuevo se vio definido en cabeza, gafas y auriculares, con poca luz. Muy cerca de la cámara, la silueta queda borrosa.
+  - **Rostros:** el recuadro marcó un rostro en movimiento. No se registró a nadie.
+  - **Cámara virtual:** otro programa la abrió y leyó imágenes durante la transmisión.
+  - **Desconexión normal:** el teléfono mostró «Transmisión detenida» y cerró sus cámaras. No hubo cierres inesperados de la aplicación.
+  - **Límites:** sesiones cortas; no se probaron sonido, grabación, orientación vertical, videollamada ni las funciones de Android posteriores a la 0.2.17.
+- **26 de diciembre de 2026, fuente de cámara separada y webcams USB, sin probar con una webcam real:** versión 0.2.27.
+  - **Funcionalidad:** Desktop recibe imagen de cualquier fuente de cámara (`CameraSource`): el teléfono o una webcam. Los fondos, los rostros, la vista previa y la cámara virtual no distinguen entre ellas. Solo el teléfono pasa por identificación y permiso; en una webcam, pulsar **Usar** es el permiso. Solo hay una fuente abierta a la vez.
+  - **Captura:** Media Foundation, sin cambiar el controlador. Prefiere 720p a 24 FPS o más; los tamaños que la cámara virtual no admite se ajustan con franjas negras. Si no llega imagen en 12 segundos, se apaga y lo dice.
+  - **Archivos:** `webcam_capture.cpp`, `webcam_capture.hpp`, `webcam_format.hpp`, `webcam_jni.cpp`, `camera_diagnostic.cpp` y `CMakeLists.txt` en `native/usb-host`; `WindowsWebcamSource.kt`, `NativeUsb.kt`, `UsbHost.kt`, `DesktopViewModel.kt`, `ControlsPane.kt` y `Main.kt` en Desktop.
+  - **Casos probados:** imagen a la cámara virtual, apagado inmediato, webcam perdida, ocupada o sin imagen, reapertura, cambio al teléfono, elección de formato, franjas, colores y orientación.
+  - **Captura real:** esta PC no tiene webcam, así que se leyó la cámara virtual de FaroLink con cuatro colores conocidos: colores y orientación correctos a 1280 × 720. La primera versión se quedaba bloqueada a veces al apagar; con lectura asíncrona, diez de diez ciclos terminaron en menos de 30 ms y sin imágenes posteriores.
+  - **Validación:** el comando de Gradle del registro siguiente aprobó 272 pruebas y 6 nativas; lint terminó sin errores. `farolink-camera-diagnostic --capture` repite la lectura con la cámara virtual activa.
+  - **Límites:** no se probó con una webcam física ni se midieron sus FPS. No captura el micrófono de la webcam. Solo aparecen cámaras conectadas por USB, incluidas las integradas que usan ese bus.
+- **26 de diciembre de 2026, versiones distintas en la PC y el teléfono, probado con una aplicación de Android anterior:** versión 0.2.26.
   - **Problema:** hasta la 0.2.25, cualquier mensaje desconocido corta la sesión, así que ampliar el protocolo obligaba a actualizar ambos equipos a la vez.
   - **Cambio:** los dos se anuncian en el saludo TLS (ALPN `farolink/peer-info`), que las versiones anteriores ignoran. Si ambos lo hacen, intercambian su versión y el rango de protocolo antes que nada, usan el más nuevo en común e ignoran los mensajes que no conocen. Si no comparten ninguno, el error indica qué equipo actualizar. Con una versión anterior la sesión no cambia. El registro de Desktop anota la versión del teléfono.
   - **Archivos:** `Compatibility.kt` (nuevo), `ProtocolFrame.kt`, `SecureChannel.kt`, `NativeUsbHost.kt`, `UsbHost.kt`, `DesktopViewModel.kt` y `AndroidConnection.kt`.
   - **Casos probados:** dos versiones actuales, teléfono anterior, PC anterior, rangos sin nada en común, campos añadidos después, datos dañados y mensaje desconocido. Además, una prueba temporal conectó en ambos sentidos el protocolo original de la 0.2.17 y la 0.2.25 con el nuevo.
   - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest :desktop:packageMsi --parallel --continue --console=plain` terminó bien con 264 pruebas y 5 nativas.
-  - **Límites:** las pruebas usan el TLS de Java; el de Android (Conscrypt) compila y tiene una prueba instrumentada sin ejecutar. Solo se negocia la versión, no códecs ni perfiles.
+  - **Límites:** las pruebas usan el TLS de Java; el de Android (Conscrypt) funcionó con la 0.2.17, que no negocia; con la negociación compila y tiene una prueba instrumentada sin ejecutar. Solo se negocia la versión, no códecs ni perfiles.
 - **25 de diciembre de 2026, visitas sin guardar y comodidad en Android, sin probar con el teléfono:** versión 0.2.25.
   - **Cambio en Desktop:** si falla el guardado del historial, las visitas se conservan en memoria y se reintenta cada minuto, también con la detección apagada. Borrar el historial, a una persona o todos los datos las descarta.
   - **Cambio en Android:** la pantalla no se apaga con la cámara activa; el teléfono vibra un instante al empezar y terminar de grabar, según el ajuste de vibración táctil del sistema; la pantalla de inicio ofrece **Abrir última grabación**.

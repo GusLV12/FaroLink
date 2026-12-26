@@ -1,6 +1,6 @@
 # Instalación de FaroLink en Android y Windows
 
-Guía para una persona o un asistente que prepara el entorno de laboratorio. El **MSI se instala en Windows** y el **APK, en Android**. La versión de referencia es 0.2.26.
+Guía para una persona o un asistente que prepara el entorno de laboratorio. El **MSI se instala en Windows** y el **APK, en Android**. La versión de referencia es 0.2.27.
 
 ## Antes de empezar
 
@@ -52,7 +52,7 @@ Abre PowerShell en la raíz del repositorio. Las variables siguientes solo afect
 
 El resultado debe terminar con `BUILD SUCCESSFUL`. La compilación de Desktop ejecuta también las pruebas nativas. Los archivos generados son:
 
-- Windows: `desktop\build\compose\binaries\main\msi\FaroLink-0.2.26.msi`
+- Windows: `desktop\build\compose\binaries\main\msi\FaroLink-0.2.27.msi`
 - Android: `app\build\outputs\apk\debug\app-debug.apk`
 
 Si vas a entregarlos, genera ambos desde el mismo estado del código y anota su huella con `Get-FileHash -Algorithm SHA256`.
@@ -63,12 +63,14 @@ Si vas a entregarlos, genera ambos desde el mismo estado del código y anota su 
 2. Ejecuta el MSI, sigue el asistente hasta el final y acepta el permiso de administrador. Si no ves la petición, busca un escudo parpadeando en la barra de tareas:
 
    ```powershell
-   Start-Process .\desktop\build\compose\binaries\main\msi\FaroLink-0.2.26.msi
+   Start-Process .\desktop\build\compose\binaries\main\msi\FaroLink-0.2.27.msi
    ```
 
-3. Abre **FaroLink** desde Inicio. El título de la ventana debe empezar por **FaroLink Desktop 0.2.26**.
+3. Abre **FaroLink** desde Inicio. El título de la ventana debe empezar por **FaroLink Desktop 0.2.27**.
 
 **Actualizar:** instala un MSI con una versión superior; reemplaza a la anterior. Los teléfonos vinculados se guardan aparte, en `%LOCALAPPDATA%\FaroLink`. En la actualización de 0.2.12 a 0.2.13 se conservaron.
+
+**Usar una webcam USB:** en la pantalla de inicio, pulsa **Ver webcams USB** y **Usar** junto a la cámara. Si otra aplicación la tiene abierta, ciérrala antes. **Desconectar** la apaga.
 
 **Versiones distintas en la PC y el teléfono:** no hace falta actualizar ambas a la vez. Desde la 0.2.26, si dejan de ser compatibles, el mensaje dice cuál actualizar.
 
