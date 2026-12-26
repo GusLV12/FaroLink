@@ -12,7 +12,7 @@ import kotlin.math.roundToInt
 
 /** Tells the person from the background in an upright [SIZE] x [SIZE] image. */
 interface PersonSegmenter : AutoCloseable {
-    /** [image] holds the red, green and blue planes from -1 to 1. Fills [person] with 0 (background) to 255 (person). */
+    /** [image] holds the red, green and blue planes from -1 to 1. Fills [person] with 0 (background) to 255 (person). May be asked twice at the same time. */
     fun segment(image: FloatBuffer, person: IntArray)
     companion object { const val SIZE = 192 }
 }
@@ -21,11 +21,14 @@ interface PersonSegmenter : AutoCloseable {
  * Blurs everything except the person, or puts [picture] in its place. Frames keep the format of the decoder: width and height as big-endian integers,
  * then RGBA pixels as the sensor delivers them, before the rotation. Not thread-safe.
  */
-internal class BackgroundBlur(private val picture: BackgroundPicture? = null) : AutoCloseable {
-    private val image = ByteBuffer.allocateDirect(3 * CELLS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
+internal class BackgroundBlur(private val picture: BackgroundPicture? = null, private val views: (Int, Int) -> List<View> = ::views) : AutoCloseable {
+    private val image = planes()
+    private val farImage = planes()
+    private val farAnswer = IntArray(CELLS)
     private val answer = IntArray(CELLS)
     private val upright = IntArray(CELLS)
     private val agreed = IntArray(CELLS)
+    private val far = IntArray(CELLS)
     private val joined = BooleanArray(CELLS)
     private val queue = IntArray(CELLS)
     /** How sure the model is that each cell of the sensor image shows the person, from 0 to 255. */
@@ -33,6 +36,8 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null) : 
     private val mask = IntArray(CELLS)
     private val sums = IntArray(CELLS)
     private val refiner = EdgeRefiner(N)
+    /** Whether the last image missed a large part of the person. It ends later than it starts, so that part does not blink. */
+    private var close = false
     /** The size and rotation of the frame that [person] belongs to, or null when there is nothing to compare the next one with. */
     private var steadyFor: Triple<Int, Int, Int>? = null
     /** [picture] as the last frame needed it: its size and rotation hardly ever change. */
@@ -46,16 +51,25 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null) : 
         val width = if (turned) size.height else size.width; val height = if (turned) size.width else size.height
         val views = views(width, height)
         upright.fill(0); agreed.fill(255)
-        for (view in views) {
-            look(frame, size, rotation, width, height, view)
-            segmenter.segment(image, answer)
-            for (v in 0 until N) for (u in 0 until N) {
-                val seen = view.read(answer, (u + .5f) * width / N, (v + .5f) * height / N)
-                if (seen > upright[v * N + u]) upright[v * N + u] = seen
-                if (seen < agreed[v * N + u]) agreed[v * N + u] = seen
+        val (extra, main) = views.partition { it.fills }
+        // The model can answer both questions at the same time, so the second one hardly delays the image.
+        val further = extra.firstOrNull()?.let { view -> helper.submit(Callable { look(frame, size, rotation, width, height, view, farImage); segmenter.segment(farImage, farAnswer) }) }
+        try {
+            for (view in main) {
+                look(frame, size, rotation, width, height, view, image)
+                segmenter.segment(image, answer)
+                for (v in 0 until N) for (u in 0 until N) {
+                    val seen = view.read(answer, (u + .5f) * width / N, (v + .5f) * height / N)
+                    if (seen > upright[v * N + u]) upright[v * N + u] = seen
+                    if (seen < agreed[v * N + u]) agreed[v * N + u] = seen
+                }
             }
+        } finally {
+            // The other question uses the frame and the model: it must end before either is released.
+            try { further?.get() } catch (e: ExecutionException) { throw e.cause ?: e }
         }
-        if (views.size > 1) dropLoose()
+        if (main.size > 1) dropLoose()
+        if (further != null) fillMissing(extra.first(), width, height)
         for (v in 0 until N) for (u in 0 until N) answer[sensorCell(u, v, rotation)] = upright[v * N + u]
         steady(Triple(size.width, size.height, rotation))
         round()
@@ -129,10 +143,37 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null) : 
     }
 
     /**
+     * Someone close to the camera fills the image and the model stops seeing the shoulders or the whole body. Seen from
+     * further away it finds them, with a coarser outline: [far] only counts around the parts that are clearly missing.
+     * A small part may be a wall with the colour of the clothes, so there the first answer must have doubted.
+     */
+    private fun fillMissing(view: View, width: Int, height: Int) {
+        for (v in 0 until N) for (u in 0 until N) far[v * N + u] = view.read(farAnswer, (u + .5f) * width / N, (v + .5f) * height / N)
+        joined.fill(false)
+        var count = 0
+        for (v in 0 until N) for (u in 0 until N) {
+            val i = v * N + u
+            if (far[i] < LIKELY || upright[i] >= FOUND) continue
+            // The outline of the coarser answer reaches a little further, so its last cells do not start anything.
+            var sure = true
+            for (d in 1..MARGIN) if (far[v * N + maxOf(0, u - d)] < LIKELY || far[v * N + minOf(N - 1, u + d)] < LIKELY || far[maxOf(0, v - d) * N + u] < LIKELY || far[minOf(N - 1, v + d) * N + u] < LIKELY) { sure = false; break }
+            if (!sure) continue
+            queue[count++] = i
+        }
+        close = count >= if (close) CLOSE / 2 else CLOSE
+        for (place in 0 until count) {
+            val i = queue[place]; val u = i % N; val v = i / N
+            if (!close) { if (upright[i] >= DOUBT) joined[i] = true; continue }
+            for (y in maxOf(0, v - AROUND)..minOf(N - 1, v + AROUND)) joined.fill(true, y * N + maxOf(0, u - AROUND), y * N + minOf(N - 1, u + AROUND) + 1)
+        }
+        for (i in 0 until CELLS) if (joined[i] && far[i] > upright[i]) upright[i] = far[i]
+    }
+
+    /**
      * Copies one view of the upright image for the model, repeating the edges where the view is larger than the image.
      * Averages four points per cell: a single one turns fine patterns into shapes that are not there.
      */
-    private fun look(frame: ByteArray, size: FrameSize, rotation: Int, width: Int, height: Int, view: View) {
+    private fun look(frame: ByteArray, size: FrameSize, rotation: Int, width: Int, height: Int, view: View, image: FloatBuffer) {
         val columns = IntArray(2 * N) { floor(view.left + (it + .5f) * view.width / (2 * N)).toInt().coerceIn(0, width - 1) }
         val rows = IntArray(2 * N) { floor(view.top + (it + .5f) * view.height / (2 * N)).toInt().coerceIn(0, height - 1) }
         for (v in 0 until N) for (u in 0 until N) {
@@ -156,7 +197,7 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null) : 
     }
 
     /** Hides the whole image, for when nobody can tell where the person is. */
-    fun hide(frame: ByteArray, rotation: Int = 0): ByteArray { mask.fill(0); person.fill(0); steadyFor = null; for (factor in refiner.factors) factor.fill(0f); return compose(frame, FrameSize.of(frame), rotation) }
+    fun hide(frame: ByteArray, rotation: Int = 0): ByteArray { mask.fill(0); person.fill(0); steadyFor = null; close = false; for (factor in refiner.factors) factor.fill(0f); return compose(frame, FrameSize.of(frame), rotation) }
 
     override fun close() { helper.shutdown() }
 
@@ -291,7 +332,7 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null) : 
     }
 
     /** A part of the upright image, or a larger area around it, that the model looks at on its own. */
-    internal class View(val left: Float, val top: Float, val width: Float, val height: Float) {
+    internal class View(val left: Float, val top: Float, val width: Float, val height: Float, /** Only adds what the other views miss. */ val fills: Boolean = false) {
         /** The answer at one point of the upright image, mixing the four nearest cells; 0 outside the view. */
         fun read(answer: IntArray, x: Float, y: Float): Int {
             val u = (x - left) * N / width; val v = (y - top) * N / height
@@ -331,10 +372,18 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null) : 
         private const val MOVED = 110f
         /** How far the colours may move the certainty of the model. Where it sees only the room, nothing is ever uncovered. */
         private const val REVEAL = 90
-        private const val CUT = 70
-        /** Half certain is still the room; the edge of the person ends [SOFT] later. */
+        private const val CUT = 67
+        /** From here on the person was found, and the view from further away is not needed. */
+        private const val FOUND = 188
+        /** What the view from further away must reach to add something. */
+        private const val LIKELY = 190
+        private const val CLOSE = CELLS / 33
+        private const val DOUBT = 60
+        private const val MARGIN = 2
+        private const val AROUND = 8
+        /** Half certain is still the room; the edge of the person ends [SOFT] later. A cell that is certain stays solid: 255 - [CUT] reaches that end. */
         private const val EDGE = 128
-        private const val SOFT = 90
+        private const val SOFT = 60
         private const val HALF = 1 shl 19
         private const val ROOM_ONLY = 0
         private const val PERSON_ONLY = 1
@@ -345,13 +394,16 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null) : 
 
         /**
          * The model learned from landscape images and loses most of a person in a tall one. There it looks twice: at the
-         * lower part, where the body is, and at the whole image with its proportions.
+         * lower part, where the body is, and at the whole image with its proportions. In a wide one it also looks from
+         * further away, for someone close to the camera.
          */
         fun views(width: Int, height: Int): List<View> {
-            if (width >= height) return listOf(View(0f, 0f, width.toFloat(), height.toFloat()))
+            if (width >= height) return listOf(View(0f, 0f, width.toFloat(), height.toFloat()), View(-.3f * width, -.1f * height, 1.6f * width, 1.6f * height, fills = true))
             val lower = minOf(height.toFloat(), width * 4f / 3f)
             return listOf(View(0f, height - lower, width.toFloat(), lower), View((width - height) / 2f, 0f, height.toFloat(), height.toFloat()))
         }
+
+        private fun planes(): FloatBuffer = ByteBuffer.allocateDirect(3 * CELLS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 
         /** The cell of the sensor image that is seen at column [u] and row [v] once the image is upright. */
         fun sensorCell(u: Int, v: Int, rotation: Int): Int = when (rotation) {

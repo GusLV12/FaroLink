@@ -133,8 +133,39 @@ class BackgroundBlurTest {
         assertTrue("$brightest", brightest < 0x70)
     }
 
+    /** Answers with [near] for the image and with [further] for the same image seen from further away, by its cells. */
+    private fun twoViews(near: (Int, Int) -> Boolean, further: (Int, Int) -> Boolean) = FakeSegmenter { image, mask ->
+        // The white side of the frame reaches this column only from further away.
+        val far = image.get(100 * size + 60) > .5f
+        for (i in mask.indices) {
+            val u = i % size; val v = i / size
+            mask[i] = if (if (far) further((-.3f * size + (u + .5f) * 1.6f).toInt(), (-.1f * size + (v + .5f) * 1.6f).toInt()) else near(u, v)) 255 else 0
+        }
+    }
+    private val twoSides = testFrame(768, 768) { x, _ -> if (x < 192) 0xFFFFFF else 0x808080 }
+    private fun black() = BackgroundPicture(BufferedImage(16, 16, BufferedImage.TYPE_INT_RGB))
+
+    @Test fun `the body of someone close to the camera is not lost`() = BackgroundBlur(black()).use { blur ->
+        // The model only sees the head; from further away, the whole body, which ends at column 160.
+        val result = blur.apply(twoSides, 0, twoViews({ u, v -> v < 96 && u < 160 }, { u, _ -> u < 160 }))
+        for (y in listOf(100, 500, 700)) assertEquals("$y", 0x808080FF.toInt(), pixel(result, 400, y, 768))
+        assertEquals("room", 0x000000FF, pixel(result, 700, 600, 768))
+    }
+
+    @Test fun `a small part of the wall that is only seen from further away stays hidden`() = BackgroundBlur(black()).use { blur ->
+        val result = blur.apply(twoSides, 0, twoViews({ u, _ -> u < 96 }, { u, v -> u < 96 || u < 116 && v in 100 until 130 }))
+        assertEquals("person", 0x808080FF.toInt(), pixel(result, 300, 460, 768))
+        for (x in 400 until 768) assertEquals("$x", 0x000000FF, pixel(result, x, 460, 768))
+    }
+
+    @Test fun `a body that the model sees without full certainty stays solid`() = BackgroundBlur(black()).use { blur ->
+        val frame = testFrame(768, 768) { x, _ -> if (x < 384) 0xC08060 else 0x305070 }
+        val result = blur.apply(frame, 0, FakeSegmenter { _, mask -> for (i in mask.indices) mask[i] = if (i % size < size / 2) 200 else 0 })
+        for (x in 200 until 360) assertEquals("$x", pixel(frame, x, 400, 768), pixel(result, x, 400, 768))
+    }
+
     @Test fun `a tall image is seen twice and a wide one once`() {
-        assertEquals(1, BackgroundBlur.views(1280, 720).size)
+        assertEquals(1, BackgroundBlur.views(1280, 720).count { !it.fills })
         val (lower, whole) = BackgroundBlur.views(720, 1280)
         assertEquals(320f, lower.top, 0f); assertEquals(960f, lower.height, 0f)
         assertEquals(-280f, whole.left, 0f); assertEquals(1280f, whole.width, 0f)
@@ -201,8 +232,9 @@ class BackgroundBlurTest {
     }
 
     @Test fun `after a momentary failure the person is separated again`() {
-        val results = LinkedBlockingQueue<BackgroundStage.Result>(); var calls = 0; var opened = 0
-        BackgroundStage({ opened++; FakeSegmenter { _, mask -> if (++calls == 2) error("once"); mask.fill(255) } }, retryMillis = 0) { _, result -> results.add(result) }.use { stage ->
+        val results = LinkedBlockingQueue<BackgroundStage.Result>(); val calls = java.util.concurrent.atomic.AtomicInteger(); var opened = 0
+        // Each image asks the model twice: both questions of the second one fail.
+        BackgroundStage({ opened++; FakeSegmenter { _, mask -> if (calls.incrementAndGet() in 3..4) error("once"); mask.fill(255) } }, retryMillis = 0) { _, result -> results.add(result) }.use { stage ->
             val seen = (1L..4L).map { stage.submit(it, detailedFrame(), 0); results.poll(5, TimeUnit.SECONDS)!! }
             assertEquals(listOf(true, false, true, true), seen.map { it.recognized })
             assertEquals("IllegalStateException: once", seen[1].problem); assertEquals("", seen[2].problem); assertEquals(2, opened)

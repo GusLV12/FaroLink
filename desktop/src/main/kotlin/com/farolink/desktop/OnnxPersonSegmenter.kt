@@ -8,7 +8,7 @@ import java.nio.file.Path
 /** Runs PP-HumanSeg on the processor of this PC. No image leaves it. */
 internal class OnnxPersonSegmenter(model: Path, libraries: Path) : PersonSegmenter {
     // The engine must learn where its libraries are before anything else touches it, so the session comes first.
-    private val session = OnnxModels.open(model, libraries, threads = 2)
+    private val session = OnnxModels.open(model, libraries, threads = 4)
     private val environment = OrtEnvironment.getEnvironment()
     private val input = session.inputNames.first()
 
