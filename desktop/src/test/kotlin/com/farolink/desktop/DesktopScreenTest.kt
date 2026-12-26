@@ -11,6 +11,7 @@ import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -107,6 +108,15 @@ class DesktopScreenTest {
         show { it.copy(session = SessionState.TRANSMITTING, faces = FaceUiState(enabled = true, status = FaceWatch.ACTIVE, faces = 1)) }
         compose.onNodeWithText("1 rostro en la imagen.").assertExists()
         compose.onNodeWithText(FaceWatch.ACTIVE).assertDoesNotExist()
+    }
+
+    @Test fun `the faces are framed over the image with their names`() {
+        val marks = listOf(FaceMark(.1f, .2f, .2f, .4f, "Ana"), FaceMark(.6f, .7f, .2f, .4f, ""))
+        show { it.copy(session = SessionState.TRANSMITTING, rgba = testFrame(64, 36) { _, _ -> 0x808080 }, faces = FaceUiState(enabled = true, faces = 2, marks = marks)) }
+        compose.onNodeWithText("Ana").assertIsDisplayed(); compose.onNodeWithText("Desconocido").assertIsDisplayed()
+        val video = compose.onNodeWithTag("video").getUnclippedBoundsInRoot(); val face = compose.onAllNodesWithTag("face")[0].getUnclippedBoundsInRoot()
+        assertEquals((video.right - video.left).value * .1f, (face.left - video.left).value, 1.5f)
+        assertEquals((video.bottom - video.top).value * .4f, (face.bottom - face.top).value, 1.5f)
     }
 
     @Test fun `what is happening stays in sight while transmitting`() {

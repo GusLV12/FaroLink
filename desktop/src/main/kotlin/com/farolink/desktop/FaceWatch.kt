@@ -4,6 +4,8 @@ import java.util.UUID
 
 data class FacePersonRow(val id: String, val name: String, val since: Long)
 data class FaceVisitRow(val name: String, val entered: Long, val seen: Long, val present: Boolean)
+/** Where a face is in the upright image, as parts of its width and height. [name] is empty for someone who is not registered, and null while nobody has been compared. */
+data class FaceMark(val left: Float, val top: Float, val width: Float, val height: Float, val name: String?)
 data class FaceUiState(
     val enabled: Boolean = false, val status: String = "",
     /** How the last action of the user ended. It stays, while [status] changes with every image. */
@@ -15,6 +17,8 @@ data class FaceUiState(
     val people: List<FacePersonRow> = emptyList(), val visits: List<FaceVisitRow> = emptyList(),
     /** Name of the person being registered, or empty. */
     val enrolling: String = "", val unreadable: Boolean = false,
+    /** The faces of the newest image, from left to right. They are followed more often than they are counted or recognized. */
+    val marks: List<FaceMark> = emptyList(),
 )
 
 /** Decides who is there from several looks, so that one wrong answer neither opens nor closes a visit. */
@@ -69,6 +73,7 @@ internal class FaceWatch(
     private var savedAt = 0L
     private var lookedAt = 0L
     private var inImage = emptySet<String>()
+    private var marks = emptyList<FaceMark>()
     private var unsaved = false
     private var notice = ""
     @Volatile var state = FaceUiState(); private set
@@ -162,7 +167,7 @@ internal class FaceWatch(
         endVisits(); refresh(status, faces = null)
     }
 
-    private fun endVisits() { inImage = emptySet(); val ended = presence.end(); if (ended.isNotEmpty()) saved(UNSAVED) { register.record(ended) } }
+    private fun endVisits() { inImage = emptySet(); marks = emptyList(); val ended = presence.end(); if (ended.isNotEmpty()) saved(UNSAVED) { register.record(ended) } }
 
     private fun expire(): Boolean = !register.unreadable && runCatching { register.forgetOlderThan(clock() - KEEP_MILLIS) }.getOrDefault(false)
 
@@ -180,11 +185,11 @@ internal class FaceWatch(
             present.keys.filter { it in inImage }.mapNotNull { names[it] }.sorted(),
             register.people.map { FacePersonRow(it.id, it.name, it.since) },
             register.visits.asReversed().take(SHOWN).map { FaceVisitRow(names[it.person] ?: "", it.entered, it.seen, present[it.person] == it.entered) },
-            enrollment?.name ?: "", register.unreadable)
+            enrollment?.name ?: "", register.unreadable, marks)
     }
 
     private fun work(self: Worker) {
-        var reader: FaceReader? = null
+        var reader: FaceReader? = null; var understood: Long? = null
         try {
             reader = open()
             while (true) {
@@ -197,14 +202,17 @@ internal class FaceWatch(
                 }
                 val started = System.nanoTime()
                 val faces = reader.find(image)
+                // Between two full looks the faces are only followed, so that their marks keep up with them.
+                val full = understood.let { it == null || started - it >= interval * 1_000_000 }
+                if (full) understood = started
                 // Without anyone to compare with, a face is only counted.
-                val templates = if (describe) faces.sortedByDescending { it.width * it.height }.take(MAX_FACES).associateWith { reader.template(image, it) } else emptyMap()
+                val templates = if (full && describe) faces.sortedByDescending { it.width * it.height }.take(MAX_FACES).associateWith { reader.template(image, it) } else emptyMap()
                 val current = synchronized(lock) {
                     if (self.closed || self !== worker) return
-                    if (session == self.session) { understand(faces, templates, people); true } else false
+                    if (session != self.session) false else { if (full) understand(faces, templates, people, image) else follow(faces, image); true }
                 }
                 if (current) changed()
-                val rest = interval - (System.nanoTime() - started) / 1_000_000
+                val rest = minOf(interval, FOLLOW_MILLIS) - (System.nanoTime() - started) / 1_000_000
                 if (rest > 0) Thread.sleep(rest)
             }
         } catch (e: Throwable) {
@@ -214,13 +222,32 @@ internal class FaceWatch(
         } finally { runCatching { reader?.close() } }
     }
 
-    private fun understand(faces: List<Face>, templates: Map<Face, FloatArray>, people: List<RegisteredFace>) {
+    private fun mark(face: Face, image: UprightImage, name: String?) = FaceMark(face.left / image.width, face.top / image.height, face.width / image.width, face.height / image.height, name)
+
+    /** Each face keeps the name of the mark that was where it is now; one that has just appeared has none yet. */
+    private fun follow(faces: List<Face>, image: UprightImage) {
+        val before = marks.toMutableList()
+        marks = faces.sortedBy { it.left }.map { face ->
+            val now = mark(face, image, null)
+            val last = before.maxByOrNull { overlap(it, now) }?.takeIf { overlap(it, now) > .3f }
+            if (last != null) before.remove(last)
+            now.copy(name = last?.name)
+        }
+        refresh()
+    }
+
+    private fun understand(faces: List<Face>, templates: Map<Face, FloatArray>, people: List<RegisteredFace>, image: UprightImage) {
         val now = clock()
         // Someone removed while this image was being read must not come back to the history.
         val known = register.people.map { it.id }.toSet()
-        inImage = recognize(templates.values.toList(), people).filterTo(mutableSetOf()) { it in known }; lookedAt = now
+        val compared = templates.keys.toList()
+        val who = match(templates.values.toList(), people).filterValues { it in known }.mapKeys { compared[it.key] }
+        inImage = who.values.toSet(); lookedAt = now
         val visits = presence.look(now, inImage)
         val open = presence.present()
+        val names = register.people.associate { it.id to it.name }
+        // A name appears once several looks agree, as in the summary; until then nothing is said about that face.
+        marks = faces.sortedBy { it.left }.map { face -> val id = who[face]; mark(face, image, if (id != null) names[id].takeIf { id in open } else if (people.isEmpty() || face !in templates) null else "") }
         val news = visits.any { visit -> register.visits.none { it.person == visit.person && it.entered == visit.entered } || open[visit.person] != visit.entered }
         // After a failure it waits a minute, or it would try and log it with every image.
         if (visits.isNotEmpty() && (news && !unsaved || now - savedAt >= SAVE_MILLIS)) { unsaved = !saved(UNSAVED) { register.record(visits) }; savedAt = now }
@@ -257,6 +284,7 @@ internal class FaceWatch(
         const val ENROLL_WIDTH = 80f
         const val ENROLL_SCORE = .8f
         private const val MAX_FACES = 5
+        private const val FOLLOW_MILLIS = 120L
         private const val SAVE_MILLIS = 60_000L
         private const val SHOWN = 100
         const val WAITING = "Se buscarán rostros en cuanto llegue la imagen del teléfono."
@@ -266,15 +294,23 @@ internal class FaceWatch(
         const val UNSAVED = "No se pudo guardar el historial de rostros."
         const val UNREADABLE = "No se pudo leer el registro de rostros. Se conserva sin cambios; para empezar de nuevo, borra todos los datos de rostros."
 
-        /** Gives each registered person to at most one face, the surest pairs first. */
-        fun recognize(templates: List<FloatArray>, people: List<RegisteredFace>): Set<String> {
+        private fun overlap(a: FaceMark, b: FaceMark): Float {
+            val width = minOf(a.left + a.width, b.left + b.width) - maxOf(a.left, b.left); val height = minOf(a.top + a.height, b.top + b.height) - maxOf(a.top, b.top)
+            if (width <= 0 || height <= 0) return 0f
+            return width * height / (a.width * a.height + b.width * b.height - width * height)
+        }
+
+        fun recognize(templates: List<FloatArray>, people: List<RegisteredFace>): Set<String> = match(templates, people).values.toSet()
+
+        /** Gives each registered person to at most one face, the surest pairs first. Returns the person of each place in [templates]. */
+        private fun match(templates: List<FloatArray>, people: List<RegisteredFace>): Map<Int, String> {
             val pairs = templates.flatMapIndexed { face, template ->
                 val ranked = people.map { it.id to FaceMath.likeness(template, it.template) }.sortedByDescending { it.second }
                 val best = ranked.firstOrNull()
                 if (best == null || best.second < ALIKE || ranked.size > 1 && best.second - ranked[1].second < MARGIN) emptyList()
                 else listOf(Triple(face, best.first, best.second))
             }
-            return pairs.sortedByDescending { it.third }.distinctBy { it.second }.map { it.second }.toSet()
+            return pairs.sortedByDescending { it.third }.distinctBy { it.second }.associate { it.first to it.second }
         }
     }
 }

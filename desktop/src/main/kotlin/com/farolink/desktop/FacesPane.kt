@@ -1,15 +1,27 @@
 package com.farolink.desktop
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -23,16 +35,22 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.min
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -56,6 +74,30 @@ internal fun facesSummary(faces: FaceUiState): String {
     return if (who.isEmpty()) "$total." else "$total: ${who.joinToString(", ")}."
 }
 
+/** Frames each face of the preview and says who it is. It is drawn over the image, so it never reaches the virtual camera. */
+@Composable
+internal fun FaceMarks(marks: List<FaceMark>) = BoxWithConstraints(Modifier.fillMaxSize().clipToBounds()) {
+    marks.forEachIndexed { place, mark ->
+        key(place) {
+            val left by animateFloatAsState(mark.left, FOLLOW); val top by animateFloatAsState(mark.top, FOLLOW)
+            val width by animateFloatAsState(mark.width, FOLLOW); val height by animateFloatAsState(mark.height, FOLLOW)
+            val known = !mark.name.isNullOrEmpty()
+            val line = if (known) Color(0xFF7BE0B0) else Color.White
+            val shape = RoundedCornerShape(12.dp)
+            Box(Modifier.offset(maxWidth * left, maxHeight * top).size(maxWidth * width, maxHeight * height).testTag("face")
+                // The dark line inside keeps the frame visible over a white wall.
+                .border(2.dp, line, shape).border(4.dp, Color.Black.copy(alpha = .35f), shape))
+            if (mark.name != null) Text(mark.name.ifEmpty { "Desconocido" }, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold,
+                color = if (known) Color(0xFF07281A) else Color.White,
+                // Under the face, or inside its frame when there is no room left below.
+                modifier = Modifier.offset(maxWidth * left.coerceIn(0f, 1f), min(maxHeight * (top + height) + 6.dp, maxHeight - 28.dp)).widthIn(max = 180.dp)
+                    .background(if (known) line else Color.Black.copy(alpha = .65f), RoundedCornerShape(8.dp)).padding(horizontal = 8.dp, vertical = 3.dp))
+        }
+    }
+}
+
+private val FOLLOW = tween<Float>(140, easing = LinearEasing)
+
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun FacesPane(faces: FaceUiState, transmitting: Boolean, model: DesktopViewModel) {
@@ -69,6 +111,7 @@ internal fun FacesPane(faces: FaceUiState, transmitting: Boolean, model: Desktop
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Personas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (faces.enabled) Text(if (faces.people.isEmpty()) "● Detección de rostros activa" else "● Reconocimiento de rostros activo", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
+            if (faces.enabled) Text("Los recuadros solo se ven en esta ventana, no en la videollamada.", style = MaterialTheme.typography.bodySmall)
             // Once someone has been counted, the switch says how many; "searching" next to it would contradict it.
             if (faces.status.isNotEmpty() && !(faces.faces != null && faces.status == FaceWatch.ACTIVE)) Text(faces.status, style = MaterialTheme.typography.bodySmall)
             if (faces.notice.isNotEmpty()) Text(faces.notice, fontWeight = FontWeight.SemiBold)

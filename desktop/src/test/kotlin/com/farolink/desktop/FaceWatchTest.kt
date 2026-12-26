@@ -103,6 +103,41 @@ class FaceWatchTest {
         assertTrue(bench.state.visits.isEmpty()); assertTrue(bench.state.present.isEmpty())
     }
 
+    @Test fun `each face is marked with its own name`() = Bench().use { bench ->
+        bench.watch.setEnabled(true); reader.people = listOf(1); bench.look()
+        assertEquals("nobody to compare with", listOf<String?>(null), bench.state.marks.map { it.name })
+        bench.register(1, "Ana")
+        reader.people = listOf(2, 1); bench.look()
+        assertEquals("one look is not enough", listOf("", null), bench.state.marks.map { it.name })
+        bench.look(2)
+        assertEquals(listOf("", "Ana"), bench.state.marks.map { it.name })
+        assertTrue(bench.state.marks[0].left < bench.state.marks[1].left)
+        reader.people = listOf(1, 2); bench.look()
+        assertEquals("the name goes with the face", listOf("Ana", ""), bench.state.marks.map { it.name })
+        bench.watch.sessionEnded(); assertTrue(bench.state.marks.isEmpty())
+    }
+
+    @Test fun `between two full looks the marks follow the faces and nobody is compared`() {
+        val shift = java.util.concurrent.atomic.AtomicInteger(); val described = java.util.concurrent.atomic.AtomicInteger()
+        val moving = object : FaceReader {
+            override fun find(image: UprightImage) = listOf(Face(10f + shift.get(), 5f, 20f, 20f, .95f, FloatArray(10)))
+            override fun template(image: UprightImage, face: Face): FloatArray { described.incrementAndGet(); return FakeFaceReader.templateOf(1) }
+            override fun close() = Unit
+        }
+        FaceRegister(vault).run { load(); add(RegisteredFace("e", "Eva", 0, FakeFaceReader.templateOf(2))) }
+        val looks = java.util.concurrent.Semaphore(0)
+        FaceWatch({ moving }, vault, now::get, interval = 60_000) { looks.release() }.use { watch ->
+            fun look() { looks.drainPermits(); watch.submit(frame, 0); assertTrue(looks.tryAcquire(5, java.util.concurrent.TimeUnit.SECONDS)) }
+            watch.load(); watch.setEnabled(true); look()
+            assertEquals("", watch.state.marks.single().name)
+            shift.set(4); look()
+            assertEquals(14f / 64, watch.state.marks.single().left, 1e-6f); assertEquals("", watch.state.marks.single().name)
+            shift.set(40); look()
+            assertNull("someone else may have appeared there", watch.state.marks.single().name)
+            assertEquals(1, described.get()); assertEquals(1, watch.state.faces)
+        }
+    }
+
     @Test fun `registering needs one face and never mixes two people`() = Bench().use { bench ->
         bench.watch.setEnabled(true)
         reader.people = listOf(1, 2); bench.watch.enroll("Ana"); bench.look(6)

@@ -77,6 +77,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -366,7 +367,7 @@ private fun VideoPane(state: DesktopUiState, videoHeight: Dp) {
     BoxWithConstraints(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.large).background(MaterialTheme.colorScheme.inverseSurface), contentAlignment = Alignment.Center) {
         val height = min(videoHeight, maxWidth / aspect)
         Box(Modifier.size(height * aspect, height).testTag("video"), contentAlignment = Alignment.Center) {
-            if (state.rgba == null) Text("Esperando imagen…", color = OnDarkQuiet) else RgbaPreview(state.rgba, state.videoRotation)
+            if (state.rgba == null) Text("Esperando imagen…", color = OnDarkQuiet) else { RgbaPreview(state.rgba, state.videoRotation); FaceMarks(state.faces.marks) }
         }
     }
 }
@@ -523,6 +524,6 @@ private fun RgbaPreview(bytes: ByteArray, rotation: Int) {
         val visualWidth = if (portrait) image.height else image.width
         val visualHeight = if (portrait) image.width else image.height
         val scale = minOf(maxWidth.value / visualWidth, maxHeight.value / visualHeight)
-        Image(image.toComposeImageBitmap(), "Cámara del teléfono", Modifier.requiredSize((image.width * scale).dp, (image.height * scale).dp).graphicsLayer(rotationZ = rotation.toFloat()))
+        Image(image.toComposeImageBitmap(), "Cámara del teléfono", Modifier.requiredSize((image.width * scale).dp, (image.height * scale).dp).graphicsLayer(rotationZ = rotation.toFloat()), filterQuality = FilterQuality.Medium)
     }
 }
