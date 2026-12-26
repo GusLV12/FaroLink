@@ -32,7 +32,7 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 - [ ] **Otros Android.** Probar el asistente y la conexión completa en otros fabricantes y versiones, documentando soporte AOA, permisos, controlador, perfiles, reconexión y limitaciones por dispositivo. El asistente de detección no garantiza compatibilidad universal.
 - [ ] **Webcams UVC.** Desktop ya enumera las webcams USB reconocidas por Windows, sin abrirlas. Falta decidir si aporta valor seleccionarlas y capturar su imagen, porque otras aplicaciones pueden usarlas directamente; si se implementa, usar su controlador de clase.
-- [ ] **Fondo virtual.** El desenfoque está implementado en Desktop. Falta probarlo con el teléfono y en una videollamada: calidad del borde, orientación, retraso y diez minutos de uso. Después, permitir elegir una imagen de fondo.
+- [ ] **Fondo virtual.** El desenfoque y la imagen propia están implementados en Desktop. Falta probar ambos en una videollamada, y la imagen también con el teléfono: calidad del borde, orientación, retraso y diez minutos de uso.
 - [ ] **Controles futuros.** Diseñar captura de fotografías y validar sus permisos.
 - [ ] **Reconocimiento de rostros.** Implementado en Desktop: presencia, identificación de personas registradas con su consentimiento e historial cifrado de 30 días. Falta probarlo con el teléfono y al menos dos personas reales que acepten, y ajustar el límite de parecido. Edad y género quedan fuera: solo se estiman por la apariencia y no se eligió un modelo.
 - [ ] **Micrófono virtual de Windows.** Permanece pausado por decisión del usuario. Hasta que se retome, el audio del celular no aparece como entrada de micrófono en aplicaciones de videollamadas.
@@ -43,6 +43,23 @@ Actualizado el 22 de diciembre de 2026. Referencia: código y documentación loc
 
 ### Inicio de validación: reconexión y privacidad
 
+- **25 de diciembre de 2026, imagen propia como fondo, sin probar con el teléfono:** opción nueva en Desktop, junto al desenfoque.
+  - **Cambio:** `BackgroundPicture.kt` lee, endereza, reduce y guarda la imagen; `BackgroundBlur.kt` la pone detrás de la persona; `BackgroundChoice.kt` recuerda la elección; `ControlsPane.kt` y `DesktopViewModel.kt` añaden el control; `picture_dialog.cpp` abre el explorador de la versión de Windows instalada.
+  - **Casos probados:** cuatro orientaciones, imagen más alta que el vídeo, reducción, original borrado, archivo que no es una imagen, fotos con orientación EXIF 1, 3, 6 y 8, copia ausente al abrir y fallo al elegir con el desenfoque activo. Resultado esperado: el lugar real nunca se muestra.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :desktop:packageMsi`, sin fallos; siete pruebas nuevas.
+  - **Limitaciones:** no admite WebP ni HEIC, ni imágenes de más de 60 megapíxeles. El borde de la persona puede conservar un poco del color del lugar.
+- **25 de diciembre de 2026, interfaz nueva de Desktop revisada con el Motorola:** Desktop 0.2.21 y Android 0.2.17, 1280 × 720 en horizontal, con el desenfoque y la detección de rostros activos.
+  - **Resultado:** el vídeo llegó a unos 30 FPS, también con el desenfoque; el panel de efectos quedó junto a la imagen, «Cámara activa» y **Desconectar** siguieron a la vista al desplazarse y se contó un rostro.
+  - **Correcciones posteriores, sin probar con el teléfono:** durante un intento, la PC decía «Cámara apagada»; ahora dice «Conectando…» y ofrece **Cancelar conexión** (`Main.kt`, `DesktopViewModel.kt`). El borde del recorte se veía escalonado y ahora se suaviza sin mostrar más fondo junto a un borde recto (`BackgroundBlur.kt`); lo muy fino, como un dedo lejano, puede perder contorno. «Buscando rostros» ya no aparece junto a un rostro contado (`FacesPane.kt`).
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test`; cuatro pruebas nuevas. La del borde falla sin el suavizado.
+  - **Pendiente:** ver las correcciones con el teléfono y buena luz. ADB volvió a abrirse solo tras cerrarlo y bloqueó un intento; no se identificó el programa. El vídeo se cortó después con el error USB 31. El historial de batería de Android registra que el teléfono dejó de recibir corriente USB durante menos de un segundo en ese momento, y otra vez unos cuatro minutos antes; eso apunta al cable o al conector, sin confirmarlo. Repetir con otro cable y otro puerto.
+- **25 de diciembre de 2026, interfaces de PC y Android reorganizadas, sin probar en un teléfono:** las funciones nuevas estaban repartidas en botones sueltos.
+  - **Cambio en la PC:** portada con el estado de la cámara y una acción principal; cámara virtual, desenfoque y rostros son interruptores en un panel que no cambia de sitio durante el vídeo; el estado y **Desconectar** quedan siempre a la vista; el diagnóstico se abre con **Ver diagnóstico** y la versión está en **Ajustes**. El desenfoque ya no dice que está activo al terminar la sesión.
+  - **Cambio en Android:** cada PC tiene su tarjeta, el título nombra la PC que se está conectando, no se puede iniciar otra conexión hasta cancelar la actual y la cámara se elige en la pantalla principal.
+  - **Archivos:** `ControlsPane.kt` y `StartScreen.kt` (nuevos), `Main.kt`, `FacesPane.kt`, `DesktopIcons.kt`, `DesktopViewModel.kt`, `FaroLinkAndroidApp.kt` e `ic_lens.xml`.
+  - **Casos probados:** ventana inicial, ancha y estrecha, vídeo horizontal y vertical, texto al 225 % en la PC y al 200 % en Android, ningún teléfono o PC, varias PC y conexión en curso. Resultado esperado: nada cortado, y **Desconectar** visible sin desplazarse.
+  - **Validación:** `gradlew.bat :protocol:test :desktop:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleDebugAndroidTest --parallel --continue --console=plain` terminó bien con 232 pruebas; lint, con 0 errores y 36 advertencias.
+  - **Límites:** la pantalla de Android se revisó dibujándola en la PC; falta verla en un teléfono y ejecutar las pruebas instrumentadas.
 - **25 de diciembre de 2026, reconexión tras cerrar Desktop durante una transmisión, corregida y comprobada con el Motorola:** en la 0.2.19, el primer intento falló con «Unrecognized SSL message, plaintext connection?» y el segundo conectó.
   - **Causa probable:** el teléfono conserva datos cifrados de la sesión anterior y los entrega al abrir la nueva. La prueba automática produce un fallo de conexión con esos restos y desaparece al descartarlos.
   - **Cambio:** Desktop descarta lo recibido hasta el saludo TLS del teléfono. La comprobación de identidad no cambia.

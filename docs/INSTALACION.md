@@ -1,6 +1,6 @@
 # Instalación de FaroLink en Android y Windows
 
-Guía para una persona o un asistente que prepara el entorno de laboratorio. El **MSI se instala en Windows** y el **APK, en Android**. La versión de referencia es 0.2.20.
+Guía para una persona o un asistente que prepara el entorno de laboratorio. El **MSI se instala en Windows** y el **APK, en Android**. La versión de referencia es 0.2.23.
 
 ## Antes de empezar
 
@@ -52,7 +52,7 @@ Abre PowerShell en la raíz del repositorio. Las variables siguientes solo afect
 
 El resultado debe terminar con `BUILD SUCCESSFUL`. La compilación de Desktop ejecuta también las pruebas nativas. Los archivos generados son:
 
-- Windows: `desktop\build\compose\binaries\main\msi\FaroLink-0.2.20.msi`
+- Windows: `desktop\build\compose\binaries\main\msi\FaroLink-0.2.23.msi`
 - Android: `app\build\outputs\apk\debug\app-debug.apk`
 
 Si vas a entregarlos, genera ambos desde el mismo estado del código y anota su huella con `Get-FileHash -Algorithm SHA256`.
@@ -63,10 +63,10 @@ Si vas a entregarlos, genera ambos desde el mismo estado del código y anota su 
 2. Ejecuta el MSI, sigue el asistente hasta el final y acepta el permiso de administrador. Si no ves la petición, busca un escudo parpadeando en la barra de tareas:
 
    ```powershell
-   Start-Process .\desktop\build\compose\binaries\main\msi\FaroLink-0.2.20.msi
+   Start-Process .\desktop\build\compose\binaries\main\msi\FaroLink-0.2.23.msi
    ```
 
-3. Abre **FaroLink** desde Inicio. El título de la ventana debe empezar por **FaroLink Desktop 0.2.20**.
+3. Abre **FaroLink** desde Inicio. El título de la ventana debe empezar por **FaroLink Desktop 0.2.23**.
 
 **Actualizar:** instala un MSI con una versión superior; reemplaza a la anterior. Los teléfonos vinculados se guardan aparte, en `%LOCALAPPDATA%\FaroLink`. En la actualización de 0.2.12 a 0.2.13 se conservaron.
 
@@ -96,8 +96,8 @@ ADB solo sirve para instalar y diagnosticar; no transporta el vídeo. Mientras e
 
 1. Conecta el teléfono y abre FaroLink en ambos equipos.
 2. En la PC, pulsa **Restablecer conexión**. Cierra ADB, lo que también corta otras aplicaciones que lo estén usando, y conserva los teléfonos vinculados.
-3. En la PC, pulsa **Modo seguro FaroLink** para mostrar el QR. Vence en 5 minutos.
-4. En el teléfono, pulsa **Elegir modo de conexión** y **Usar modo seguro**, concede el permiso de cámara y escanea el QR.
+3. En la PC, pulsa **Vincular teléfono** (o **Vincular otro teléfono**) para mostrar el QR. Vence en 5 minutos.
+4. En el teléfono, pulsa **Vincular una PC** (o **Vincular otra PC**) y **Usar modo seguro**, concede el permiso de cámara y escanea el QR.
 5. Compara la huella completa con la de la PC. Pulsa **Coincide, conectar** solo si son iguales. Acepta el acceso al accesorio USB si Android lo pide.
 6. En la PC, pulsa **Permitir**. La transmisión no empieza antes. Si activas **Recordar este dispositivo**, las próximas conexiones de ese teléfono se autorizan sin preguntar.
 
@@ -116,11 +116,11 @@ Vincula cada PC una vez con su propio QR; las anteriores se conservan. El teléf
 
 ### Quitar un vínculo
 
-En la PC, busca el teléfono en **Dispositivos vinculados** y pulsa **Olvidar**. En el teléfono, usa **Olvidar PC** debajo de la PC correspondiente; las demás se conservan. Para volver a conectar hará falta otro QR.
+En la PC, busca el teléfono en **Teléfonos vinculados** y pulsa **Olvidar**. En el teléfono, usa **Olvidar PC** debajo de la PC correspondiente; las demás se conservan. Para volver a conectar hará falta otro QR.
 
 ## 5. Usar FaroLink como cámara
 
-1. En la PC, pulsa **Activar cámara virtual** si está desactivada.
+1. En la PC, activa el interruptor **Cámara virtual** si está apagado.
 2. En la aplicación de Windows o en el navegador, elige la cámara **FaroLink**.
 
 Windows permite por defecto una sola aplicación por cámara. Si la segunda no puede abrir FaroLink, cierra la primera. Las versiones recientes de Windows 11 tienen la opción **Permitir que varias aplicaciones usen la cámara al mismo tiempo**, en **Configuración > Bluetooth y dispositivos > Cámaras > opciones avanzadas**; no se ha comprobado con la cámara virtual de FaroLink.
@@ -129,7 +129,7 @@ Los perfiles de 60 FPS son experimentales.
 
 ## Si no conecta
 
-En la PC, abre **Asistente de conexión** y pulsa **Actualizar**. Explica el estado de ADB y del controlador sin cambiar nada en Windows, y **Copiar informe** reúne los datos para pedir ayuda, con el historial de conexión desde que abriste FaroLink. Si el vídeo se congela, pulsa **Desconectar** y copia el informe antes de cerrar la ventana: el historial no se guarda en disco.
+En la PC, busca **Asistente de conexión**, pulsa **Ver diagnóstico** y después **Actualizar**. Explica el estado de ADB y del controlador sin cambiar nada en Windows, y **Copiar informe** reúne los datos para pedir ayuda, con el historial de conexión desde que abriste FaroLink. Si el vídeo se congela, pulsa **Desconectar** y copia el informe antes de cerrar la ventana: el historial no se guarda en disco.
 
 | Qué ocurre | Qué hacer |
 | --- | --- |
