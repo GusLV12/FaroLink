@@ -51,8 +51,8 @@ internal fun facesSummary(faces: FaceUiState): String {
     val count = faces.faces ?: return ""
     val total = when (count) { 0 -> "Ningún rostro en la imagen"; 1 -> "1 rostro en la imagen"; else -> "$count rostros en la imagen" }
     if (faces.people.isEmpty()) return "$total."
-    val unknown = (count - faces.present.size).coerceAtLeast(0)
-    val who = faces.present + when (unknown) { 0 -> emptyList(); 1 -> listOf("1 desconocido"); else -> listOf("$unknown desconocidos") }
+    val unknown = (count - faces.visible.size).coerceAtLeast(0)
+    val who = faces.visible + when (unknown) { 0 -> emptyList(); 1 -> listOf("1 desconocido"); else -> listOf("$unknown desconocidos") }
     return if (who.isEmpty()) "$total." else "$total: ${who.joinToString(", ")}."
 }
 

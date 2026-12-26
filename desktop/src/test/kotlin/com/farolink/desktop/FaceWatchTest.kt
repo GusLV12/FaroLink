@@ -74,6 +74,28 @@ class FaceWatchTest {
         assertEquals(listOf("Ana"), saved.people.map { it.name }); assertEquals(1, saved.visits.size)
     }
 
+    @Test fun `someone who left is not named in place of a stranger`() = Bench().use { bench ->
+        bench.watch.setEnabled(true); bench.register(1, "Ana"); bench.look(3)
+        assertEquals("1 rostro en la imagen: Ana.", facesSummary(bench.state))
+        reader.people = listOf(2); bench.look()
+        assertEquals("1 rostro en la imagen: 1 desconocido.", facesSummary(bench.state))
+        reader.people = emptyList(); bench.look()
+        assertEquals("Ningún rostro en la imagen.", facesSummary(bench.state))
+        assertEquals("the visit is still open", listOf("Ana"), bench.state.present)
+    }
+
+    @Test fun `without new images nobody stays present`() = Bench().use { bench ->
+        bench.watch.setEnabled(true); bench.register(1, "Ana"); bench.look(3); val last = now.get()
+        now.addAndGet(FacePresence.ABSENT_MILLIS); bench.watch.checkStale()
+        assertEquals(1, bench.state.faces)
+        bench.watch.enroll("Eva"); now.addAndGet(1); bench.watch.checkStale()
+        assertNull(bench.state.faces); assertTrue(bench.state.present.isEmpty()); assertEquals("", facesSummary(bench.state))
+        assertEquals("", bench.state.enrolling); assertEquals(FaceWatch.CUT_OFF, bench.state.notice)
+        val visit = bench.state.visits.single(); assertFalse(visit.present); assertEquals(last, visit.seen)
+        bench.looks.drainPermits(); bench.watch.checkStale(); assertEquals("nothing new to report", 0, bench.looks.availablePermits())
+        bench.look(3); assertEquals(listOf("Ana"), bench.state.present); assertEquals(2, bench.state.visits.size)
+    }
+
     @Test fun `one mistaken look opens no visit`() = Bench().use { bench ->
         bench.watch.setEnabled(true); bench.register(1, "Ana")
         reader.people = emptyList(); bench.look(12); bench.watch.forgetVisits()
@@ -170,6 +192,19 @@ class FaceWatchTest {
         assertEquals(emptySet<String>(), FaceWatch.recognize(listOf(between(1f, .99f)), listOf(ana, eva)))
         assertEquals(emptySet<String>(), FaceWatch.recognize(listOf(FakeFaceReader.templateOf(3)), listOf(ana, eva)))
         assertEquals(emptySet<String>(), FaceWatch.recognize(listOf(FakeFaceReader.templateOf(1)), emptyList()))
+    }
+
+    @Test fun `a save that was cut off leaves no copy behind`() {
+        assumeTrue(System.getProperty("os.name").startsWith("Windows", ignoreCase = true))
+        val directory = Files.createTempDirectory("farolink-faces-test"); val file = directory.resolve("faces.dpapi")
+        val copy = directory.resolve(".faces-1.tmp"); val other = directory.resolve("secure-store.bin")
+        try {
+            val vault = DpapiFaceVault(file); Files.write(other, byteArrayOf(1))
+            for (action in listOf<() -> Unit>({ vault.write(byteArrayOf(1)) }, { vault.read() }, { vault.erase() })) {
+                Files.write(copy, byteArrayOf(1)); action(); assertTrue(Files.notExists(copy))
+            }
+            assertTrue(Files.notExists(file)); assertTrue("other data stays", Files.exists(other))
+        } finally { listOf(copy, other, file, directory).forEach { Files.deleteIfExists(it) } }
     }
 
     @Test fun `windows encrypts the register`() {

@@ -30,6 +30,7 @@ class DesktopViewModel(
     private val segmenter: () -> PersonSegmenter = { throw UnsupportedOperationException("Fondo no disponible") },
     faceReader: () -> FaceReader = { throw UnsupportedOperationException("Rostros no disponibles") },
     faceVault: FaceVault = UnavailableFaceVault,
+    private val blurChoice: BlurChoice = ForgottenBlurChoice,
     private val clock: () -> Long = System::nanoTime,
 ) : UsbHostListener, AutoCloseable {
     private val tickets = PairingTicketRegistry()
@@ -37,6 +38,7 @@ class DesktopViewModel(
     private val receivedStatistics = VideoStatisticsMeter()
     private val backgroundRate = FrameRateMeter()
     private var background: BackgroundStage? = null
+    private var blurRestored = false
     @Volatile private var state = DesktopUiState()
     private var identity: DesktopIdentity? = null
     private var generation = 0L
@@ -55,7 +57,7 @@ class DesktopViewModel(
     private var loggedSession = SessionState.UNPAIRED
     private var lastFrameNanos = 0L
     private var stalled = false
-    init { timer.scheduleWithFixedDelay({ checkStall() }, 1, 1, TimeUnit.SECONDS); timer.scheduleWithFixedDelay({ runCatching { faceWatch.purge() } }, 1, 1, TimeUnit.HOURS) }
+    init { timer.scheduleWithFixedDelay({ runCatching { checkStall() }; runCatching { faceWatch.checkStale() } }, 1, 1, TimeUnit.SECONDS); timer.scheduleWithFixedDelay({ runCatching { faceWatch.purge() } }, 1, 1, TimeUnit.HOURS) }
     fun connectionLog(): String = log.text()
     /** The USB channel can stay open while no image arrives; say so instead of still claiming that video is being received. */
     @Synchronized internal fun checkStall() {
@@ -81,6 +83,7 @@ class DesktopViewModel(
         return AutoCloseable { synchronized(this) { observers -= observer } }
     }
     @Synchronized fun start() {
+        if (!blurRestored) { blurRestored = true; if (blurChoice.read()) switchBlur(true) }
         try {
             identity = secureStore.loadIdentity()
             state = state.copy(devices = secureStore.loadPairedDevices())
@@ -259,12 +262,20 @@ class DesktopViewModel(
     }
     @Synchronized fun setBackgroundBlur(enabled: Boolean) {
         if (disposed || enabled == (background != null)) return
+        blurRestored = true
+        switchBlur(enabled)
+        runCatching { blurChoice.write(enabled) }.onFailure {
+            log.add("Fondo: no se pudo recordar la elección (${it.javaClass.simpleName})")
+            state = state.copy(status = "No se pudo recordar el desenfoque. Compruébalo la próxima vez que abras FaroLink.")
+        }
+        publish()
+    }
+    private fun switchBlur(enabled: Boolean) {
         background?.close(); backgroundRate.reset()
-        background = if (enabled) BackgroundStage(segmenter, ::onBackground) else null
+        background = if (enabled) BackgroundStage(segmenter, onFrame = ::onBackground) else null
         // The last image still shows the room, and the virtual camera would keep repeating it for a second.
         if (enabled) { if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }; state = state.copy(rgba = null) }
         state = state.copy(backgroundBlur = enabled, backgroundFps = 0.0, backgroundStatus = if (enabled) BLUR_WAITING else "")
-        publish()
     }
     @Synchronized private fun onBackground(stage: BackgroundStage, result: BackgroundStage.Result) {
         if (stage !== background || result.session != generation || !permitted) return
@@ -372,7 +383,7 @@ class DesktopViewModel(
         const val STALL_NANOS = 3_000_000_000L
         const val BLUR_WAITING = "El fondo se desenfocará en cuanto llegue la imagen del teléfono."
         const val BLUR_ACTIVE = "Fondo desenfocado. Lo ven así las aplicaciones que usan la cámara FaroLink."
-        const val BLUR_WHOLE = "No se pudo separar a la persona. Se desenfoca toda la imagen para no mostrar el lugar real; desactiva el desenfoque y vuelve a activarlo."
+        const val BLUR_WHOLE = "No se pudo separar a la persona. Se desenfoca toda la imagen para no mostrar el lugar real; FaroLink volverá a intentarlo cada pocos segundos."
         const val BLUR_BLANK = "No se pudo desenfocar la imagen. No se muestra para no enseñar el lugar real."
     }
     @Synchronized override fun close() { disposed = true; background?.close(); background = null; faceWatch.close(); stopAudio(); disableVirtualCamera(); generation++; permitted = false; usbHost.close(); timer.shutdownNow() }

@@ -135,6 +135,26 @@ class BackgroundBlurTest {
         assertTrue(broken.closed)
     }
 
+    @Test fun `after a momentary failure the person is separated again`() {
+        val results = LinkedBlockingQueue<BackgroundStage.Result>(); var calls = 0; var opened = 0
+        BackgroundStage({ opened++; FakeSegmenter { _, mask -> if (++calls == 2) error("once"); mask.fill(255) } }, retryMillis = 0) { _, result -> results.add(result) }.use { stage ->
+            val seen = (1L..4L).map { stage.submit(it, detailedFrame(), 0); results.poll(5, TimeUnit.SECONDS)!! }
+            assertEquals(listOf(true, false, true, true), seen.map { it.recognized })
+            assertEquals("IllegalStateException: once", seen[1].problem); assertEquals("", seen[2].problem); assertEquals(2, opened)
+            BackgroundBlur().use { assertArrayEquals("the room stays hidden", it.hide(detailedFrame()), seen[1].rgba) }
+        }
+    }
+
+    @Test fun `the choice is remembered and a damaged file hides the room`() {
+        val directory = Files.createTempDirectory("farolink-blur-test"); val file = directory.resolve("background-blur.txt")
+        try {
+            val choice = FileBlurChoice(file); assertFalse(choice.read())
+            choice.write(true); assertTrue(FileBlurChoice(file).read())
+            choice.write(false); assertFalse(FileBlurChoice(file).read())
+            Files.write(file, byteArrayOf(-1, 0)); assertTrue(choice.read())
+        } finally { Files.deleteIfExists(file); Files.deleteIfExists(directory) }
+    }
+
     @Test fun `running out of memory does not stop the later images`() {
         val results = LinkedBlockingQueue<BackgroundStage.Result>()
         BackgroundStage({ FakeSegmenter { _, _ -> throw OutOfMemoryError("full") } }) { _, result ->

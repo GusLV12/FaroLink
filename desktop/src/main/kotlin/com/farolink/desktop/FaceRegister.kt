@@ -25,6 +25,7 @@ object UnavailableFaceVault : FaceVault {
 
 internal class DpapiFaceVault(private val file: Path = Path.of(System.getenv("LOCALAPPDATA") ?: throw SecurityException("LOCALAPPDATA no está disponible"), "FaroLink", "faces.dpapi")) : FaceVault {
     override fun read(): ByteArray? {
+        runCatching { removeUnfinished() }
         if (Files.notExists(file)) return null
         if (Files.size(file) > MAX_BYTES) throw SecurityException("Registro de rostros demasiado grande")
         return Crypt32Util.cryptUnprotectData(Files.readAllBytes(file))
@@ -33,6 +34,7 @@ internal class DpapiFaceVault(private val file: Path = Path.of(System.getenv("LO
     override fun write(clear: ByteArray) {
         val protected = Crypt32Util.cryptProtectData(clear)
         Files.createDirectories(file.parent)
+        removeUnfinished()
         val temporary = Files.createTempFile(file.parent, ".faces-", ".tmp")
         try {
             Files.write(temporary, protected)
@@ -41,7 +43,13 @@ internal class DpapiFaceVault(private val file: Path = Path.of(System.getenv("LO
         } finally { Files.deleteIfExists(temporary) }
     }
 
-    override fun erase() { Files.deleteIfExists(file) }
+    override fun erase() { removeUnfinished(); Files.deleteIfExists(file) }
+
+    /** A save that was cut off leaves an encrypted copy. Only one FaroLink runs at a time, so none of them is in use. */
+    private fun removeUnfinished() {
+        if (Files.notExists(file.parent)) return
+        Files.newDirectoryStream(file.parent, ".faces-*.tmp").use { copies -> copies.forEach { Files.deleteIfExists(it) } }
+    }
 
     private companion object { const val MAX_BYTES = 8L * 1024 * 1024 }
 }

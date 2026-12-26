@@ -120,7 +120,7 @@ private fun DesktopWindow(onClose: () -> Unit) {
     val assistant = remember { ConnectionAssistant(NativeUsbScanner, LocalAdbMonitor(), accessory = NativeAccessoryInspector).also { it.refresh() } }
     val model = remember { DesktopViewModel(NativeUsbHost(assistant), DesktopSecureStores.forCurrentPlatform(), uvcProvider = WindowsUvcCameras, virtualCamera = WindowsVirtualCameraOutput(), audio = JavaSoundAudioCapture(),
         segmenter = { NativeLibraries.load(); NativeLibraries.directory().let { OnnxPersonSegmenter(it.resolve(OnnxPersonSegmenter.FILE), it) } },
-        faceReader = { NativeLibraries.load(); OnnxFaceReader(NativeLibraries.directory()) }, faceVault = DpapiFaceVault()).also { it.start(); it.enableVirtualCamera() } }
+        faceReader = { NativeLibraries.load(); OnnxFaceReader(NativeLibraries.directory()) }, faceVault = DpapiFaceVault(), blurChoice = FileBlurChoice()).also { it.start(); it.enableVirtualCamera() } }
     var state by remember { mutableStateOf(model.state()) }
     var assistantState by remember { mutableStateOf(assistant.state()) }
     DisposableEffect(model) {

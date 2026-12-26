@@ -10,6 +10,8 @@ data class FaceUiState(
     val notice: String = "",
     /** Null until an image has been looked at. */
     val faces: Int? = null, val present: List<String> = emptyList(),
+    /** Those of [present] recognized in the newest image; a visit stays open for a while after someone leaves. */
+    val visible: List<String> = emptyList(),
     val people: List<FacePersonRow> = emptyList(), val visits: List<FaceVisitRow> = emptyList(),
     /** Name of the person being registered, or empty. */
     val enrolling: String = "", val unreadable: Boolean = false,
@@ -65,6 +67,8 @@ internal class FaceWatch(
     private var worker: Worker? = null
     private var enrollment: Enrollment? = null
     private var savedAt = 0L
+    private var lookedAt = 0L
+    private var inImage = emptySet<String>()
     private var unsaved = false
     private var notice = ""
     @Volatile var state = FaceUiState(); private set
@@ -96,6 +100,21 @@ internal class FaceWatch(
     /** The phone stopped: nobody is in front of the camera any more. */
     fun sessionEnded() = change {
         val active = worker ?: return@change
+        endSession(active)
+    }
+
+    /** Called every second: without new images nobody can be said to be there, even if the connection stays open. */
+    fun checkStale() {
+        synchronized(lock) {
+            val active = worker ?: return
+            if (state.faces == null || clock() - lookedAt <= FacePresence.ABSENT_MILLIS) return
+            if (enrollment != null) notice = CUT_OFF
+            endSession(active)
+        }
+        changed()
+    }
+
+    private fun endSession(active: Worker) {
         active.pending = null; active.session++; enrollment = null
         endVisits(); refresh(WAITING, faces = null)
     }
@@ -143,7 +162,7 @@ internal class FaceWatch(
         endVisits(); refresh(status, faces = null)
     }
 
-    private fun endVisits() { val ended = presence.end(); if (ended.isNotEmpty()) saved(UNSAVED) { register.record(ended) } }
+    private fun endVisits() { inImage = emptySet(); val ended = presence.end(); if (ended.isNotEmpty()) saved(UNSAVED) { register.record(ended) } }
 
     private fun expire(): Boolean = !register.unreadable && runCatching { register.forgetOlderThan(clock() - KEEP_MILLIS) }.getOrDefault(false)
 
@@ -158,6 +177,7 @@ internal class FaceWatch(
         val names = register.people.associate { it.id to it.name }
         val present = presence.present()
         state = FaceUiState(worker != null, status, notice, if (worker == null) null else faces, present.keys.mapNotNull { names[it] }.sorted(),
+            present.keys.filter { it in inImage }.mapNotNull { names[it] }.sorted(),
             register.people.map { FacePersonRow(it.id, it.name, it.since) },
             register.visits.asReversed().take(SHOWN).map { FaceVisitRow(names[it.person] ?: "", it.entered, it.seen, present[it.person] == it.entered) },
             enrollment?.name ?: "", register.unreadable)
@@ -198,7 +218,8 @@ internal class FaceWatch(
         val now = clock()
         // Someone removed while this image was being read must not come back to the history.
         val known = register.people.map { it.id }.toSet()
-        val visits = presence.look(now, recognize(templates.values.toList(), people).filterTo(mutableSetOf()) { it in known })
+        inImage = recognize(templates.values.toList(), people).filterTo(mutableSetOf()) { it in known }; lookedAt = now
+        val visits = presence.look(now, inImage)
         val open = presence.present()
         val news = visits.any { visit -> register.visits.none { it.person == visit.person && it.entered == visit.entered } || open[visit.person] != visit.entered }
         // After a failure it waits a minute, or it would try and log it with every image.
@@ -241,6 +262,7 @@ internal class FaceWatch(
         const val WAITING = "Se buscarán rostros en cuanto llegue la imagen del teléfono."
         const val ACTIVE = "Buscando rostros en la imagen."
         const val FAILED = "No se pudieron analizar los rostros. La detección se desactivó; el vídeo continúa."
+        const val CUT_OFF = "Registro cancelado: dejó de llegar la imagen. No se guardó nada."
         const val UNSAVED = "No se pudo guardar el historial de rostros."
         const val UNREADABLE = "No se pudo leer el registro de rostros. Se conserva sin cambios; para empezar de nuevo, borra todos los datos de rostros."
 

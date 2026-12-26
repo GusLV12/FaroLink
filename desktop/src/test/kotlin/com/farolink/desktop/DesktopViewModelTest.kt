@@ -351,6 +351,24 @@ class DesktopViewModelTest {
         }
     }
 
+    @Test fun `the blur chosen last time is on before the first image`() {
+        val choice = object : BlurChoice {
+            var enabled = true; var fail = false
+            override fun read() = enabled
+            override fun write(enabled: Boolean) { if (fail) throw java.io.IOException("disk full"); this.enabled = enabled }
+        }
+        val host = Host(); val frame = detailedFrame()
+        DesktopViewModel(host, Store(), segmenter = { FakeSegmenter { _, mask -> mask.fill(0) } }, blurChoice = choice).use { model ->
+            model.start(); assertTrue(model.state().backgroundBlur)
+            approve(model, host, false); model.onVideo(host.id, frame); assertNotSame(frame, model.state().rgba)
+            model.setBackgroundBlur(false); assertFalse(choice.enabled)
+            choice.fail = true; model.setBackgroundBlur(true)
+            assertTrue(model.state().backgroundBlur); assertTrue(model.state().status.contains("No se pudo recordar"))
+        }
+        assertFalse(choice.enabled)
+        DesktopViewModel(Host(), Store(), blurChoice = choice).use { it.start(); assertFalse(it.state().backgroundBlur) }
+    }
+
     @Test fun `without a model the session goes on with the whole image blurred`() {
         val host = Host()
         DesktopViewModel(host, Store(), segmenter = { throw IllegalStateException("missing") }).use { model ->
