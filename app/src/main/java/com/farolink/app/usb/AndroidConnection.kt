@@ -9,6 +9,9 @@ import com.farolink.protocol.*
 import org.conscrypt.Conscrypt
 import java.util.concurrent.atomic.AtomicLong
 
+/** After a session the phone stays in accessory mode, so it can open USB long before the user reconnects on the PC. */
+private const val PC_WAIT_MS = 60_000L
+
 class AndroidConnection(private val context: Context) : AutoCloseable {
     private val manager = context.getSystemService(UsbManager::class.java)
     private val generation = AtomicLong()
@@ -34,7 +37,7 @@ class AndroidConnection(private val context: Context) : AutoCloseable {
             var reason = "Desconectado."
             try {
                 val identity = AndroidIdentity.load()
-                val deadline = System.nanoTime() + 60_000_000_000L
+                val deadline = System.nanoTime() + PC_WAIT_MS * 1_000_000
                 var requested = false
                 while (generation.get() == attempt) {
                     if (denied) error("Permiso USB rechazado. Vuelve a conectar para intentarlo otra vez.")
@@ -53,7 +56,7 @@ class AndroidConnection(private val context: Context) : AutoCloseable {
                     val descriptor = manager.openAccessory(accessory) ?: error("No se pudo abrir el accesorio USB")
                     val engine = TlsEngines.create(identity, true, pin, Conscrypt.newProvider())
                     Conscrypt.setApplicationProtocols(engine, arrayOf(VersionGreeting.NAME))
-                    local = SecureChannel(AndroidAccessoryTransport(descriptor), engine, greeted = { Conscrypt.getApplicationProtocol(engine) == VersionGreeting.NAME }, onIdleTimeout = {
+                    local = SecureChannel(AndroidAccessoryTransport(descriptor), engine, handshakeTimeoutMillis = PC_WAIT_MS, greeted = { Conscrypt.getApplicationProtocol(engine) == VersionGreeting.NAME }, onIdleTimeout = {
                         if (generation.compareAndSet(attempt, attempt + 1)) {
                             channel = null
                             lost("Se perdió la respuesta USB. Cámara detenida.")
