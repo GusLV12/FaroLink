@@ -42,6 +42,10 @@ class PortOwnerTest {
         assertEquals("Android SDK", WindowsPortOwners.programFromPath("C:\\Users\\someone\\AppData\\Local\\Android\\Sdk\\platform-tools\\adb.exe"))
         assertEquals("SuperDisplay", WindowsPortOwners.programFromPath("C:\\Program Files\\SuperDisplay\\adb.exe"))
         assertEquals("SuperDisplay", WindowsPortOwners.programFromPath("\\Device\\HarddiskVolume3\\Program Files\\SuperDisplay\\adb\\adb.exe"))
+        assertEquals("ASUS GlideX", WindowsPortOwners.programFromPath("C:\\Program Files\\ASUS\\GlideX\\adb.exe"))
+        assertTrue(busyPhone(PortOwner("adb.exe", OwnerScope.SERVICE, "ASUS GlideX")).startsWith("ASUS GlideX abrió ADB"))
+        assertTrue(busyPhone(PortOwner("adb.exe", OwnerScope.UNKNOWN)).startsWith("Otro programa"))
+        assertTrue(busyPhone(null).contains("WinUSB")); assertTrue(busyPhone(PortOwner("other.exe", OwnerScope.SERVICE, "Other")).contains("WinUSB"))
         assertNull(WindowsPortOwners.programFromPath("C:\\Program Files\\adb.exe"))
         assertNull(WindowsPortOwners.programFromPath("C:\\Users\\someone\\adb.exe"))
     }

@@ -32,7 +32,7 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
                 var reportedBusy = false
                 var lastMissing = ""
                 fun waitForUsbAccess(e: Exception) {
-                    if (!accessRetry.shouldRetry(e.message, System.nanoTime())) throw java.io.IOException("Windows no permite acceder al teléfono. Revisa WinUSB y cierra las aplicaciones que puedan usarlo.", e)
+                    if (!accessRetry.shouldRetry(e.message, System.nanoTime())) throw java.io.IOException(busyPhone(WindowsPortOwners.find(5037)), e)
                     if (!reportedBusy) {
                         listener.onStatus(id, "Esperando a que Windows libere el teléfono USB…")
                         reportedBusy = true

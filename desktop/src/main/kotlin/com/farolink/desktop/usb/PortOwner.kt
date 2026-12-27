@@ -71,6 +71,8 @@ internal object WindowsPortOwners {
         val installed = parts.indexOfFirst { it.equals("Program Files", true) || it.equals("Program Files (x86)", true) }
         return when {
             parts.any { it.equals("platform-tools", true) } -> "Android SDK"
+            // Some makers group their programs in a folder: "ASUS GlideX" says more than "ASUS".
+            installed >= 0 && installed + 3 < parts.size && !parts[installed + 2].equals("adb", true) && !parts[installed + 2].equals("bin", true) -> "${parts[installed + 1]} ${parts[installed + 2]}"
             installed >= 0 && installed + 2 < parts.size -> parts[installed + 1]
             else -> null
         }
