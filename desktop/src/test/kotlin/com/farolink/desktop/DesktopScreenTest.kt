@@ -6,8 +6,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -61,6 +63,19 @@ class DesktopScreenTest {
         model.setBackgroundBlur(false)
         assertEquals("", model.state().backgroundStatus)
         model.close()
+    }
+
+    @Test fun `the strength can be chosen only while the room is blurred`() {
+        val model = show { it.copy(backgroundBlur = true, blurStrength = BlurStrength.STRONG) }
+        compose.onNodeWithContentDescription("Intensidad fuerte").performScrollTo().assertIsSelected()
+        compose.onNodeWithContentDescription("Intensidad máxima").assertIsNotSelected().performClick()
+        assertEquals(BlurStrength.MAXIMUM, model.state().blurStrength)
+        model.close()
+    }
+
+    @Test fun `without a blur there is no strength to choose`() {
+        show().close()
+        compose.onNodeWithContentDescription("Intensidad normal").assertDoesNotExist()
     }
 
     @Test fun `the blur is not said to be active once the session ended`() {

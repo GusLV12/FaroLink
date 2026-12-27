@@ -386,6 +386,29 @@ class DesktopViewModelTest {
         DesktopViewModel(Host(), Store(), backgroundChoice = choice).use { it.start(); assertFalse(it.state().backgroundBlur) }
     }
 
+    @Test fun `the strength of the blur is remembered and changes the next image`() {
+        val choice = object : BackgroundChoice {
+            var strength = BlurStrength.STRONG
+            override fun read() = BackgroundMode.BLUR
+            override fun write(mode: BackgroundMode) = Unit
+            override fun readStrength() = strength
+            override fun writeStrength(strength: BlurStrength) { this.strength = strength }
+        }
+        val host = Host(); val frame = testFrame(640, 480) { x, _ -> if (x / 64 % 2 == 0) 0xFFFFFF else 0 }
+        fun hidden(strength: BlurStrength) = BackgroundBlur().use { it.strength = strength; it.hide(frame) }
+        DesktopViewModel(host, Store(), segmenter = { FakeSegmenter { _, mask -> mask.fill(0) } }, backgroundChoice = choice).use { model ->
+            fun shown(expected: ByteArray): Boolean {
+                val limit = System.nanoTime() + 5_000_000_000
+                while (System.nanoTime() < limit && model.state().rgba?.contentEquals(expected) != true) Thread.sleep(5)
+                return model.state().rgba.contentEquals(expected)
+            }
+            model.start(); assertEquals(BlurStrength.STRONG, model.state().blurStrength)
+            approve(model, host, false); model.onVideo(host.id, frame); assertTrue(shown(hidden(BlurStrength.STRONG)))
+            model.setBlurStrength(BlurStrength.MAXIMUM); assertEquals(BlurStrength.MAXIMUM, choice.strength)
+            model.onVideo(host.id, frame); assertTrue(shown(hidden(BlurStrength.MAXIMUM)))
+        }
+    }
+
     private class Pictures(private var saved: BackgroundPicture? = null) : BackgroundPictures {
         override fun load() = saved
         override fun choose(source: java.nio.file.Path): BackgroundPicture {

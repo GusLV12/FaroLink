@@ -282,6 +282,20 @@ class BackgroundBlurTest {
         assertArrayEquals(plain, blur.hide(plain))
     }
 
+    @Test fun `a stronger blur leaves less of the large shapes`() {
+        // Stripes of one tenth of the width.
+        val frame = testFrame(1280, 720) { x, _ -> if (x / 128 % 2 == 0) 0xFFFFFF else 0 }
+        val left = BlurStrength.entries.map { strength -> BackgroundBlur().use { blur ->
+            blur.strength = strength; val hidden = blur.hide(frame)
+            (pixel(hidden, 576, 360, 1280) ushr 24) - (pixel(hidden, 704, 360, 1280) ushr 24)
+        }.let(Math::abs) }
+        println("contrast $left")
+        assertTrue("$left", left[0] > left[1] + 60 && left[1] > left[2] + 10 && left[2] < 40)
+        val plain = testFrame { _, _ -> 0x64C832 }
+        BackgroundBlur().use { it.strength = BlurStrength.MAXIMUM; assertArrayEquals(plain, it.hide(plain)) }
+        BackgroundBlur().use { it.strength = BlurStrength.MAXIMUM; val white = testFrame(1920, 1080) { _, _ -> 0xFFFFFF }; assertArrayEquals(white, it.hide(white)) }
+    }
+
     @Test fun `a doubtful cell counts as background`() = BackgroundBlur().use { blur ->
         val frame = detailedFrame()
         assertArrayEquals(blur.hide(frame), blur.apply(frame, 0, FakeSegmenter { _, mask -> mask.fill(100) }))
@@ -335,7 +349,10 @@ class BackgroundBlurTest {
             val choice = FileBackgroundChoice(file); assertEquals(BackgroundMode.REAL, choice.read())
             for (mode in BackgroundMode.entries) { choice.write(mode); assertEquals(mode, FileBackgroundChoice(file).read()) }
             Files.write(file, byteArrayOf(-1, 0)); assertEquals(BackgroundMode.BLUR, choice.read())
-        } finally { Files.deleteIfExists(file); Files.deleteIfExists(directory) }
+            assertEquals(BlurStrength.NORMAL, choice.readStrength())
+            for (strength in BlurStrength.entries) { choice.writeStrength(strength); assertEquals(strength, FileBackgroundChoice(file).readStrength()) }
+            Files.write(directory.resolve("background-strength.txt"), byteArrayOf(-1, 0)); assertEquals(BlurStrength.MAXIMUM, choice.readStrength())
+        } finally { Files.deleteIfExists(file); Files.deleteIfExists(directory.resolve("background-strength.txt")); Files.deleteIfExists(directory) }
     }
 
     @Test fun `running out of memory does not stop the later images`() {

@@ -3,13 +3,18 @@ package com.farolink.desktop
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -23,6 +28,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.farolink.desktop.usb.NativePictureDialog
@@ -62,6 +70,7 @@ internal fun ControlsPane(state: DesktopUiState, model: DesktopViewModel) {
             SwitchRow("Cámara virtual", state.virtualCameraStatus, state.virtualCameraEnabled, enabled = !state.virtualCameraBusy) { if (it) model.enableVirtualCamera() else model.disableVirtualCamera() }
             HorizontalDivider()
             SwitchRow("Desenfocar fondo", blurDetail(state), state.backgroundBlur, onChange = model::setBackgroundBlur)
+            if (state.backgroundBlur) StrengthRow(state.blurStrength, model::setBlurStrength)
             HorizontalDivider()
             SwitchRow("Fondo con imagen", imageDetail(state), state.backgroundImage, enabled = !state.pictureBusy) { if (it && state.backgroundPicture == null) pick() else model.setBackgroundImage(it) }
             Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -72,6 +81,20 @@ internal fun ControlsPane(state: DesktopUiState, model: DesktopViewModel) {
             }
             HorizontalDivider()
             SwitchRow("Detectar rostros", facesDetail(state.faces), state.faces.enabled, onChange = model::setFaceDetection)
+        }
+    }
+}
+
+internal val BlurStrength.label get() = when (this) { BlurStrength.NORMAL -> "Normal"; BlurStrength.STRONG -> "Fuerte"; BlurStrength.MAXIMUM -> "Máxima" }
+
+@OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
+@Composable
+private fun StrengthRow(chosen: BlurStrength, onChange: (BlurStrength) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Text("Intensidad", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (strength in BlurStrength.entries) FilterChip(chosen == strength, onClick = { onChange(strength) }, label = { Text(strength.label) },
+                modifier = Modifier.semantics { role = Role.RadioButton; contentDescription = "Intensidad ${strength.label.lowercase()}" })
         }
     }
 }

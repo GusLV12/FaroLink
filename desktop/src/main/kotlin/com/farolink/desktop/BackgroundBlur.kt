@@ -22,6 +22,7 @@ interface PersonSegmenter : AutoCloseable {
  * then RGBA pixels as the sensor delivers them, before the rotation. Not thread-safe.
  */
 internal class BackgroundBlur(private val picture: BackgroundPicture? = null, private val views: (Int, Int) -> List<View> = ::views) : AutoCloseable {
+    var strength = BlurStrength.NORMAL
     /** One for each view, since the model is asked about all of them at the same time. */
     private val images = Array(VIEWS) { planes() }
     private val answers = Array(VIEWS) { IntArray(CELLS) }
@@ -262,7 +263,7 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
         // When nothing is clearly the room, every cell counts: a blurred image is better than a black one.
         val limit = if (person.any { it <= ROOM }) ROOM else 255
         // Behind a picture the outline takes the colour of the person nearby, or the light of the room would surround them.
-        val soft = if (shown == null) average(frame, size, RADIUS) { it <= limit } else average(frame, size, NEAR) { it >= SURE }
+        val soft = if (shown == null) average(frame, size, strength.radius) { it <= limit } else average(frame, size, NEAR) { it >= SURE }
         val output = ByteArray(frame.size)
         frame.copyInto(output, 0, 0, HEADER)
         val parts = HELPERS + 1
@@ -436,7 +437,6 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
         /** With more cells than this that changed, something moves. */
         private const val MOVING = CELLS / 50
         private const val BLUR_WIDTH = 160
-        private const val RADIUS = 4
         private const val NEAR = 2
         /** Almost certain to be the person, so its colour is not mixed with the room. */
         private const val SURE = 230

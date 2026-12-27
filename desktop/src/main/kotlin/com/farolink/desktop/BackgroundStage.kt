@@ -16,6 +16,8 @@ internal class BackgroundStage(
     class Result(val session: Long, val rgba: ByteArray?, val rotation: Int, val recognized: Boolean, val problem: String, val nobody: Boolean = false)
     private class Frame(val session: Long, val rgba: ByteArray, val rotation: Int)
 
+    /** Can change at any moment; the next image uses it. */
+    @Volatile var strength = BlurStrength.NORMAL
     private val lock = Object()
     private var pending: Frame? = null
     private var closed = false
@@ -40,6 +42,7 @@ internal class BackgroundStage(
                     while (!closed && pending == null) lock.wait()
                     if (closed) null else pending.also { pending = null }
                 } ?: break
+                blur.strength = strength
                 // One failure may be momentary. The model is opened again after a pause; meanwhile the whole image is hidden.
                 if (segmenter == null && System.nanoTime() - failedAt >= retryMillis * 1_000_000) { segmenter = attempt(open); failedAt = System.nanoTime() }
                 val recognized = segmenter?.let { active -> attempt { blur.apply(frame.rgba, frame.rotation, active, faces(frame.rgba, frame.rotation)) } }

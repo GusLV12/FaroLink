@@ -22,6 +22,7 @@ data class DesktopUiState(
     val virtualCameraStatus: String = "Cámara virtual desactivada.",
     val audioInUse: String = "",
     /** At most one of the two is on. */
+    val blurStrength: BlurStrength = BlurStrength.NORMAL,
     val backgroundBlur: Boolean = false, val backgroundImage: Boolean = false,
     val backgroundPicture: BackgroundPicture? = null, val pictureBusy: Boolean = false, val pictureProblem: String = "",
     /** Whether the background waits for a face to show someone. */
@@ -310,7 +311,7 @@ class DesktopViewModel(
         val picture = runCatching { pictures.load() }.onFailure { log.add("Fondo: no se pudo leer la imagen guardada (${it.javaClass.simpleName})") }.getOrNull()
         // Without its picture, the blur is what still hides the room.
         val lost = wanted == BackgroundMode.IMAGE && picture == null
-        state = state.copy(backgroundPicture = picture, pictureProblem = if (lost) PICTURE_LOST else "")
+        state = state.copy(backgroundPicture = picture, pictureProblem = if (lost) PICTURE_LOST else "", blurStrength = backgroundChoice.readStrength())
         if (wanted != BackgroundMode.REAL) switchBackground(if (lost) BackgroundMode.BLUR else wanted)
     }
     @Synchronized fun setBackgroundBlur(enabled: Boolean) = chooseBackground(BackgroundMode.BLUR, enabled)
@@ -325,8 +326,15 @@ class DesktopViewModel(
         rememberBackground()
         publish()
     }
-    private fun rememberBackground() {
-        runCatching { backgroundChoice.write(backgroundMode) }.onFailure {
+    @Synchronized fun setBlurStrength(strength: BlurStrength) {
+        if (disposed || strength == state.blurStrength) return
+        state = state.copy(blurStrength = strength); background?.strength = strength
+        remember { backgroundChoice.writeStrength(strength) }
+        publish()
+    }
+    private fun rememberBackground() = remember { backgroundChoice.write(backgroundMode) }
+    private fun remember(write: () -> Unit) {
+        runCatching(write).onFailure {
             log.add("Fondo: no se pudo recordar la elección (${it.javaClass.simpleName})")
             state = state.copy(status = "No se pudo recordar el fondo elegido. Compruébalo la próxima vez que abras FaroLink.")
         }
@@ -363,7 +371,7 @@ class DesktopViewModel(
         background?.close(); backgroundFaces?.close(); backgroundRate.reset()
         val finder = if (enabled) BackgroundFaces(faceFinder, log = log::add) else null
         backgroundFaces = finder
-        background = if (enabled) BackgroundStage(segmenter, picture = if (mode == BackgroundMode.IMAGE) state.backgroundPicture else null, faces = { rgba, rotation -> faceWatch.state.run { if (this.enabled && faces != null) marks else null } ?: finder?.near(rgba, rotation) }, onFrame = ::onBackground) else null
+        background = if (enabled) BackgroundStage(segmenter, picture = if (mode == BackgroundMode.IMAGE) state.backgroundPicture else null, faces = { rgba, rotation -> faceWatch.state.run { if (this.enabled && faces != null) marks else null } ?: finder?.near(rgba, rotation) }, onFrame = ::onBackground).also { it.strength = state.blurStrength } else null
         // The last image still shows the room, and the virtual camera would keep repeating it for a second.
         if (enabled) { if (state.virtualCameraEnabled) runCatching { virtualCamera.clear() }; state = state.copy(rgba = null) }
         state = state.copy(backgroundBlur = mode == BackgroundMode.BLUR, backgroundImage = mode == BackgroundMode.IMAGE, backgroundFps = 0.0, backgroundNobody = false,
