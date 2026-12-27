@@ -6,6 +6,8 @@ data class FacePersonRow(val id: String, val name: String, val since: Long)
 data class FaceVisitRow(val name: String, val entered: Long, val seen: Long, val present: Boolean)
 /** Where a face is in the upright image, as parts of its width and height. [name] is empty for someone who is not registered, and null while nobody has been compared. */
 data class FaceMark(val left: Float, val top: Float, val width: Float, val height: Float, val name: String?)
+/** [jpeg] is empty when the photo cannot be read. [nameable] while its face is still remembered. */
+data class FaceCaptureRow(val id: String, val taken: Long, val jpeg: ByteArray, val nameable: Boolean)
 data class FaceUiState(
     val enabled: Boolean = false, val status: String = "",
     /** How the last action of the user ended. It stays, while [status] changes with every image. */
@@ -19,6 +21,8 @@ data class FaceUiState(
     val enrolling: String = "", val unreadable: Boolean = false,
     /** The faces of the newest image, from left to right. They are followed more often than they are counted or recognized. */
     val marks: List<FaceMark> = emptyList(),
+    /** Whether a photo is taken of each face that is not registered. */
+    val capturing: Boolean = false, val captures: List<FaceCaptureRow> = emptyList(),
 )
 
 /** Decides who is there from several looks, so that one wrong answer neither opens nor closes a visit. */
@@ -53,7 +57,7 @@ internal class FacePresence {
 
 /**
  * Looks for faces on its own thread, a few times per second and only while it is turned on. Without registered people it
- * just counts faces. It keeps nothing about a face that it does not recognize.
+ * just counts faces. It keeps nothing about a face that it does not recognize, unless the user turns on the captures.
  *
  * [changed] is never called while [lock] is held, because the owner takes its own lock there.
  */
@@ -63,6 +67,7 @@ internal class FaceWatch(
     private val clock: () -> Long = System::currentTimeMillis,
     private val interval: Long = 400,
     private val log: (String) -> Unit = {},
+    private val album: FaceAlbum = UnavailableFaceAlbum,
     private val changed: () -> Unit,
 ) : AutoCloseable {
     private val lock = Object()
@@ -77,6 +82,10 @@ internal class FaceWatch(
     /** Visits that could not be written yet, by who and when they began. They are lost only if the program closes first. */
     private val unsaved = LinkedHashMap<Pair<String, Long>, FaceVisit>()
     private var notice = ""
+    private var capturing = false
+    private val strangers = Strangers()
+    /** From the oldest to the newest. */
+    private var captures = emptyList<FaceCapture>()
     @Volatile var state = FaceUiState(); private set
 
     private class Enrollment(val name: String, val until: Long) { val templates = mutableListOf<FloatArray>() }
@@ -88,7 +97,7 @@ internal class FaceWatch(
         fun start() = Thread({ work(this) }, "farolink-faces").apply { isDaemon = true; priority = Thread.MIN_PRIORITY + 1; start() }
     }
 
-    fun load() = change { register.load(); expire(); if (register.unreadable) notice = UNREADABLE; refresh() }
+    fun load() = change { register.load(); captures = runCatching { album.load().sortedBy { it.taken } }.getOrDefault(emptyList()); expire(); if (register.unreadable) notice = UNREADABLE; refresh() }
 
     fun setEnabled(enabled: Boolean) = change {
         if (enabled == (worker != null)) return@change
@@ -129,15 +138,54 @@ internal class FaceWatch(
     /** The window asks for the consent of the person before calling this. */
     fun enroll(name: String) = change {
         val clean = name.trim().take(MAX_NAME)
-        val refusal = when {
-            worker == null -> "Activa antes la detección de rostros."
+        val refusal = if (worker == null) "Activa antes la detección de rostros." else refusal(clean)
+        if (refusal == null) { enrollment = Enrollment(clean, clock() + ENROLL_MILLIS); notice = ""; refresh("Mira a la cámara: registrando a $clean.") } else say(refusal)
+    }
+
+    private fun refusal(clean: String) = when {
             register.unreadable -> UNREADABLE
             clean.isEmpty() -> "Escribe un nombre."
             register.people.any { it.name.equals(clean, ignoreCase = true) } -> "Ya hay una persona registrada como $clean."
             register.people.size >= FaceRegister.MAX_PEOPLE -> "No caben más personas. Borra alguna antes."
             else -> null
+    }
+
+    /** Off again each time the detection is turned off: nobody should be photographed because of a forgotten switch. */
+    fun setCapturing(enabled: Boolean) = change {
+        if (enabled == capturing || enabled && worker == null) return@change
+        capturing = enabled; if (!enabled) strangers.clear()
+        notice = ""; refresh()
+    }
+
+    /** Registers the person of a capture. The window asks for their consent before calling this. */
+    fun nameCapture(id: String, name: String) = change {
+        val clean = name.trim().take(MAX_NAME); val template = strangers.templateOf(id)
+        val problem = refusal(clean) ?: when {
+            template == null -> "Esa cara ya no está en memoria. Usa Registrar persona con ella delante de la cámara."
+            else -> register.people.firstOrNull { FaceMath.likeness(it.template, template) >= ALIKE }?.let { "Esta cara ya parece registrada como ${it.name}. No se guardó nada." }
         }
-        if (refusal == null) { enrollment = Enrollment(clean, clock() + ENROLL_MILLIS); notice = ""; refresh("Mira a la cámara: registrando a $clean.") } else say(refusal)
+        if (problem != null) { say(problem); return@change }
+        if (!saved("No se pudo guardar a $clean.") { register.add(RegisteredFace(UUID.randomUUID().toString(), clean, clock(), template!!)) }) return@change
+        strangers.registered(template!!)
+        if (saved("$clean quedó en el registro, pero no se pudo borrar su captura.") { album.delete(id) }) { captures = captures.filterNot { it.id == id }; say("$clean quedó en el registro. Su captura se borró.") }
+    }
+
+    fun deleteCapture(id: String) = change {
+        if (saved("No se pudo borrar la captura. Sigue guardada.") { album.delete(id) }) { captures = captures.filterNot { it.id == id }; say("Captura borrada.") }
+    }
+
+    fun deleteCaptures() = change {
+        if (saved("No se pudieron borrar todas las capturas.") { album.clear() }) { captures = emptyList(); say("Capturas borradas.") }
+        else { captures = runCatching { album.load().sortedBy { it.taken } }.getOrDefault(captures); refresh() }
+    }
+
+    private fun capture(stranger: Strangers.Stranger, now: Long) {
+        try {
+            val capture = FaceCapture("$now-${UUID.randomUUID()}", now, stranger.photo!!.jpeg())
+            album.save(capture); strangers.captured(stranger, capture.id); captures = captures + capture
+            while (captures.size > MAX_CAPTURES) { album.delete(captures.first().id); captures = captures.drop(1) }
+            if (notice == UNCAPTURED) notice = ""
+        } catch (e: Exception) { strangers.drop(stranger); log("Rostros: no se pudo guardar una captura (${e.javaClass.simpleName})"); notice = UNCAPTURED }
     }
 
     fun cancelEnroll() = change { if (enrollment != null) { enrollment = null; say("Registro cancelado. No se guardó nada.") } }
@@ -153,7 +201,7 @@ internal class FaceWatch(
     }
 
     fun eraseAll() = change {
-        if (saved("No se pudieron borrar los datos de rostros. Siguen guardados.") { register.eraseAll() }) { enrollment = null; presence.end(); unsaved.clear(); say("Se borraron todos los datos de rostros.") }
+        if (saved("No se pudieron borrar los datos de rostros. Siguen guardados.") { register.eraseAll(); album.clear() }) { captures = emptyList(); strangers.clear(); enrollment = null; presence.end(); unsaved.clear(); say("Se borraron todos los datos de rostros.") }
     }
 
     /** Removes what is older than the limit, also while the detection is off. */
@@ -165,7 +213,7 @@ internal class FaceWatch(
 
     private fun stop(status: String) {
         worker?.let { it.closed = true; it.pending = null; lock.notifyAll() }
-        worker = null; enrollment = null
+        worker = null; enrollment = null; capturing = false; strangers.clear()
         endVisits(); refresh(status, faces = null)
     }
 
@@ -185,7 +233,12 @@ internal class FaceWatch(
         record(emptyList()); refresh(); return true
     }
 
-    private fun expire(): Boolean = !register.unreadable && runCatching { register.forgetOlderThan(clock() - KEEP_MILLIS) }.getOrDefault(false)
+    private fun expire(): Boolean {
+        val limit = clock() - KEEP_MILLIS
+        val kept = captures.filterNot { it.taken < limit && runCatching { album.delete(it.id) }.isSuccess }
+        val dropped = kept.size < captures.size; captures = kept
+        return !register.unreadable && runCatching { register.forgetOlderThan(limit) }.getOrDefault(false) || dropped
+    }
 
     private fun saved(problem: String, action: () -> Unit): Boolean = try { action(); true } catch (e: Exception) {
         // The class is enough: the message of a storage error may hold a path with the name of the user.
@@ -201,7 +254,7 @@ internal class FaceWatch(
             present.keys.filter { it in inImage }.mapNotNull { names[it] }.sorted(),
             register.people.map { FacePersonRow(it.id, it.name, it.since) },
             register.visits.asReversed().take(SHOWN).map { FaceVisitRow(names[it.person] ?: "", it.entered, it.seen, present[it.person] == it.entered) },
-            enrollment?.name ?: "", register.unreadable, marks)
+            enrollment?.name ?: "", register.unreadable, marks, capturing, captures.asReversed().map { FaceCaptureRow(it.id, it.taken, it.jpeg, strangers.templateOf(it.id) != null) })
     }
 
     private fun work(self: Worker) {
@@ -214,7 +267,7 @@ internal class FaceWatch(
                     while (!self.closed && self.pending == null) lock.wait()
                     if (self.closed) return
                     image = self.pending!!; self.pending = null; session = self.session
-                    people = register.people; describe = people.isNotEmpty() || enrollment != null
+                    people = register.people; describe = people.isNotEmpty() || enrollment != null || capturing
                 }
                 val started = System.nanoTime()
                 val faces = reader.find(image)
@@ -225,7 +278,7 @@ internal class FaceWatch(
                 val templates = if (full && describe) faces.sortedByDescending { it.width * it.height }.take(MAX_FACES).associateWith { reader.template(image, it) } else emptyMap()
                 val current = synchronized(lock) {
                     if (self.closed || self !== worker) return
-                    if (session != self.session) false else { if (full) understand(faces, templates, people, image) else follow(faces, image); true }
+                    if (session != self.session) false else { if (full) understand(faces, templates, people, image, reader) else follow(faces, image); true }
                 }
                 if (current) changed()
                 val rest = minOf(interval, FOLLOW_MILLIS) - (System.nanoTime() - started) / 1_000_000
@@ -250,7 +303,7 @@ internal class FaceWatch(
         refresh()
     }
 
-    private fun understand(faces: List<Face>, templates: Map<Face, FloatArray>, people: List<RegisteredFace>, image: UprightImage) {
+    private fun understand(faces: List<Face>, templates: Map<Face, FloatArray>, people: List<RegisteredFace>, image: UprightImage, finder: FaceFinder) {
         val now = clock()
         // Someone removed while this image was being read must not come back to the history.
         val known = register.people.map { it.id }.toSet()
@@ -266,6 +319,14 @@ internal class FaceWatch(
         // After a failure it waits a minute, or it would try and log it with every image.
         if (unsaved.isNotEmpty()) keep(visits)
         if (visits.isNotEmpty() && (news && unsaved.isEmpty() || now - savedAt >= SAVE_MILLIS)) record(visits)
+        // While someone is being registered, the face in the image is about to have a name.
+        if (capturing && enrollment == null) {
+            who.keys.forEach { strangers.recognized(now, it) }
+            for ((face, template) in templates) if (face !in who) strangers.look(now, image, face, template, register.people)?.let {
+                // A photo where the face can no longer be found is of no use to anyone.
+                if (finder.find(it.photo!!.upright()).isEmpty()) strangers.retry(it) else capture(it, now)
+            }
+        }
         val progress = enrollment?.let { enrollFrom(it, faces, templates, now) }
         refresh(if (enrollment == null) { progress?.let { notice = it }; ACTIVE } else progress!!, faces.size)
     }
@@ -284,6 +345,7 @@ internal class FaceWatch(
         enrollment = null
         val average = FaceMath.unit(FloatArray(FaceMath.TEMPLATE) { i -> current.templates.sumOf { it[i].toDouble() }.toFloat() })
         register.people.firstOrNull { FaceMath.likeness(it.template, average) >= ALIKE }?.let { return "Esta cara ya parece registrada como ${it.name}. No se guardó nada." }
+        strangers.registered(average)
         return if (saved("No se pudo guardar a ${current.name}.") { register.add(RegisteredFace(UUID.randomUUID().toString(), current.name, now, average)) }) "${current.name} quedó en el registro." else notice
     }
 
@@ -302,6 +364,8 @@ internal class FaceWatch(
         private const val FOLLOW_MILLIS = 120L
         private const val SAVE_MILLIS = 60_000L
         private const val SHOWN = 100
+        const val MAX_CAPTURES = 100
+        const val UNCAPTURED = "No se pudo guardar la captura de un rostro nuevo."
         const val WAITING = "Se buscarán rostros en cuanto llegue la imagen."
         const val ACTIVE = "Buscando rostros en la imagen."
         const val FAILED = "No se pudieron analizar los rostros. La detección se desactivó; el vídeo continúa."

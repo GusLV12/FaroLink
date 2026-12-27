@@ -65,6 +65,12 @@ class UprightImage(private val frame: ByteArray, private val rotation: Int) {
     private companion object { const val HEADER = 8 }
 }
 
+internal fun java.awt.image.BufferedImage.upright(): UprightImage {
+    val frame = ByteBuffer.allocate(8 + width * height * 4).putInt(width).putInt(height)
+    for (y in 0 until height) for (x in 0 until width) frame.putInt(getRGB(x, y) shl 8 or 255)
+    return UprightImage(frame.array(), 0)
+}
+
 /** The arithmetic around both models, apart from the engine so that it can be checked on its own. */
 internal object FaceMath {
     const val TEMPLATE = 128

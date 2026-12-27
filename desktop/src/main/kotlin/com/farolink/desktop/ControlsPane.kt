@@ -56,7 +56,7 @@ internal fun imageDetail(state: DesktopUiState): String = when {
 }
 
 internal fun facesDetail(faces: FaceUiState): String = when {
-    !faces.enabled -> "Cuenta a las personas y reconoce a quienes aceptaron registrarse. Se guarda cifrado en esta PC, sin fotos. Puede equivocarse: no lo uses como control de seguridad."
+    !faces.enabled -> "Cuenta a las personas y reconoce a quienes aceptaron registrarse. Se guarda cifrado en esta PC. Solo hace fotos si activas Capturar rostros nuevos. Puede equivocarse: no lo uses como control de seguridad."
     else -> facesSummary(faces).ifEmpty { "Empezará a contar cuando llegue la imagen." }
 }
 
@@ -101,7 +101,7 @@ private fun StrengthRow(chosen: BlurStrength, onChange: (BlurStrength) -> Unit) 
 
 /** The whole row is one switch, so its name, its state and its explanation are read together. */
 @Composable
-private fun SwitchRow(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, detail: String, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(checked, enabled = enabled, role = Role.Switch, onValueChange = onChange).padding(vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically,

@@ -3,6 +3,7 @@ package com.farolink.desktop
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -106,8 +109,11 @@ internal fun FacesPane(faces: FaceUiState, transmitting: Boolean, model: Desktop
     var removing by remember { mutableStateOf<FacePersonRow?>(null) }
     var clearing by remember { mutableStateOf(false) }
     var erasing by remember { mutableStateOf(false) }
+    var naming by remember { mutableStateOf<FaceCaptureRow?>(null) }
+    var emptying by remember { mutableStateOf(false) }
+    var shown by remember { mutableStateOf(false) }
     // Turned off and with nothing stored, the switch in ControlsPane already says all there is to say.
-    if (faces.enabled || faces.people.isNotEmpty() || faces.visits.isNotEmpty() || faces.unreadable || faces.status.isNotEmpty() || faces.notice.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
+    if (faces.enabled || faces.people.isNotEmpty() || faces.visits.isNotEmpty() || faces.captures.isNotEmpty() || faces.unreadable || faces.status.isNotEmpty() || faces.notice.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Personas", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             if (faces.enabled) Text(if (faces.people.isEmpty()) "● Detección de rostros activa" else "● Reconocimiento de rostros activo", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.SemiBold)
@@ -119,7 +125,21 @@ internal fun FacesPane(faces: FaceUiState, transmitting: Boolean, model: Desktop
                 if (faces.enrolling.isNotEmpty()) OutlinedButton(onClick = model::cancelFaceEnrollment) { Text("Cancelar registro") }
                 else if (faces.enabled) OutlinedButton(onClick = { registering = true }, enabled = transmitting && !faces.unreadable) { Text("Registrar persona") }
                 if (faces.visits.isNotEmpty()) TextButton(onClick = { history = !history }) { Text(if (history) "Ocultar historial" else "Ver historial") }
-                if (faces.people.isNotEmpty() || faces.unreadable) TextButton(onClick = { erasing = true }) { Text("Borrar todos los datos de rostros") }
+                if (faces.people.isNotEmpty() || faces.captures.isNotEmpty() || faces.unreadable) TextButton(onClick = { erasing = true }) { Text("Borrar todos los datos de rostros") }
+            }
+            if (faces.enabled) {
+                HorizontalDivider()
+                SwitchRow("Capturar rostros nuevos", if (faces.capturing) "● Se guarda una foto de cada rostro sin registrar. Avisa a quienes estén delante de la cámara."
+                    else "Guarda una foto del rostro de quien no esté registrado. Quedan cifradas en esta PC y se borran a los 30 días.", faces.capturing, onChange = model::setFaceCaptures)
+            }
+            if (faces.captures.isNotEmpty()) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TextButton(onClick = { shown = !shown }) { Text(if (shown) "Ocultar capturas" else "Ver capturas (${faces.captures.size})") }
+                    if (shown) TextButton(onClick = { emptying = true }) { Text("Borrar capturas") }
+                }
+                if (shown) FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    faces.captures.forEach { capture -> key(capture.id) { CaptureCard(capture, faces.enabled && !faces.unreadable, { naming = capture }) { model.deleteFaceCapture(capture.id) } } }
+                }
             }
             if (faces.people.isNotEmpty()) {
                 HorizontalDivider()
@@ -144,15 +164,28 @@ internal fun FacesPane(faces: FaceUiState, transmitting: Boolean, model: Desktop
         }
     }
     if (registering) RegisterDialog(onCancel = { registering = false }) { registering = false; model.enrollFace(it) }
+    naming?.let { capture -> RegisterDialog(live = false, onCancel = { naming = null }) { naming = null; model.nameFaceCapture(capture.id, it) } }
+    if (emptying) Confirm("¿Borrar las capturas?", "Se borran las fotos de los rostros nuevos. No se puede deshacer.", "Borrar fotos", { emptying = false }, model::deleteFaceCaptures)
     removing?.let { person ->
         Confirm("¿Borrar a ${person.name}?", "Se borran la descripción de su cara y todo su historial. No se puede deshacer.", "Borrar persona", { removing = null }) { model.removeFace(person.id) }
     }
     if (clearing) Confirm("¿Borrar el historial?", "Se borran todas las visitas. Las personas siguen registradas. No se puede deshacer.", "Borrar visitas", { clearing = false }, model::forgetFaceVisits)
-    if (erasing) Confirm("¿Borrar todos los datos de rostros?", "Se borran todas las personas registradas y su historial. No se puede deshacer.", "Borrar todo", { erasing = false }, model::eraseFaces)
+    if (erasing) Confirm("¿Borrar todos los datos de rostros?", "Se borran todas las personas registradas, su historial y las capturas. No se puede deshacer.", "Borrar todo", { erasing = false }, model::eraseFaces)
 }
 
 @Composable
-private fun RegisterDialog(onCancel: () -> Unit, onRegister: (String) -> Unit) {
+private fun CaptureCard(capture: FaceCaptureRow, canName: Boolean, onName: () -> Unit, onDelete: () -> Unit) = Column(Modifier.widthIn(max = 150.dp)) {
+    val picture = remember(capture.id) { runCatching { org.jetbrains.skia.Image.makeFromEncoded(capture.jpeg).toComposeImageBitmap() }.getOrNull() }
+    val time = DAY.format(local(capture.taken))
+    if (picture != null) Image(picture, contentDescription = "Rostro capturado el $time", modifier = Modifier.size(120.dp).clip(MaterialTheme.shapes.small))
+    else Text("No se pudo leer esta foto.", style = MaterialTheme.typography.bodySmall)
+    Text(time, style = MaterialTheme.typography.bodySmall)
+    if (canName && capture.nameable) TextButton(onClick = onName, modifier = Modifier.semantics { contentDescription = "Poner nombre al rostro del $time" }) { Text("Poner nombre") }
+    TextButton(onClick = onDelete, modifier = Modifier.semantics { contentDescription = "Borrar la captura del $time" }) { Text("Borrar") }
+}
+
+@Composable
+private fun RegisterDialog(live: Boolean = true, onCancel: () -> Unit, onRegister: (String) -> Unit) {
     var name by remember { mutableStateOf("") }
     var agreed by remember { mutableStateOf(false) }
     AlertDialog(
@@ -166,7 +199,7 @@ private fun RegisterDialog(onCancel: () -> Unit, onRegister: (String) -> Unit) {
                     Checkbox(agreed, onCheckedChange = null)
                     Text("Esta persona está aquí, sabe lo que se guarda y lo acepta. Si es menor de edad, lo acepta quien la tiene a su cargo.")
                 }
-                Text("Debe mirar a la cámara, sola en la imagen, durante unos segundos.")
+                Text(if (live) "Debe mirar a la cámara, sola en la imagen, durante unos segundos." else "Se usará la cara de la captura, y la foto se borrará.")
             }
         },
         confirmButton = { Button(onClick = { onRegister(name) }, enabled = agreed && name.isNotBlank()) { Text("Registrar") } },

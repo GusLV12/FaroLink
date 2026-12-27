@@ -78,6 +78,18 @@ class DesktopScreenTest {
         compose.onNodeWithContentDescription("Intensidad normal").assertDoesNotExist()
     }
 
+    @Test fun `new faces are captured only when asked and can be seen and deleted`() {
+        val photo = java.awt.image.BufferedImage(64, 64, java.awt.image.BufferedImage.TYPE_INT_RGB).jpeg()
+        show { it.copy(session = SessionState.TRANSMITTING, faces = FaceUiState(enabled = true, faces = 1, captures = listOf(FaceCaptureRow("a", 1_800_000_000_000, photo, true)))) }.use {
+            compose.onNodeWithText("Capturar rostros nuevos").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Poner nombre").assertDoesNotExist()
+            compose.onNodeWithText("Ver capturas (1)").performScrollTo().performClick()
+            compose.onNodeWithText("Poner nombre").performScrollTo().performClick()
+            compose.onNodeWithText("Registrar").assertIsNotEnabled()
+            compose.onNodeWithText("Se usará la cara de la captura, y la foto se borrará.").assertExists()
+        }
+    }
+
     @Test fun `the blur is not said to be active once the session ended`() {
         val on = DesktopUiState(backgroundBlur = true, backgroundStatus = DesktopViewModel.BLUR_ACTIVE)
         assertEquals(DesktopViewModel.BLUR_ACTIVE, blurDetail(on.copy(session = SessionState.TRANSMITTING)))

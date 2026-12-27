@@ -40,6 +40,7 @@ class DesktopViewModel(
     private val segmenter: () -> PersonSegmenter = { throw UnsupportedOperationException("Fondo no disponible") },
     faceReader: () -> FaceReader = { throw UnsupportedOperationException("Rostros no disponibles") },
     faceVault: FaceVault = UnavailableFaceVault,
+    faceAlbum: FaceAlbum = UnavailableFaceAlbum,
     private val faceFinder: () -> FaceFinder = { throw UnsupportedOperationException("Rostros no disponibles") },
     private val backgroundChoice: BackgroundChoice = ForgottenBackgroundChoice,
     private val pictures: BackgroundPictures = NoBackgroundPictures,
@@ -71,7 +72,7 @@ class DesktopViewModel(
     private val observers = mutableSetOf<(DesktopUiState) -> Unit>()
     private val timer = Executors.newSingleThreadScheduledExecutor { Thread(it, "farolink-deadlines").apply { isDaemon = true } }
     private val log = ConnectionLog()
-    private val faceWatch = FaceWatch(faceReader, faceVault, log = log::add, changed = ::onFaces)
+    private val faceWatch = FaceWatch(faceReader, faceVault, log = log::add, album = faceAlbum, changed = ::onFaces)
     private var loggedSession = SessionState.UNPAIRED
     private var lastFrameNanos = 0L
     private var stalled = false
@@ -402,6 +403,10 @@ class DesktopViewModel(
     fun removeFace(id: String) = faceWatch.remove(id)
     fun forgetFaceVisits() = faceWatch.forgetVisits()
     fun eraseFaces() = faceWatch.eraseAll()
+    fun setFaceCaptures(enabled: Boolean) = faceWatch.setCapturing(enabled)
+    fun nameFaceCapture(id: String, name: String) = faceWatch.nameCapture(id, name)
+    fun deleteFaceCapture(id: String) = faceWatch.deleteCapture(id)
+    fun deleteFaceCaptures() = faceWatch.deleteCaptures()
     @Synchronized override fun onClosed(id: Long, reason: String) {
         if (id != generation) return
         log.add(if (state.webcam == null) "Conexión USB cerrada: $reason" else "Webcam cerrada: $reason")
