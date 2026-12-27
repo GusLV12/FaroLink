@@ -180,9 +180,37 @@ class BackgroundBlurTest {
             assertEquals("the first image", 2, count(blur, 1, normal))
             assertEquals(10, count(blur, 8, normal))
             count(blur, 4, near)
-            assertEquals("someone came close", 16, count(blur, 8, near))
+            assertEquals("someone came close", 12, count(blur, 8, near))
             assertEquals(0x808080FF.toInt(), pixel(blur.apply(twoSides, 0, near), 400, 700, 768))
         }
+    }
+
+    @Test fun `while somebody close moves the view from further away is asked for every image`() {
+        val looks = java.util.concurrent.atomic.AtomicInteger(); val near = twoViews({ u, v -> v < 96 && u < 160 }, { u, _ -> u < 160 })
+        val model = FakeSegmenter { image, mask -> looks.incrementAndGet(); near.segment(image, mask) }
+        val frames = List(2) { n -> testFrame(768, 768) { x, _ -> if ((x / 64 + n) % 2 == 0) 0xC08060 else 0x305070 } }
+        BackgroundBlur(black(), exact).use { blur ->
+            repeat(8) { blur.apply(frames[it % 2], 0, model) }; looks.set(0)
+            repeat(8) { blur.apply(frames[it % 2], 0, model) }
+            assertEquals(16, looks.get())
+        }
+    }
+
+    @Test fun `while nobody shows a face the model rests and a face counts at once`() {
+        val looks = java.util.concurrent.atomic.AtomicInteger(); val model = FakeSegmenter { _, mask -> looks.incrementAndGet(); mask.fill(255) }
+        val frame = testFrame(768, 768) { _, _ -> 0xC08060 }; val face = FaceMark(.4f, .3f, .2f, .3f, null)
+        for (picture in listOf(black(), null)) BackgroundBlur(picture, exact).use { blur ->
+            looks.set(0)
+            repeat(40) { val seen = blur.apply(frame, 0, model, emptyList()); if (picture != null) for (x in 0 until 768 step 50) assertEquals("$it", 0x000000FF, pixel(seen, x, 400, 768)); assertTrue(blur.nobody) }
+            assertTrue("${looks.get()}", looks.get() in 1..14)
+            assertEquals(pixel(frame, 380, 380, 768), pixel(blur.apply(frame, 0, model, listOf(face)), 380, 380, 768)); assertFalse(blur.nobody)
+        }
+    }
+
+    @Test fun `what is handed out while nobody is there can be changed without harm`() = BackgroundBlur(black(), exact).use { blur ->
+        val frame = testFrame(768, 768) { _, _ -> 0xC08060 }; val model = FakeSegmenter { _, mask -> mask.fill(0) }
+        repeat(9) { blur.apply(frame, 0, model, emptyList()).fill(7, 8) }
+        assertEquals(0x000000FF, pixel(blur.apply(frame, 0, model, emptyList()), 300, 300, 768))
     }
 
     @Test fun `a small part of the wall that is only seen from further away stays hidden`() = BackgroundBlur(black(), exact).use { blur ->

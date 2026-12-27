@@ -1,11 +1,15 @@
 package com.farolink.desktop
 
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutorService
+
 /**
  * Moves the outline of a coarse mask to where the colours of the image change. For each cell of a [side] x [side] grid it
  * finds which mix of red, green and blue tells the person from the room nearby (a guided filter), so that every pixel can
- * be decided by its own colour. Where the colours do not tell them apart, the mask stays as it was. Not thread-safe.
+ * be decided by its own colour. Where the colours do not tell them apart, the mask stays as it was. Not thread-safe;
+ * [helper] only makes it end sooner.
  */
-internal class EdgeRefiner(private val side: Int) {
+internal class EdgeRefiner(private val side: Int, private val helper: ExecutorService? = null) {
     private val cells = side * side
     /** Average colour of each cell, from 0 to 255: the caller fills it. */
     val guide = Array(3) { FloatArray(cells) }
@@ -18,18 +22,30 @@ internal class EdgeRefiner(private val side: Int) {
     private val square = FloatArray(cells)
     private val shared = Array(3) { FloatArray(cells) }
     private val spread = Array(6) { FloatArray(cells) }
-    private val product = FloatArray(cells)
-    private val passed = FloatArray(cells)
+    /** Room for each of the averages that are taken at the same time. */
+    private class Work(cells: Int) { val product = FloatArray(cells); val passed = FloatArray(cells) }
+    private val works = Array(PARTS) { Work(cells) }
 
     /** [person] is the answer of the model; [smooth] is what stays where the colours do not help. */
     fun refine(person: IntArray, smooth: IntArray) {
         for (i in 0 until cells) answer[i] = person[i].toFloat()
-        average(answer, mean)
-        multiply(answer, answer, square)
-        for (c in 0 until 3) { average(guide[c], colour[c]); multiply(guide[c], answer, shared[c]) }
-        for ((place, pair) in PAIRS.withIndex()) multiply(guide[pair.first], guide[pair.second], spread[place])
+        share(14) { place, work -> when {
+            place == 0 -> average(answer, mean, work)
+            place == 1 -> multiply(answer, answer, square, work)
+            place < 5 -> average(guide[place - 2], colour[place - 2], work)
+            place < 8 -> multiply(guide[place - 5], answer, shared[place - 5], work)
+            else -> PAIRS[place - 8].let { multiply(guide[it.first], guide[it.second], spread[place - 8], work) }
+        } }
         for (i in 0 until cells) solve(i, smooth[i].toFloat())
-        for (factor in factors) { factor.copyInto(product); average(product, factor) }
+        share(4) { place, work -> factors[place].copyInto(work.product); average(work.product, factors[place], work) }
+    }
+
+    private fun share(count: Int, action: (Int, Work) -> Unit) {
+        fun part(first: Int) { for (place in first until count step PARTS) action(place, works[first]) }
+        if (helper == null) { for (first in 0 until PARTS) part(first); return }
+        val others = (1 until PARTS).map { helper.submit(Callable { part(it) }) }
+        part(0)
+        others.forEach { it.get() }
     }
 
     private fun solve(i: Int, smooth: Float) {
@@ -52,10 +68,11 @@ internal class EdgeRefiner(private val side: Int) {
         factors[3][i] = (p - u * r - v * g - w * b) * trust + smooth * (1 - trust)
     }
 
-    private fun multiply(a: FloatArray, b: FloatArray, target: FloatArray) { for (i in 0 until cells) product[i] = a[i] * b[i]; average(product, target) }
+    private fun multiply(a: FloatArray, b: FloatArray, target: FloatArray, work: Work) { for (i in 0 until cells) work.product[i] = a[i] * b[i]; average(work.product, target, work) }
 
     /** Averages 2 * [REACH] + 1 cells in both directions, repeating the edges. Whole rows are added at once, which the processor does faster. */
-    private fun average(source: FloatArray, target: FloatArray) {
+    private fun average(source: FloatArray, target: FloatArray, work: Work) {
+        val passed = work.passed
         val last = side - 1; val part = 1f / (2 * REACH + 1)
         for (row in 0 until side) {
             val start = row * side
@@ -75,6 +92,7 @@ internal class EdgeRefiner(private val side: Int) {
 
     private companion object {
         const val REACH = 3
+        const val PARTS = 3
         /** Differences of colour as small as the noise of the camera are not an outline. */
         const val NOISE = 60f
         val PAIRS = listOf(0 to 0, 0 to 1, 0 to 2, 1 to 1, 1 to 2, 2 to 2)
