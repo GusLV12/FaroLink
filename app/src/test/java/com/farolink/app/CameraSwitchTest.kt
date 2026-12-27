@@ -1,6 +1,7 @@
 package com.farolink.app
 
 import com.farolink.protocol.VideoProfile
+import com.farolink.protocol.VideoSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -30,6 +31,13 @@ class CameraSwitchTest {
     @Test fun usesTheSmallestQualityWhenNothingLowerExists() = assertEquals(hd30, profileForCamera(sd30, listOf(full30, hd30)))
 
     @Test fun keepsTheSelectionWhenQualitiesAreUnknown() = assertEquals(hd60, profileForCamera(hd60, emptyList()))
+
+    @Test fun offersOnlyWhatThePcCanReceive() {
+        val camera = listOf(sd30, hd30, full30)
+        assertEquals(listOf(sd30, hd30), sharedProfiles(camera, VideoSupport(setOf(VideoSupport.H264), setOf(sd30, hd30, hd60))))
+        assertEquals(emptyList<VideoProfile>(), sharedProfiles(camera, VideoSupport(setOf("h265"), camera.toSet())))
+        assertEquals("an older PC does not say it", camera, sharedProfiles(camera, null))
+    }
 
     @Test fun aQualityMissingOnTheNewCameraIsNotAWayBack() {
         val fast = VideoProfile(1920, 1080, 60)

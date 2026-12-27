@@ -22,7 +22,7 @@ class VersionCompatibilityTest {
             val engine = TlsEngines.create(if (client) phone.tls else desktop.tls, client, if (client) KeyFingerprints.sha256(desktop.publicKey) else null)
             if (info == null) return SecureChannel(cable, engine)
             VersionGreeting.offer(engine)
-            return SecureChannel(cable, engine, own = info, greeted = { VersionGreeting.accepted(engine) }, onPeer = { log += "peer ${it?.app}" })
+            return SecureChannel(cable, engine, own = info, greeted = { VersionGreeting.accepted(engine) }, onPeer = { log += "peer ${it?.app}${it?.video?.let { video -> " ${video.profiles.size}" }.orEmpty()}" })
         }
         val channels = listOf(side(pc, Cable(toPc, toPhone), false, seen[0]), side(mobile, Cable(toPhone, toPc), true, seen[1]))
         val threads = channels.mapIndexed { i, channel -> Thread {
@@ -38,6 +38,10 @@ class VersionCompatibilityTest {
 
     @Test fun `two current versions tell each other theirs before anything else`() =
         assertEquals(listOf("peer 0.3.1", "HELLO") to listOf("peer 0.3.0", "PAIRED"), session(PeerInfo("0.3.0", 4, 4), PeerInfo("0.3.1", 4, 5)))
+    @Test fun `the phone learns what the PC can receive`() {
+        val video = VideoSupport(setOf(VideoSupport.H264), setOf(VideoProfile.DEFAULT, VideoProfile(640, 480, 30)))
+        assertEquals(listOf("peer 0.3.1", "HELLO") to listOf("peer 0.3.0 2", "PAIRED"), session(PeerInfo("0.3.0", 4, 4, video), PeerInfo("0.3.1", 4, 4)))
+    }
     @Test fun `an older phone still connects`() = assertEquals(listOf("peer null", "HELLO") to listOf("PAIRED"), session(PeerInfo.OWN, null))
     @Test fun `an older PC still connects`() = assertEquals(listOf("HELLO") to listOf("peer null", "PAIRED"), session(null, PeerInfo.OWN))
     @Test fun `when they share no protocol each side says what to update`() {

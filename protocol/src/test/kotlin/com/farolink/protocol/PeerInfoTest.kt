@@ -23,6 +23,21 @@ class PeerInfoTest {
         assertThrows(ProtocolViolation::class.java) { PeerInfo.decode(SessionMessages.encode { writeUTF("a\nb"); writeInt(4); writeInt(4) }) }
         assertThrows(ProtocolViolation::class.java) { PeerInfo.decode(SessionMessages.encode { writeUTF("1"); writeInt(5); writeInt(4) }) }
     }
+    @Test fun `the video that a side can receive travels with its version`() {
+        val video = VideoSupport(setOf("h264", "h265"), setOf(VideoProfile(640, 480, 30), VideoProfile(1280, 720, 60)))
+        assertEquals(own.copy(video = video), PeerInfo.decode(own.copy(video = video).encode()))
+        assertEquals(own.copy(video = video), PeerInfo.decode(own.copy(video = video).encode() + byteArrayOf(9)))
+        assertTrue(video.accepts(VideoProfile(1280, 720, 60))); assertFalse(video.accepts(VideoProfile(1280, 720, 30)))
+        assertFalse(video.copy(codecs = setOf("h265")).accepts(VideoProfile(1280, 720, 60)))
+        assertNull(PeerInfo.decode(own.encode()).video)
+    }
+    @Test fun `a quality that this version does not know is left out`() {
+        val known = SessionMessages.encode { writeUTF("9.0.0"); writeInt(4); writeInt(9); writeInt(1); writeUTF("h264"); writeInt(2)
+            writeInt(3840); writeInt(2160); writeInt(30); writeInt(1280); writeInt(720); writeInt(30) }
+        assertEquals(VideoSupport(setOf("h264"), setOf(VideoProfile.DEFAULT)), PeerInfo.decode(known).video)
+        val absurd = SessionMessages.encode { writeUTF("9.0.0"); writeInt(4); writeInt(9); writeInt(Int.MAX_VALUE) }
+        assertNull(PeerInfo.decode(absurd).video)
+    }
     @Test fun `this version still understands the protocol of the older ones`() = assertTrue(4 in PeerInfo.OWN.oldest..PeerInfo.OWN.newest)
     @Test fun `an unknown message is skipped only when both said their version`() {
         val wire = ByteBuffer.allocate(6 + 3 + 6).put(PROTOCOL_VERSION).put(99).putInt(3).put(byteArrayOf(1, 2, 3)).put(PROTOCOL_VERSION).put(FrameType.STOP.code).putInt(0).array()

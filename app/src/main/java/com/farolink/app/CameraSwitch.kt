@@ -1,6 +1,7 @@
 package com.farolink.app
 
 import com.farolink.protocol.VideoProfile
+import com.farolink.protocol.VideoSupport
 
 /**
  * CameraX keeps writing the same file across camera changes up to 30 fps. The 60 fps route saves its encoder's
@@ -15,6 +16,9 @@ internal fun profileForCamera(selected: VideoProfile, supported: List<VideoProfi
     return supported.filter { area(it) <= area(selected) && it.fps <= selected.fps }.maxWithOrNull(compareBy(area).thenBy { it.fps })
         ?: supported.minWith(compareBy(area).thenBy { it.fps })
 }
+
+/** The qualities of the camera that the PC can receive. A PC before 0.2.38 does not say it, and then all of them may work. */
+internal fun sharedProfiles(camera: List<VideoProfile>, pc: VideoSupport?): List<VideoProfile> = if (pc == null) camera else camera.filter { pc.accepts(it) }
 
 /** A quality that worked on the previous camera is no way back when this camera does not offer it. */
 internal fun lastWorkingForCamera(lastWorking: VideoProfile, selected: VideoProfile, supported: List<VideoProfile>): VideoProfile =

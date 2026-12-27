@@ -15,6 +15,13 @@ object NativeVideoCodec : VideoCodec {
     override fun destroy(handle: Long) = NativeVideo.destroy(handle)
 }
 
+/** Opens a decoder for each size, to tell the phone what this PC can receive. Null when none opens: the session will then say why. */
+internal fun videoSupport(codec: VideoCodec): VideoSupport? {
+    val sizes = VideoProfile.SUPPORTED_SIZES.filter { (width, height) -> runCatching { codec.destroy(codec.create(VideoProfile(width, height, 30))) }.isSuccess }
+    if (sizes.isEmpty()) return null
+    return VideoSupport(setOf(VideoSupport.H264), sizes.flatMap { (width, height) -> VideoProfile.SUPPORTED_RATES.map { VideoProfile(width, height, it) } }.toSet())
+}
+
 /**
  * Decodes and shows video on its own thread. The USB thread also answers the phone, which ends the session after 4.8 s
  * of silence, so it must never wait for a decoder that a busy PC has slowed down.

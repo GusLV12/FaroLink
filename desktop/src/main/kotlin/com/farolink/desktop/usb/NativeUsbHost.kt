@@ -6,6 +6,8 @@ import java.util.concurrent.atomic.AtomicLong
 
 class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver { TargetResolution.Found(UsbId(0x22b8, 0x2e81)) }) : UsbAccessoryHost {
     private val generation = AtomicLong()
+    /** Asked once, on the USB thread and after the native library is loaded. */
+    private val support by lazy { videoSupport(NativeVideoCodec) }
     @Volatile private var channel: SecureChannel? = null
     @Volatile private var allowed = false
     @Volatile private var stopping = false
@@ -20,6 +22,7 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
             var reason = "Desconectado."
             try {
                 NativeLibraries.load()
+                val own = PeerInfo.OWN.copy(video = support)
                 listener.onStatus(id, "Conecta el teléfono por USB y acepta el permiso en Android.")
                 val deadline = System.nanoTime() + 300_000_000_000L
                 val switchRetry = UsbSwitchRetry()
@@ -61,7 +64,7 @@ class NativeUsbHost(private val targets: UsbTargetResolver = UsbTargetResolver {
                 if (generation.get() != attempt) { if (handle != 0L) NativeUsb.close(handle); return@Thread }
                 local = try {
                     val engine = VersionGreeting.offer(TlsEngines.create(identity, false, null))
-                    SecureChannel(FreshSessionTransport(NativeUsbTransport(handle)), engine, handshakeTimeoutMillis = 300_000, greeted = { VersionGreeting.accepted(engine) },
+                    SecureChannel(FreshSessionTransport(NativeUsbTransport(handle)), engine, handshakeTimeoutMillis = 300_000, own = own, greeted = { VersionGreeting.accepted(engine) },
                         onPeer = { if (generation.get() == attempt) listener.onPeerVersion(id, it?.app) })
                 } catch (e: Exception) { NativeUsb.close(handle); throw e }
                 synchronized(this) {

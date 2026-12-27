@@ -29,7 +29,7 @@ class AndroidConnection(private val context: Context) : AutoCloseable {
     init {
         ContextCompat.registerReceiver(context, receiver, IntentFilter(action).apply { addAction(UsbManager.ACTION_USB_ACCESSORY_DETACHED) }, ContextCompat.RECEIVER_NOT_EXPORTED)
     }
-    @Synchronized fun connect(pin: String, ticket: PairingTicket?, name: String, status: (String) -> Unit, authenticated: (ByteArray) -> Unit, frame: (ProtocolFrame) -> Unit, lost: (String) -> Unit) {
+    @Synchronized fun connect(pin: String, ticket: PairingTicket?, name: String, status: (String) -> Unit, authenticated: (ByteArray) -> Unit, frame: (ProtocolFrame) -> Unit, lost: (String) -> Unit, peer: (PeerInfo?) -> Unit) {
         cancel(); denied = false
         val attempt = generation.incrementAndGet()
         Thread({
@@ -61,7 +61,7 @@ class AndroidConnection(private val context: Context) : AutoCloseable {
                             channel = null
                             lost("Se perdió la respuesta USB. Cámara detenida.")
                         }
-                    })
+                    }, onPeer = { if (generation.get() == attempt) peer(it) })
                     val active = local
                     synchronized(this) { if (generation.get() == attempt) channel = active else active.close() }
                     if (generation.get() != attempt) break

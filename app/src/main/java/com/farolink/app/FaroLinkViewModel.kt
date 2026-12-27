@@ -62,6 +62,9 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
     private val sentRate = FrameRateMeter()
     private val sensorClock = SensorClock()
     private var lastWorkingProfile = VideoProfile.DEFAULT
+    /** What the camera in use offers, before leaving out what the PC cannot receive. */
+    private var cameraProfiles = emptyList<VideoProfile>()
+    private var pcVideo: VideoSupport? = null
     private var fallbackProfile: VideoProfile? = null
     private var stableFallbackProfile: VideoProfile? = null
     private var pendingConfiguration: VideoConfiguration? = null
@@ -424,15 +427,17 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         val request = ++facingRequest
         if (facing == state.value.cameraFacing) return
         viewModelScope.launch(Dispatchers.IO) {
-            val profiles = runCatching { CameraProfileDiscovery.candidates(getApplication(), facing) }.getOrDefault(emptyList())
+            val offered = runCatching { CameraProfileDiscovery.candidates(getApplication(), facing) }.getOrDefault(emptyList())
             synchronized(this@FaroLinkViewModel) {
                 if (request != facingRequest) return@synchronized
+                val profiles = sharedProfiles(offered, pcVideo)
                 val selected = state.value.selectedProfile
                 val profile = profileForCamera(selected, profiles)
                 if (recordingWouldSplit(profile.fps)) {
                     update { it.copy(recordingMessage = "Detén la grabación para cambiar de cámara: a 60 FPS no puede continuar en el mismo vídeo.") }
                     return@synchronized
                 }
+                cameraProfiles = offered
                 val changed = profile != selected
                 if (changed) { fallbackProfile = null; stableFallbackProfile = null }
                 lastWorkingProfile = lastWorkingForCamera(lastWorkingProfile, profile, profiles)
@@ -460,7 +465,8 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
             val result = runCatching { CameraProfileDiscovery.candidates(getApplication(), facing) }
             synchronized(this@FaroLinkViewModel) {
                 if (state.value.cameraFacing != facing) return@synchronized
-                val profiles = result.getOrDefault(emptyList())
+                cameraProfiles = result.getOrDefault(emptyList())
+                val profiles = sharedProfiles(cameraProfiles, pcVideo)
                 update { it.copy(profiles = profiles, profileStatus = if (profiles.isEmpty()) "Sin perfiles detectados; revisa el permiso de cámara." else "Perfiles detectados; la compatibilidad se confirma al iniciar.") }
             }
         }
@@ -506,6 +512,16 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
         val pcs = LinkedPcs.forget(state.value.linkedPcs, pin)
         if (savePcs(pcs)) update { it.copy(linkedPcs = pcs) }
         else update { it.copy(message = "No se pudo olvidar la PC. Inténtalo otra vez.") }
+    }
+    /** Arrives before the PC allows the camera, so no video is being sent yet. */
+    @Synchronized private fun pcInformed(video: VideoSupport?) {
+        pcVideo = video
+        val profiles = sharedProfiles(cameraProfiles, video)
+        if (cameraProfiles.isNotEmpty() && profiles.isEmpty()) { captureFailed("La PC no puede recibir ninguna calidad de esta cámara. Actualiza FaroLink en los dos equipos."); return }
+        val selected = state.value.selectedProfile; val profile = profileForCamera(selected, profiles)
+        lastWorkingProfile = lastWorkingForCamera(lastWorkingProfile, profile, profiles)
+        update { it.copy(profiles = profiles, selectedProfile = profile,
+            profileStatus = if (profile == selected) it.profileStatus else "La PC no recibe la calidad anterior; se usará ${profile.width} × ${profile.height} a ${profile.fps} fps.") }
     }
     @Synchronized private fun connect(pin: String, proof: PairingTicket?) {
         val id = attempt.incrementAndGet()
@@ -560,7 +576,8 @@ class FaroLinkViewModel(application: Application) : AndroidViewModel(application
                 captureRate.reset(); encodeRate.reset(); sentRate.reset(); sensorClock.reset()
                 update { it.copy(session = if (it.session == SessionState.REJECTED) SessionState.REJECTED else SessionState.DISCONNECTED, message = reason, profilePending = false, capturedFps = 0.0, encodedFps = 0.0, sentFps = 0.0, recordingSupported = false,
                     audioDevices = emptyList(), audioMode = if (it.audioMode == AudioMode.PC) AudioMode.NONE else it.audioMode, pcAudio = null) }
-            } } })
+            } } },
+            { peer -> synchronized(this) { if (id == attempt.get()) pcInformed(peer?.video) } })
     }
     @Synchronized fun <T> withCapturePermission(id: Long, action: () -> T): T? = if (permitted && attempt.get() == id) action() else null
     @Synchronized fun registerCapture(id: Long, close: () -> Unit): Boolean {

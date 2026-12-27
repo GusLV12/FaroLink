@@ -4,11 +4,24 @@ import com.farolink.desktop.IdentityCertificates
 import com.farolink.protocol.*
 import java.util.concurrent.*
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import org.junit.Assert.*
 import org.junit.Test
 
 class VideoPipelineTest {
+    @Test fun `only the sizes that a decoder opens are offered to the phone`() {
+        val open = AtomicInteger()
+        fun codec(most: Int) = object : VideoCodec {
+            override fun create(profile: VideoProfile): Long { if (profile.width > most) throw java.io.IOException("no"); open.incrementAndGet(); return 1 }
+            override fun decode(handle: Long, sample: VideoSample): ByteArray? = null
+            override fun destroy(handle: Long) { open.decrementAndGet() }
+        }
+        val support = videoSupport(codec(1280))!!
+        assertTrue(support.accepts(VideoProfile(1280, 720, 60))); assertFalse(support.accepts(VideoProfile(1920, 1080, 30)))
+        assertNull(videoSupport(codec(100))); assertEquals("every decoder is released", 0, open.get())
+    }
+
     private open class FakeCodec : VideoCodec {
         val decoded = CopyOnWriteArrayList<Long>()
         val threads = ConcurrentHashMap.newKeySet<String>()
