@@ -5,7 +5,8 @@ import kotlin.math.abs
 /**
  * The model that separates the person is just as sure about a chair or a bag in a dark room. While faces are looked for,
  * a shape only counts as a person once a face was seen in it. Someone who turns around stays for as long as they move;
- * what has stood still for [STILL_MILLIS] without a face is the room again. Works on the upright image; not thread-safe.
+ * what has stood still for [STILL_MILLIS] without a face is the room again. A hand close to the camera is a shape of its own,
+ * without a face: something that just came in front of the known room counts while somebody is there. Works on the upright image; not thread-safe.
  */
 internal class ConfirmedPeople(private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
     /** Until when each cell belongs to someone, or 0. */
@@ -17,16 +18,23 @@ internal class ConfirmedPeople(private val clock: () -> Long = { System.nanoTime
     private val before = FloatArray(BLOCKS * BLOCKS)
     private val now = FloatArray(BLOCKS * BLOCKS)
     private var comparedAt: Long? = null
+    /** For how many images in a row each cell has shown something in front of the room. */
+    private val age = IntArray(CELLS)
+    private val arrived = ArrayList<Int>()
     /** Whether the last image was left without anyone. */
     var nobody = false; private set
 
-    fun forget() { until.fill(0); comparedAt = null; nobody = false }
+    fun forget() { until.fill(0); age.fill(0); comparedAt = null; nobody = false }
 
-    /** Clears from [certainty] whatever nobody confirms. [light] gives the brightness of each cell, from 0 to 255. */
-    fun keep(certainty: IntArray, faces: List<FaceMark>, light: (Int) -> Float) {
+    /** The camera points somewhere else: only a face counts now. */
+    fun elsewhere() { until.fill(0); age.fill(0) }
+
+    /** Clears from [certainty] whatever nobody confirms. [light] gives the brightness of each cell, from 0 to 255, and [changed] tells where the room is known to look different. */
+    fun keep(certainty: IntArray, faces: List<FaceMark>, light: (Int) -> Float, changed: BooleanArray? = null) {
         val time = clock()
         val moved = movement(time, light)
-        part.fill(0); next.fill(0)
+        part.fill(0); next.fill(0); arrived.clear()
+        for (i in 0 until CELLS) age[i] = if (changed != null && changed[i]) age[i] + 1 else 0
         var parts = 0
         for (start in 0 until CELLS) {
             if (part[start] != 0 || certainty[start] < LIKELY) continue
@@ -43,7 +51,9 @@ internal class ConfirmedPeople(private val clock: () -> Long = { System.nanoTime
             // The edge of a still thing changes when somebody passes behind it, so only blocks inside the shape tell.
             if (face || end > time && moved != null && blocks.indices.count { blocks[it] == SIDE * SIDE && moved[it] } >= MOVING) end = time + STILL_MILLIS
             if (end > time) for (place in 0 until count) next[queue[place]] = end
+            else if (count <= HAND && (0 until count).count { age[queue[it]] > 0 } >= count * .6f && (0 until count).count { age[queue[it]] in 1..FRESH } >= maxOf(FEWEST, count / 10)) arrived += parts
         }
+        if (arrived.isNotEmpty() && next.any { it > 0 }) for (i in 0 until CELLS) if (part[i] in arrived) next[i] = time + STILL_MILLIS
         val old = until; until = next; next = old
         nobody = until.all { it == 0L }
         spread(certainty)
@@ -112,5 +122,9 @@ internal class ConfirmedPeople(private val clock: () -> Long = { System.nanoTime
         private const val COMPARE_MILLIS = 1_000L
         private const val CHANGE = 4f
         private const val MOVING = 2
+        /** A larger shape is somebody else. */
+        private const val HAND = CELLS / 5
+        private const val FRESH = 30
+        private const val FEWEST = 12
     }
 }

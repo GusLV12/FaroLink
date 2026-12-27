@@ -37,6 +37,8 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
     private val sums = IntArray(CELLS)
     private val refiner = EdgeRefiner(N)
     private val people = ConfirmedPeople()
+    private val gaps = RoomGaps()
+    private val motion = CameraMotion()
     /** Whether faces were looked for and nobody was confirmed, so that the last image shows no one. */
     val nobody get() = people.nobody
     /** Whether the last image missed a large part of the person. It ends later than it starts, so that part does not blink. */
@@ -70,15 +72,26 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
         // The other questions use the frame and the model: they must end before either is released.
         for (other in others) try { other.get() } catch (e: ExecutionException) { if (problem == null) problem = e.cause ?: e }
         problem?.let { throw it }
+        // Mistakes about the room rarely repeat in two views of the same thing, so their average leaves most of them out.
+        val averaged = asked.count { it.averages }
         for ((place, view) in asked.withIndex()) if (!view.fills) for (v in 0 until N) for (u in 0 until N) {
             val seen = view.read(answers[place], (u + .5f) * width / N, (v + .5f) * height / N)
-            if (seen > upright[v * N + u]) upright[v * N + u] = seen
+            if (view.averages) upright[v * N + u] += seen
+            else if (seen > upright[v * N + u]) upright[v * N + u] = seen
             if (seen < agreed[v * N + u]) agreed[v * N + u] = seen
         }
+        if (averaged > 0) for (i in 0 until CELLS) upright[i] /= averaged
         if (views.count { !it.fills } > 1) dropLoose()
         for ((place, view) in asked.withIndex()) if (view.fills) { farHelps = fillMissing(view, answers[place], width, height); farAge = 0 }
         guide(frame, size)
-        if (faces == null) people.forget() else people.keep(upright, faces) { val cell = sensorCell(it % N, it / N, rotation); (refiner.guide[0][cell] + refiner.guide[1][cell] + refiner.guide[2][cell]) / 3 }
+        for (v in 0 until N) for (u in 0 until N) { val cell = sensorCell(u, v, rotation); for (c in 0 until 3) gaps.colour[c][v * N + u] = refiner.guide[c][cell] }
+        if (steadyFor != Triple(size.width, size.height, rotation)) { gaps.forget(); motion.forget() }
+        // The place where somebody was says nothing once the camera points somewhere else.
+        if (motion.moved(gaps.colour, upright)) people.elsewhere()
+        val current = faces?.let { motion.trusted(it, gaps.colour) }
+        gaps.learn(upright)
+        if (current == null) people.forget() else people.keep(upright, current, { val cell = sensorCell(it % N, it / N, rotation); (refiner.guide[0][cell] + refiner.guide[1][cell] + refiner.guide[2][cell]) / 3 }, gaps.changed)
+        gaps.clear(upright, current.orEmpty())
         for (v in 0 until N) for (u in 0 until N) answer[sensorCell(u, v, rotation)] = upright[v * N + u]
         steady(Triple(size.width, size.height, rotation))
         round()
@@ -200,7 +213,7 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
                 val pixel = HEADER + (sensorY * size.width + sensorX) * 4
                 red += frame[pixel].toInt() and 255; green += frame[pixel + 1].toInt() and 255; blue += frame[pixel + 2].toInt() and 255
             }
-            val cell = v * N + u
+            val cell = v * N + if (view.mirror) N - 1 - u else u
             image.put(cell, red / 510f - 1f); image.put(CELLS + cell, green / 510f - 1f); image.put(2 * CELLS + cell, blue / 510f - 1f)
         }
         image.rewind()
@@ -343,12 +356,13 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
     }
 
     /** A part of the upright image, or a larger area around it, that the model looks at on its own. */
-    internal class View(val left: Float, val top: Float, val width: Float, val height: Float, /** Only adds what the other views miss. */ val fills: Boolean = false) {
+    internal class View(val left: Float, val top: Float, val width: Float, val height: Float, /** Only adds what the other views miss. */ val fills: Boolean = false,
+        /** Counts together with the others that average, and each of them must hold the whole image. */ val averages: Boolean = false, val mirror: Boolean = false) {
         /** The answer at one point of the upright image, mixing the four nearest cells; 0 outside the view. */
         fun read(answer: IntArray, x: Float, y: Float): Int {
             val u = (x - left) * N / width; val v = (y - top) * N / height
             if (u < 0 || v < 0 || u >= N || v >= N) return 0
-            val column = (u - .5f).coerceIn(0f, N - 1f); val row = (v - .5f).coerceIn(0f, N - 1f)
+            val column = ((if (mirror) N - u else u) - .5f).coerceIn(0f, N - 1f); val row = (v - .5f).coerceIn(0f, N - 1f)
             val c = column.toInt(); val r = row.toInt(); val right = minOf(c + 1, N - 1); val below = minOf(r + 1, N - 1)
             val a = column - c; val b = row - r
             val top = answer[r * N + c] * (1 - a) + answer[r * N + right] * a
@@ -373,7 +387,7 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
         private const val CELLS = N * N
         private const val HEADER = 8
         private const val HELPERS = 3
-        private const val VIEWS = 2
+        private const val VIEWS = 3
         /** How often, in images, it is checked whether the person came closer. */
         private const val FAR_EVERY = 4
         private const val BLUR_WIDTH = 160
@@ -412,10 +426,13 @@ internal class BackgroundBlur(private val picture: BackgroundPicture? = null, pr
          * further away, for someone close to the camera.
          */
         fun views(width: Int, height: Int): List<View> {
-            if (width >= height) return listOf(View(0f, 0f, width.toFloat(), height.toFloat()), View(-.3f * width, -.1f * height, 1.6f * width, 1.6f * height, fills = true))
+            if (width >= height) return listOf(around(width, height, 1.18f, false), around(width, height, 1.25f, true), View(-.3f * width, -.1f * height, 1.6f * width, 1.6f * height, fills = true))
             val lower = minOf(height.toFloat(), width * 4f / 3f)
             return listOf(View(0f, height - lower, width.toFloat(), lower), View((width - height) / 2f, 0f, height.toFloat(), height.toFloat()))
         }
+
+        /** The image with a margin around it, where the model takes less of the room for the person. */
+        private fun around(width: Int, height: Int, size: Float, mirror: Boolean) = View(width * (1 - size) / 2, height * (1 - size) / 2, width * size, height * size, averages = true, mirror = mirror)
 
         private fun planes(): FloatBuffer = ByteBuffer.allocateDirect(3 * CELLS * 4).order(ByteOrder.nativeOrder()).asFloatBuffer()
 

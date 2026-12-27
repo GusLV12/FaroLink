@@ -44,10 +44,40 @@ class ConfirmedPeopleTest {
         assertTrue(last.all { it == 0 })
     }
 
+    @Test fun `when the camera points somewhere else only a face counts`() {
+        look(listOf(face), shape = person); people.elsewhere()
+        assertTrue(look(emptyList(), shape = person).all { it == 0 }); assertTrue(people.nobody)
+        assertEquals(250, look(listOf(face), shape = person).at(60, 100))
+    }
+
     @Test fun `the soft outline of a person is kept`() {
         time += 100
         val certainty = IntArray(size * size) { val u = it % size; if (u in 30 until 90) 250 else if (u == 90 || u == 150) 90 else 0 }
-        people.keep(certainty, listOf(face)) { 80f }
+        people.keep(certainty, listOf(face), { 80f })
         assertEquals(90, certainty.at(90, 100)); assertEquals(0, certainty.at(150, 100))
+    }
+
+    /** Someone with a face at the right, and a shape of its own at the left. */
+    private fun hand(faces: List<FaceMark>, changed: Boolean = true, wide: Int = 30, seen: (Int, Int) -> Boolean = { u, v -> u < wide && v >= 90 }): Boolean {
+        time += 100
+        val certainty = IntArray(size * size) { if (it % size >= 110 && it / size >= 40 || seen(it % size, it / size)) 250 else 0 }
+        people.keep(certainty, faces, { 80f }, BooleanArray(size * size) { changed && seen(it % size, it / size) })
+        return certainty[120 * size + 10] > 0
+    }
+    private val beside = listOf(FaceMark(125f / size, 50f / size, 40f / size, 50f / size, null))
+
+    @Test fun `a hand that comes in front of the room counts while somebody is there`() {
+        assertTrue(hand(beside)); assertTrue(hand(emptyList()))
+    }
+
+    @Test fun `what comes in when nobody is there stays hidden`() = assertFalse(hand(emptyList()))
+
+    @Test fun `a chair that was always there stays hidden`() = repeat(40) { assertFalse(hand(beside, changed = false)) }
+
+    @Test fun `a large shape without a face is somebody else`() = assertFalse(hand(beside, wide = 95))
+
+    @Test fun `something left in front of the room is hidden after a while`() {
+        repeat(130) { hand(beside) }
+        assertFalse(hand(beside))
     }
 }
