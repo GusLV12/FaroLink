@@ -4,7 +4,7 @@ FaroLink transmite la cámara de un teléfono Android a una PC mediante USB. Su 
 
 ## Alcance y funcionamiento previsto
 
-La versión actual, 0.2.32, se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
+La versión actual, 0.2.37, se centra en Motorola One Fusion con Android 11 y Windows 11. La PC funciona como host Android Open Accessory (AOA). Android y Desktop intercambian mensajes por USB usando TLS 1.3 con identidades autenticadas; la clave privada Android permanece en Android Keystore y la identidad de Windows se protege con DPAPI para el usuario actual.
 
 1. Abre FaroLink Desktop y genera un QR de un solo uso, con una vigencia de cinco minutos.
 2. Abre FaroLink en Android, elige el modo seguro y escanea el QR. Compara la huella mostrada en el teléfono con la de la PC y confírmala solo si coincide.
@@ -126,9 +126,9 @@ La [guía de instalación paso a paso](docs/INSTALACION.md) incluye instruccione
 
 ### PC con Windows
 
-1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.32.msi`.
+1. Obtén el MSI generado en `desktop/build/compose/binaries/main/msi/FaroLink-0.2.37.msi`.
 2. Ejecútalo y acepta la solicitud de administrador de Windows si aparece. La actualización de una instalación por equipo puede requerir elevación.
-3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.32.
+3. Abre **FaroLink** desde Inicio. Comprueba que la ventana indique la versión 0.2.37.
 4. Para el Motorola probado se asoció manualmente WinUSB de Microsoft a la interfaz AOA `USB\VID_18D1&PID_2D01&MI_00`. El MSI no instala esa asociación. La configuración concreta se documenta a continuación y todavía no se ha validado en otro equipo.
 
 ### Asociación USB del equipo de laboratorio
@@ -175,7 +175,7 @@ Se compilaron el APK y el MSI; pasaron 26 pruebas JVM y la prueba nativa de inic
 
 ### Rostros
 
-**Detectar rostros** cuenta las caras que ve el teléfono y las enmarca en la vista previa, con el nombre de quien esté registrado. Los recuadros no llegan a la cámara virtual. Con un fondo activo, Desktop busca caras aunque esta opción esté apagada, sin reconocerlas ni guardar nada, y solo muestra a quien haya enseñado la suya: así un objeto del cuarto no se confunde con una persona. **Registrar persona** pide un nombre y confirmar que la persona está presente y acepta; desde entonces Desktop la reconoce y anota cuándo aparece. Una cara no registrada cuenta como «desconocido» y no se guarda nada de ella. Si hay personas registradas, Desktop calcula también la descripción numérica de los desconocidos para compararla, y la descarta enseguida.
+**Detectar rostros** cuenta las caras que ve el teléfono y las enmarca en la vista previa, con el nombre de quien esté registrado. Los recuadros no llegan a la cámara virtual. Con un fondo activo, Desktop busca caras aunque esta opción esté apagada, sin reconocerlas ni guardar nada, y solo muestra a quien haya enseñado la suya: así un objeto del cuarto no se confunde con una persona. Mientras hay alguien visible, también muestra lo que aparece de nuevo delante del cuarto, como una mano cerca de la cámara; durante unos 10 segundos podría verse así a otra persona o un objeto. **Registrar persona** pide un nombre y confirmar que la persona está presente y acepta; desde entonces Desktop la reconoce y anota cuándo aparece. Una cara no registrada cuenta como «desconocido» y no se guarda nada de ella. Si hay personas registradas, Desktop calcula también la descripción numérica de los desconocidos para compararla, y la descarta enseguida.
 
 - **Qué se guarda:** nombre, fecha de aceptación, una descripción numérica de la cara y la hora de entrada y salida. Nunca fotos. Es un dato biométrico.
 - **Dónde:** en `%LOCALAPPDATA%\FaroLink\faces.dpapi`, cifrado con DPAPI para la cuenta de Windows. No sale de la PC. Desinstalar FaroLink no borra ese archivo: usa antes **Borrar todos los datos de rostros**.
